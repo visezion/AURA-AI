@@ -11,6 +11,7 @@ All notable project changes are recorded here. The project has not yet published
 - Added transaction-local tenant/workspace context and composite tenant/workspace constraints.
 - Added four PostgreSQL isolation integration tests and a PostgreSQL CI service.
 - Added a one-shot Compose migration service so the long-running backend does not receive the database owner URL.
+- Corrected the PostgreSQL integration fixture lifetime after CI detected asyncpg engine reuse across pytest event loops.
 
 - Rebaselined AURA AI as a SaaS-first multi-tenant platform supporting cloud SaaS, self-hosted and private-enterprise profiles.
 - Added permanent tenancy, data-model, billing, infrastructure, API, compliance, operations, disaster-recovery and release documents.

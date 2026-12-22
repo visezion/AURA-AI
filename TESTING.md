@@ -23,6 +23,7 @@ Foundation code and tests now exist. Tenant migration behavior is statically tes
 | 2026-12-22 | Alembic tenant migration | `python -m alembic -c alembic.ini upgrade head --sql` | Pass | PostgreSQL DDL renders with role, tables, composite constraints, grants, enabled/forced RLS and policies; offline only |
 | 2026-12-22 | Tenant integration suite | 4 tests in `tests/integration/test_postgres_tenant_isolation.py` | Implemented; skipped locally | CI service configured; proves tenant read isolation, cross-tenant write denial, pool context reset and platform-user denial when PostgreSQL is available |
 | 2026-12-22 | PostgreSQL availability | TCP `127.0.0.1:5432`; Docker/WSL inspection | Blocked | No listener, Windows Docker command absent and installed WSL distribution stopped without Docker evidence |
+| 2026-12-22 | GitHub Actions run `51123499350` | PostgreSQL service plus full foundation workflow | Partial: frontend and Compose pass; backend 13 passed, 2 failed | Two isolation tests passed. Two failed because a module-scoped asyncpg engine crossed pytest event loops; fixture changed to function scope pending rerun |
 
 ## Required test layers
 

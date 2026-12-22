@@ -32,7 +32,7 @@ class TenantFixture:
     workspace_b: UUID
 
 
-@pytest_asyncio.fixture(scope="module")
+@pytest_asyncio.fixture
 async def tenant_database() -> AsyncIterator[TenantFixture]:
     assert ADMIN_DATABASE_URL is not None
     assert APP_DATABASE_URL is not None

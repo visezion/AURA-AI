@@ -30,6 +30,7 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 
 - AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.
 - AURA-012 is in Testing: tenant models, migration, role provisioning, forced RLS, transaction context and live isolation tests are implemented; live PostgreSQL execution remains outstanding.
+- Initial CI confirmed the frontend and Compose jobs plus two isolation paths; two remaining isolation tests require a rerun after correcting their async fixture scope.
 - AI Gateway requirements and governing ADRs are documented, but exact connector schemas, routing algorithms and conformance tests remain AURA-008 design work.
 - OpenAI ChatGPT-plan and Claude-subscription routes are conditional on official eligibility, scopes and supported deployment patterns.
 - AEGIS compatibility is blocked until its owner-approved interface and authentication contract are available.
