@@ -7,7 +7,7 @@ Status date: 2026-12-22
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
-| AURA-013 | Validate identity provider and define authentication/application-authorization contract | Testing | AURA-011, AURA-012 | Provider-neutral OIDC verifier, identity route and Keycloak CI proof implemented; live CI result pending |
+| AURA-016 | Map verified identities to platform users and enforce membership/RBAC authorization | Planned | AURA-013 | Next Phase 3 implementation slice |
 
 ## Pending
 
@@ -21,6 +21,16 @@ Status date: 2026-12-22
 | AURA-015 | Select and scaffold tenant-scoped object storage adapter | Planned | AURA-011, AURA-012 |
 
 ## Completed
+
+### AURA-013 — Validate identity provider and define the authentication boundary
+
+- Status: Completed
+- Date: 2026-12-22
+- Description: Selected a provider-neutral OIDC contract with Keycloak 26.8.1 as the pinned self-hosted proof target; implemented strict token verification and kept AURA authorization independent from provider claims.
+- Files: `IDENTITY.md`, `backend/app/core/authentication.py`, `backend/app/api/routes/identity.py`, CI workflow and disposable Keycloak realm.
+- Evidence: Commit `e3c4899`; GitHub Actions run `51134699250` passed backend, frontend, Compose and the live Keycloak identity job. The identity job obtained a client-credentials token and passed it through AURA's JWKS verifier.
+- Known limitations: Human browser login, provisioning, membership/RBAC, recovery, MFA, refresh/logout, session/device controls and production Keycloak topology remain unimplemented.
+- Next recommended action: Complete AURA-016, then AURA-014, before tenant-owned product CRUD.
 
 ### AURA-012 — Implement the initial tenant database-isolation foundation
 

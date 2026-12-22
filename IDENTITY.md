@@ -1,6 +1,6 @@
 # Identity, Authentication and Authorization
 
-Status: OIDC verification kernel implemented; live Keycloak CI proof pending
+Status: OIDC verification kernel and pinned Keycloak proof verified in CI
 Last updated: 2026-12-22
 
 ## Boundary
@@ -21,7 +21,7 @@ The implemented `/api/v1/identity/me` endpoint returns verified external identit
 
 Keycloak 26.8.1 is the pinned default self-hosted proof target. AURA remains provider-neutral and accepts a standards-compliant OIDC issuer through explicit configuration. Cloud SaaS and private-enterprise deployments may use another approved OIDC provider without changing application authorization.
 
-The CI proof uses a disposable Keycloak realm, a confidential service account, client credentials, JWKS key discovery and an `aura-api` audience. It does not enable password grant. Human browser login, recovery, MFA, social login, enterprise federation and session/device controls remain Phase 3 work.
+GitHub Actions run `51134699250` verified the CI proof with a disposable Keycloak realm, a confidential service account, client credentials, JWKS key discovery and an `aura-api` audience. It does not enable password grant. Human browser login, recovery, MFA, social login, enterprise federation and session/device controls remain Phase 3 work.
 
 Production Keycloak requires a durable supported database, HTTPS with a fixed hostname, a reverse proxy, protected administration endpoints, health/metrics isolation, backups and at least two instances where login availability requires high availability. Development mode is never a production profile.
 
@@ -47,7 +47,7 @@ Authorization inputs are: platform user, tenant, workspace, requested permission
 - No platform-user provisioning/linking flow exists.
 - No membership/RBAC permission evaluator exists.
 - No refresh-token, logout, revocation, session/device or MFA flow exists.
-- Keycloak has not run locally because Docker is unavailable; the disposable live proof is delegated to CI.
+- Keycloak has not run locally because Docker is unavailable; the disposable live proof passed in CI run `51134699250`.
 
 ## Primary references
 

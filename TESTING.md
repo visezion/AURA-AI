@@ -6,7 +6,7 @@ Status date: 2026-12-22
 
 ## Current evidence
 
-Foundation code and tests now exist. The initial organization/workspace/membership database-isolation boundary is live-verified in CI. OIDC verification passes local cryptographic and API tests; its live Keycloak proof is pending CI. PostgreSQL and Docker execution remain unavailable locally. No marketing or AI-provider feature is verified.
+Foundation code and tests now exist. The initial organization/workspace/membership database-isolation boundary and OIDC verification are live-verified in CI. PostgreSQL, Docker and Keycloak execution remain unavailable locally. No marketing or AI-provider feature is verified.
 
 | Date | Scope | Method | Result | Evidence/limitations |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ Foundation code and tests now exist. The initial organization/workspace/membersh
 | 2026-12-22 | GitHub Actions run `51123499350` | PostgreSQL service plus full foundation workflow | Partial: frontend and Compose pass; backend 13 passed, 2 failed | Two isolation tests passed. Two failed because a module-scoped asyncpg engine crossed pytest event loops; fixture changed to function scope pending rerun |
 | 2026-12-22 | GitHub Actions run `51124061721` | PostgreSQL service plus full foundation workflow | Partial: frontend and Compose pass; backend 14 passed, 1 failed | Fixture lifetime was corrected; remaining failure exposed PostgreSQL's empty-string reset behavior for transaction-local custom settings |
 | 2026-12-22 | GitHub Actions run `51124680345` | PostgreSQL service plus full foundation workflow | Pass: backend 15 passed; frontend and Compose pass | Revision `20261222_0002` safely maps cleared tenant context to no visible rows; one upstream TestClient warning remains |
-| 2026-12-22 | Keycloak OIDC integration | Disposable Keycloak 26.8.1 realm, client-credentials token and live JWKS verification | Implemented; CI pending | Uses an inert CI-only client secret and does not enable password grant; not a production deployment test |
+| 2026-12-22 | GitHub Actions run `51134699250` | Backend/PostgreSQL, frontend, Compose and disposable Keycloak 26.8.1 identity proof | Pass: all 4 jobs; 1 live Keycloak test passed | Identity job obtained a client-credentials token and verified it through live JWKS in 1m12s; inert CI-only secret, no password grant; not a production deployment test |
 
 ## Required test layers
 

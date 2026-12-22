@@ -7,7 +7,7 @@ The foundation shell is partially implemented. No marketing, agent, provider, au
 | Area | Feature group | Status | Verification evidence |
 |---|---|---|---|
 | Platform | Initial organization/workspace database isolation | Verified | CI run `51124680345`: migrations applied and all 4 live PostgreSQL isolation tests passed; non-database tenant scopes remain planned |
-| Platform | OIDC identity verification | Testing | Strict bearer verification and protected identity endpoint pass local tests; pinned Keycloak live CI proof pending |
+| Platform | OIDC identity verification | Verified | Strict local tests plus live Keycloak token/JWKS proof passed in CI run `51134699250` |
 | Platform | RBAC and tenant authorization | Planned | Application-owned authorization contract documented; no permission evaluator yet |
 | Platform | Plans, entitlements, quotas and usage metering | Planned | Domain architecture documented; no implementation |
 | Platform | Billing adapters and subscription lifecycle | Planned | Architecture documented; payment integration intentionally deferred |
