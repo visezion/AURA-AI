@@ -8,6 +8,8 @@ Status: Initial dependency review; revalidate during lockfile and image updates.
 | Pydantic Settings | 2.12.0 | MIT |
 | SQLAlchemy | 2.0.45 | MIT |
 | asyncpg | 0.31.0 | Apache-2.0 |
+| PyJWT | 2.15.1 | MIT |
+| cryptography | 51.0.1 (resolved dependency) | Apache-2.0 OR BSD-3-Clause |
 | redis-py | 7.1.0 | MIT |
 | Uvicorn | 0.40.0 | BSD-3-Clause |
 | React / React DOM | 19.3.1 | MIT |

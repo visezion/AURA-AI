@@ -22,6 +22,7 @@ The initial structured threat model and data classification are in `docs/THREAT_
 - Encryption in transit and at rest, with secrets kept outside source control and application logs.
 - Scoped integration tokens, rotation and revocation.
 - OAuth Authorization Code with PKCE, state and nonce validation where supported; encrypted refresh tokens and exact redirect URI controls.
+- OIDC API tokens require an allow-listed algorithm, signature, issuer, audience, expiry, issue time and subject; production trust URLs require HTTPS.
 - Provider-specific data-egress policies enforced before routing, including classification, redaction, residency and retention constraints.
 - Fail-closed spending controls that prevent unknown allowance or billing state from entering strict zero-additional-cost routes.
 - Immutable or tamper-evident audit events for sensitive actions.

@@ -298,6 +298,7 @@ The following files are permanent project memory and must be continuously mainta
 | `HANDOVER.md` | Instructions for the next AI or developer |
 | `DEPLOYMENT.md` | Installation and deployment instructions |
 | `TENANCY.md` | Tenant hierarchy, isolation controls and tests |
+| `IDENTITY.md` | External authentication and application-authorization boundary |
 | `BILLING.md` | Plans, entitlements, subscriptions and payment adapters |
 | `INFRASTRUCTURE.md` | Deployment profiles, networking and scaling |
 | `API.md` | REST, API-key, webhook and plugin contracts |

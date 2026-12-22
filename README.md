@@ -4,7 +4,7 @@ AURA AI is a SaaS-first, self-hostable, policy-controlled marketing operating sy
 
 No tenant database schema/RLS policy, autonomous publishing, provider connector, authentication flow, billing adapter or campaign feature is implemented yet.
 
-Architecture details are maintained in `TENANCY.md`, `DATA_MODEL.md`, `BILLING.md`, `INFRASTRUCTURE.md`, `API.md`, `COMPLIANCE.md`, `OPERATIONS.md` and `DISASTER_RECOVERY.md`.
+Architecture details are maintained in `TENANCY.md`, `IDENTITY.md`, `DATA_MODEL.md`, `BILLING.md`, `INFRASTRUCTURE.md`, `API.md`, `COMPLIANCE.md`, `OPERATIONS.md` and `DISASTER_RECOVERY.md`.
 
 ## Quick start
 

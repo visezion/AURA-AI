@@ -27,3 +27,25 @@ def test_unknown_deployment_profile_is_rejected(monkeypatch) -> None:
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_enabled_oidc_requires_complete_trust_configuration() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, oidc_enabled=True)
+
+
+def test_oidc_rejects_unapproved_signing_algorithms() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, oidc_algorithms=["HS256"])
+
+
+def test_production_oidc_requires_https() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="production",
+            oidc_enabled=True,
+            oidc_issuer_url="http://identity.example.test/realms/aura",
+            oidc_audience="aura-api",
+            oidc_jwks_url="http://identity.example.test/realms/aura/certs",
+        )

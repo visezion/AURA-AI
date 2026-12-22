@@ -1,6 +1,6 @@
 # API and Webhook Architecture
 
-Status: Foundation contract; only health routes exist  
+Status: Foundation contract; health and external-identity inspection routes exist
 Last updated: 2026-12-22
 
 ## REST conventions
@@ -13,6 +13,8 @@ Last updated: 2026-12-22
 - Errors use stable machine codes, correlation IDs and non-sensitive details.
 - Rate-limit and entitlement denials are distinct and observable.
 - OpenAPI documents schemas and scopes, but generated documentation is not an authorization layer.
+
+`GET /api/v1/identity/me` requires a valid configured OIDC bearer token and returns verified identity claims only. It does not return or infer AURA roles, permissions, memberships or tenant context.
 
 ## API credentials
 

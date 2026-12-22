@@ -3,6 +3,8 @@ alembic==1.17.2
 pydantic-settings==2.12.0
 SQLAlchemy==2.0.45
 asyncpg==0.31.0
+PyJWT==2.15.1
+cryptography==51.0.1
 redis==7.1.0
 uvicorn[standard]==0.40.0
 

@@ -1,7 +1,8 @@
 from enum import StrEnum
 from functools import lru_cache
+from urllib.parse import urlparse
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,9 +30,36 @@ class Settings(BaseSettings):
     api_port: int = 8000
     database_url: str = "postgresql+asyncpg://aura:aura-development-only@db:5432/aura"
     valkey_url: str = "redis://valkey:6379/0"
+    oidc_enabled: bool = False
+    oidc_issuer_url: str | None = None
+    oidc_audience: str | None = None
+    oidc_jwks_url: str | None = None
+    oidc_algorithms: list[str] = Field(default_factory=lambda: ["RS256"])
+    oidc_clock_skew_seconds: int = Field(default=30, ge=0, le=300)
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://localhost:8080"]
     )
+
+    @model_validator(mode="after")
+    def validate_oidc_configuration(self) -> Settings:
+        if self.oidc_enabled and not all(
+            (self.oidc_issuer_url, self.oidc_audience, self.oidc_jwks_url)
+        ):
+            raise ValueError(
+                "OIDC requires issuer URL, audience and JWKS URL when authentication is enabled"
+            )
+        if not self.oidc_algorithms or any(
+            algorithm != "RS256" for algorithm in self.oidc_algorithms
+        ):
+            raise ValueError("only the explicitly supported RS256 OIDC algorithm is allowed")
+        if self.oidc_enabled and self.environment == "production":
+            for field_name, url in (
+                ("issuer", self.oidc_issuer_url),
+                ("JWKS", self.oidc_jwks_url),
+            ):
+                if urlparse(url or "").scheme != "https":
+                    raise ValueError(f"production OIDC {field_name} URL must use HTTPS")
+        return self
 
 
 @lru_cache

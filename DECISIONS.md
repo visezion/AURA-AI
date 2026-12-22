@@ -86,14 +86,14 @@ Status date: 2026-12-22
 
 ### ADR-019 — PostgreSQL RLS is a mandatory secondary isolation control
 
-- Status: Accepted in principle; implementation pending
+- Status: Accepted; initial organization/workspace/membership boundary verified
 - Decision: Tenant tables use explicit predicates plus enabled/forced RLS. The runtime role is a non-owner `NOBYPASSRLS` role. Tenant context is transaction-local and missing context denies access.
 - Consequence: Migrations require policy and cross-tenant conformance tests, including connection-pool reuse and constraint leakage.
 
 ### ADR-020 — Authentication is externalized; authorization remains in AURA
 
-- Status: Accepted in principle
-- Decision: Use standards-based OIDC for authentication and evaluate Keycloak as the default self-hosted identity provider. AURA owns memberships, roles, permissions, tenant/workspace context, entitlements and audit decisions.
+- Status: Accepted; verification kernel implemented
+- Decision: Use standards-based OIDC for authentication and Keycloak 26.8.1 as the pinned default self-hosted proof target. Other deployment profiles may use an approved OIDC provider. AURA owns memberships, roles, permissions, tenant/workspace context, entitlements and audit decisions.
 - Consequence: Identity-provider groups or claims cannot directly replace application authorization.
 
 ### ADR-021 — Plans, entitlements and metering are provider-neutral domain services
@@ -119,6 +119,5 @@ Status date: 2026-12-22
 | ADR-015 | Object storage implementation | Select S3-compatible backend before media/document persistence; ADR-022 defines its contract |
 | ADR-016 | Reverse proxy and certificate automation | Select before staging internet exposure |
 | ADR-017 | Exact AI Gateway schemas and score weights | Complete under AURA-008 |
-| ADR-024 | Identity provider deployment | Validate Keycloak and alternatives before Phase 3 implementation |
 | ADR-025 | Feature flag implementation | Select self-hostable backend before profile-specific features |
 

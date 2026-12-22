@@ -6,12 +6,13 @@ Status date: 2026-12-22
 
 ## Current evidence
 
-Foundation code and tests now exist. The initial organization/workspace/membership database-isolation boundary is live-verified in CI; PostgreSQL execution remains unavailable locally. No marketing, authentication or provider feature is verified.
+Foundation code and tests now exist. The initial organization/workspace/membership database-isolation boundary is live-verified in CI. OIDC verification passes local cryptographic and API tests; its live Keycloak proof is pending CI. PostgreSQL and Docker execution remain unavailable locally. No marketing or AI-provider feature is verified.
 
 | Date | Scope | Method | Result | Evidence/limitations |
 |---|---|---|---|---|
 | 2026-12-22 | Documentation baseline | File presence and internal consistency review | Pass | Does not verify any application behavior |
 | 2026-12-22 | Backend unit/static suite | `.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider` from `backend` | Pass: 11; skipped: 4 | Health/config plus tenant metadata, migration policy and role-provisioning checks; live PostgreSQL tests skipped; one upstream TestClient warning |
+| 2026-12-22 | OIDC identity kernel | Same local pytest suite after AURA-013 implementation | Pass: 19 total; skipped: 5 | Includes cryptographic signature/audience/expiry checks, configuration fail-closed behavior and protected route; PostgreSQL plus live Keycloak tests skip locally |
 | 2026-12-22 | Python syntax | `python -m compileall -q app tests` | Pass | Does not execute PostgreSQL driver path |
 | 2026-12-22 | Frontend types | `npm.cmd run check` | Pass | TypeScript only; no browser/accessibility test |
 | 2026-12-22 | Frontend production build | `npm.cmd run build` | Pass | Vite 8.4.5; 1,566 modules transformed |
@@ -28,6 +29,7 @@ Foundation code and tests now exist. The initial organization/workspace/membersh
 | 2026-12-22 | GitHub Actions run `51123499350` | PostgreSQL service plus full foundation workflow | Partial: frontend and Compose pass; backend 13 passed, 2 failed | Two isolation tests passed. Two failed because a module-scoped asyncpg engine crossed pytest event loops; fixture changed to function scope pending rerun |
 | 2026-12-22 | GitHub Actions run `51124061721` | PostgreSQL service plus full foundation workflow | Partial: frontend and Compose pass; backend 14 passed, 1 failed | Fixture lifetime was corrected; remaining failure exposed PostgreSQL's empty-string reset behavior for transaction-local custom settings |
 | 2026-12-22 | GitHub Actions run `51124680345` | PostgreSQL service plus full foundation workflow | Pass: backend 15 passed; frontend and Compose pass | Revision `20261222_0002` safely maps cleared tenant context to no visible rows; one upstream TestClient warning remains |
+| 2026-12-22 | Keycloak OIDC integration | Disposable Keycloak 26.8.1 realm, client-credentials token and live JWKS verification | Implemented; CI pending | Uses an inert CI-only client secret and does not enable password grant; not a production deployment test |
 
 ## Required test layers
 

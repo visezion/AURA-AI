@@ -61,6 +61,55 @@ jobs:
       - run: npm audit --audit-level=high
         working-directory: frontend
 
+  identity:
+    runs-on: ubuntu-24.04
+    env:
+      AURA_TEST_OIDC_ISSUER: http://127.0.0.1:8081/realms/aura-test
+      AURA_TEST_OIDC_AUDIENCE: aura-api
+      AURA_TEST_OIDC_JWKS_URL: http://127.0.0.1:8081/realms/aura-test/protocol/openid-connect/certs
+      AURA_TEST_OIDC_TOKEN_URL: http://127.0.0.1:8081/realms/aura-test/protocol/openid-connect/token
+      AURA_TEST_OIDC_CLIENT_ID: aura-ci
+      AURA_TEST_OIDC_CLIENT_SECRET: aura-ci-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - name: Start pinned Keycloak identity proof
+        run: >-
+          docker run --detach --name aura-keycloak
+          --publish 8081:8080 --publish 9001:9000
+          --volume "${{ github.workspace }}/infrastructure/keycloak/aura-test-realm.json:/opt/keycloak/data/import/aura-test-realm.json:ro"
+          --env KC_BOOTSTRAP_ADMIN_USERNAME=ci-admin
+          --env KC_BOOTSTRAP_ADMIN_PASSWORD=ci-admin-test-only
+          --env KC_HEALTH_ENABLED=true
+          quay.io/keycloak/keycloak:26.8.1
+          start-dev --import-realm
+      - name: Wait for Keycloak readiness
+        run: |
+          python - <<'PY'
+          import time
+          import urllib.request
+
+          for attempt in range(60):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:9001/health/ready", timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(2)
+          else:
+              raise SystemExit("Keycloak did not become ready")
+          PY
+      - run: python -m pytest -q tests/integration/test_keycloak_oidc.py
+        working-directory: backend
+      - name: Capture Keycloak logs on failure
+        if: failure()
+        run: docker logs aura-keycloak
+
   compose:
     runs-on: ubuntu-24.04
     steps:

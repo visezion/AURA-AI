@@ -7,6 +7,7 @@ Status date: 2026-12-22
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
+| AURA-013 | Validate identity provider and define authentication/application-authorization contract | Testing | AURA-011, AURA-012 | Provider-neutral OIDC verifier, identity route and Keycloak CI proof implemented; live CI result pending |
 
 ## Pending
 
@@ -16,7 +17,6 @@ Status date: 2026-12-22
 | AURA-008 | Specify tenant-aware AI Gateway contract, routing, capabilities and conformance tests | Planned | AURA-011, AURA-012, AURA-014 |
 | AURA-009 | Validate official authentication, eligibility, usage telemetry and billing behavior for each provider route | Planned | AURA-008 |
 | AURA-010 | Implement local Ollama connector and fail-closed zero-additional-cost routing vertical slice | Planned | AURA-005, AURA-006, AURA-008 |
-| AURA-013 | Validate identity provider and define authentication/application-authorization contract | Planned | AURA-011, AURA-012 |
 | AURA-014 | Implement versioned plans, entitlements, quota reservations and usage ledger | Planned | AURA-012 |
 | AURA-015 | Select and scaffold tenant-scoped object storage adapter | Planned | AURA-011, AURA-012 |
 
