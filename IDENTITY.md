@@ -1,6 +1,6 @@
 # Identity, Authentication and Authorization
 
-Status: OIDC verification kernel and pinned Keycloak proof verified in CI
+Status: OIDC verification and baseline application authorization verified in CI
 Last updated: 2026-12-22
 
 ## Boundary

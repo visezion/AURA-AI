@@ -8,7 +8,7 @@ The foundation shell is partially implemented. No marketing, agent, provider, au
 |---|---|---|---|
 | Platform | Initial organization/workspace database isolation | Verified | CI run `51124680345`: migrations applied and all 4 live PostgreSQL isolation tests passed; non-database tenant scopes remain planned |
 | Platform | OIDC identity verification | Verified | Strict local tests plus live Keycloak token/JWKS proof passed in CI run `51134699250` |
-| Platform | RBAC and tenant authorization | Testing | Stable issuer/subject mapping, baseline role permissions and tenant-local evaluator implemented; live PostgreSQL checks pending CI |
+| Platform | Baseline RBAC and tenant authorization | Verified | Stable identity mapping plus allow, role-deny and cross-tenant-deny PostgreSQL paths passed in CI run `51145278902` |
 | Platform | Plans, entitlements, quotas and usage metering | Planned | Domain architecture documented; no implementation |
 | Platform | Billing adapters and subscription lifecycle | Planned | Architecture documented; payment integration intentionally deferred |
 | Products | Product, brand and audience management | Planned | None |

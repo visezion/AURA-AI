@@ -7,7 +7,6 @@ Status date: 2026-12-22
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
-| AURA-016 | Map verified identities to platform users and enforce membership/RBAC authorization | Testing | AURA-013 | Migration, restricted identity resolver, baseline roles and negative tenant checks implemented; live CI pending |
 
 ## Pending
 
@@ -21,6 +20,16 @@ Status date: 2026-12-22
 | AURA-015 | Select and scaffold tenant-scoped object storage adapter | Planned | AURA-011, AURA-012 |
 
 ## Completed
+
+### AURA-016 — Map verified identities and enforce baseline membership RBAC
+
+- Status: Completed
+- Date: 2026-12-22
+- Description: Added stable issuer/subject identity mapping, a narrowly granted platform-user resolver, owner/admin/operator/viewer roles and default-deny tenant/workspace authorization.
+- Files: Alembic revision `20261222_0003`, `backend/app/core/authorization.py`, tenancy models and PostgreSQL authorization tests.
+- Evidence: Commit `1b64012`; GitHub Actions run `51145278902` passed backend/PostgreSQL, identity, frontend and Compose jobs, including allow, ungranted-permission denial and cross-tenant denial paths.
+- Known limitations: No provisioning API, invitations, custom roles, protected product endpoint, browser session lifecycle or platform-admin authorization exists.
+- Next recommended action: Complete AURA-014 before tenant-owned product CRUD.
 
 ### AURA-013 — Validate identity provider and define the authentication boundary
 
