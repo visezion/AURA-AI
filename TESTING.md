@@ -1,0 +1,49 @@
+# Testing
+
+Status date: 2026-12-22
+
+## Current evidence
+
+Foundation code and tests now exist. Tenant migration behavior is statically tested and has a live integration suite, but live PostgreSQL execution is unavailable locally. No marketing, authentication or provider feature is verified.
+
+| Date | Scope | Method | Result | Evidence/limitations |
+|---|---|---|---|---|
+| 2026-12-22 | Documentation baseline | File presence and internal consistency review | Pass | Does not verify any application behavior |
+| 2026-12-22 | Backend unit/static suite | `.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider` from `backend` | Pass: 11; skipped: 4 | Health/config plus tenant metadata, migration policy and role-provisioning checks; live PostgreSQL tests skipped; one upstream TestClient warning |
+| 2026-12-22 | Python syntax | `python -m compileall -q app tests` | Pass | Does not execute PostgreSQL driver path |
+| 2026-12-22 | Frontend types | `npm.cmd run check` | Pass | TypeScript only; no browser/accessibility test |
+| 2026-12-22 | Frontend production build | `npm.cmd run build` | Pass | Vite 8.4.5; 1,566 modules transformed |
+| 2026-12-22 | Frontend dependency install | `npm.cmd install --ignore-scripts` | Pass; installer reported 0 vulnerabilities | Lifecycle scripts intentionally disabled |
+| 2026-12-22 | npm vulnerability audit | `npm.cmd audit --audit-level=high` | Pass: 0 vulnerabilities | Live registry advisory response |
+| 2026-12-22 | Python lint | `.venv\\Scripts\\python.exe -m ruff check backend` | Pass | All checks passed |
+| 2026-12-22 | Configuration syntax | PyYAML parse of four Compose files and CI workflow; JSON parse of `package.json` | Pass | Syntax only; Docker Compose semantic validation unavailable |
+| 2026-12-22 | Container/Compose integration | Docker version/build/run | Blocked | Docker command is unavailable on this workstation |
+| 2026-12-22 | PostgreSQL driver on host | Install asyncpg 0.31.0 under Python 3.15 | Blocked | No Windows wheel; source compile exhausted temporary disk. Runtime container is pinned to Python 3.14 |
+| 2026-12-22 | SaaS architecture baseline | Cross-document review of tenancy, data, billing, infrastructure, API, compliance, operations, recovery and roadmap | Pass | Documentation-only evidence at the time; later implementation evidence is recorded below |
+| 2026-12-22 | Alembic tenant migration | `python -m alembic -c alembic.ini upgrade head --sql` | Pass | PostgreSQL DDL renders with role, tables, composite constraints, grants, enabled/forced RLS and policies; offline only |
+| 2026-12-22 | Tenant integration suite | 4 tests in `tests/integration/test_postgres_tenant_isolation.py` | Implemented; skipped locally | CI service configured; proves tenant read isolation, cross-tenant write denial, pool context reset and platform-user denial when PostgreSQL is available |
+| 2026-12-22 | PostgreSQL availability | TCP `127.0.0.1:5432`; Docker/WSL inspection | Blocked | No listener, Windows Docker command absent and installed WSL distribution stopped without Docker evidence |
+
+## Required test layers
+
+- Formatting, linting, type checking and dependency checks.
+- Unit tests for domain logic and policy decisions.
+- Integration tests for databases, queues, model providers and adapters.
+- Connector conformance tests for capability declarations, normalized errors, health, usage and provider extensions.
+- Routing tests covering per-agent pins, complexity bands, privacy blocks, failover, circuit breakers and deterministic audit explanations.
+- Cost tests covering estimation, reservation, reconciliation, hard caps and strict zero-additional-cost fail-closed behavior.
+- Authentication tests covering OAuth PKCE/state/nonce, renewal, expiry, revocation, API-key precedence and secret redaction.
+- Contract tests for external integrations.
+- End-to-end tests for critical operator and autonomous workflows.
+- Security tests for authorization, product isolation, secrets and prompt injection.
+- Accessibility and responsive-interface tests.
+- Load, endurance and failure-recovery tests.
+- Backup and restore drills.
+- Human review of claims, consent, brand compliance and emergency stops.
+
+## Verification rule
+
+A feature may be marked Verified only when its acceptance criteria, environment, commands, results and known limitations are recorded here or linked to durable CI evidence.
+
+An AI provider route additionally requires live verification against an authorized test account or endpoint. Documentation review alone can establish a compatibility target but cannot produce Implemented or Verified status.
+

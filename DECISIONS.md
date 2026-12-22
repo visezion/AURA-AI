@@ -1,0 +1,124 @@
+# Architecture Decisions
+
+Status date: 2026-12-22
+
+## Accepted
+
+### ADR-001 — Documentation is the durable project memory
+
+- Status: Accepted
+- Date: 2026-12-22
+- Context: Work may move between assistants, computers and development environments.
+- Decision: Repository documentation and code/test evidence, not conversation memory, define project state. Every session begins by inspecting both and ends by updating the continuity documents.
+- Consequences: Handoffs are reproducible, but documentation updates are part of the definition of done.
+
+### ADR-002 — Verification is evidence-based
+
+- Status: Accepted
+- Date: 2026-12-22
+- Context: Proposed features and technologies must not be confused with working software.
+- Decision: Only successful documented tests can produce Verified status or contribute to the verified completion percentage.
+- Consequences: Progress reporting remains conservative and auditable.
+
+### ADR-003 — Initial tenancy is one organization with product isolation
+
+- Status: Superseded by ADR-018 on 2026-12-22
+- Previous decision: Deploy one organization per instance initially.
+- Reason: The approved SaaS requirements mandate multi-tenancy from the first database and application design.
+
+### ADR-004 — Modular monolith with FastAPI, React and PostgreSQL
+
+- Status: Accepted
+- Decision: Use Python 3.14/FastAPI, React/TypeScript/Vite, SQLAlchemy/Alembic and PostgreSQL/pgvector. Use ports/adapters and separate workers without premature microservices.
+- Consequence: The required stack remains container-portable and dependencies are pinned.
+
+### ADR-005 — Celery and Valkey begin as task execution, not proof of workflow durability
+
+- Status: Accepted with validation gate
+- Decision: Use Celery/Valkey for queued work and Celery Beat for schedules. Persist business workflow state and idempotency in PostgreSQL. Do not claim durable orchestration until crash/restart behavior is tested.
+- Consequence: LangGraph may coordinate agent state, but neither LangGraph nor Celery is the system of record.
+
+### ADR-006 — Provenance-first hybrid knowledge model
+
+- Status: Accepted for initial design
+- Decision: Store source metadata, revisions, chunks and claim links relationally; use PostgreSQL full-text search plus pgvector under mandatory organization/product filters.
+
+### ADR-007 — Environment secrets locally, pluggable secret broker in production
+
+- Status: Accepted with production gate
+- Decision: Local development may inject secrets from an ignored `.env`. Application records store opaque references. Production requires an encrypted secret backend before live credentials are allowed.
+
+### ADR-008 — Single-host Compose is the initial deployment profile
+
+- Status: Accepted and extended by ADR-018
+- Decision: Support Ubuntu 24.04 LTS with Docker Compose first for SaaS, self-hosted and dedicated-enterprise profiles. Keep internal services private; terminate TLS at a reverse proxy; scale only from measured need.
+
+### ADR-009 — Typed, versioned agent tool contracts
+
+- Status: Accepted in principle
+- Decision: Agents receive schemas and scoped tool grants, never arbitrary host access or raw credentials. External content is always untrusted data.
+
+### ADR-010 — AI Gateway is the exclusive provider boundary
+
+- Status: Accepted in principle
+- Decision: All model calls use a versioned connector contract with capability declarations, normalized errors, health and usage evidence. Provider extensions are explicit.
+
+### ADR-011 — Routing uses mandatory gates before deterministic scoring
+
+- Status: Accepted in principle
+- Decision: Security, classification, residency, capability and spending eligibility are filters. Eligible routes are scored by versioned policy with an auditable explanation.
+
+### ADR-012 — Zero-additional-cost mode fails closed
+
+- Status: Accepted
+- Decision: Any route with unknown allowance, possible overage or pay-as-you-go billing is ineligible. Approved local/private capacity is the terminal fallback.
+
+### ADR-013 — Provider identities and billing routes remain distinct
+
+- Status: Accepted
+- Decision: OAuth subscription access, API credentials and workload identities are separate connector modes with separate telemetry and revocation. Browser sessions are never collected.
+
+### ADR-018 — SaaS-first multi-tenancy
+
+- Status: Accepted
+- Decision: Organization is the tenant, isolation, customer and billing boundary. Workspaces are tenant-owned operational subdivisions. The initial shared database uses mandatory tenant identifiers and defense-in-depth isolation; self-hosted and private-enterprise profiles use the same core contracts.
+- Consequence: Tenant isolation, entitlement and metering concerns precede product and AI feature implementation.
+
+### ADR-019 — PostgreSQL RLS is a mandatory secondary isolation control
+
+- Status: Accepted in principle; implementation pending
+- Decision: Tenant tables use explicit predicates plus enabled/forced RLS. The runtime role is a non-owner `NOBYPASSRLS` role. Tenant context is transaction-local and missing context denies access.
+- Consequence: Migrations require policy and cross-tenant conformance tests, including connection-pool reuse and constraint leakage.
+
+### ADR-020 — Authentication is externalized; authorization remains in AURA
+
+- Status: Accepted in principle
+- Decision: Use standards-based OIDC for authentication and evaluate Keycloak as the default self-hosted identity provider. AURA owns memberships, roles, permissions, tenant/workspace context, entitlements and audit decisions.
+- Consequence: Identity-provider groups or claims cannot directly replace application authorization.
+
+### ADR-021 — Plans, entitlements and metering are provider-neutral domain services
+
+- Status: Accepted
+- Decision: Versioned plans and tenant overrides drive backend entitlement decisions. Usage enters an idempotent ledger. Payment collection is a later adapter using provider identifiers and verified webhooks; card data is never stored.
+
+### ADR-022 — Object storage is an abstract tenant-scoped port
+
+- Status: Accepted in principle
+- Decision: Use local filesystem only for development and an S3-compatible adapter in production. Tenant paths/policies, signed operations, retention, metering, malware scanning and backup are mandatory capabilities.
+
+### ADR-023 — Deployment capabilities use server-side configuration and feature flags
+
+- Status: Accepted
+- Decision: Cloud SaaS, self-hosted and private enterprise share artifacts. Registration, billing, platform administration, domains and integrations are selected by validated server configuration and audited feature flags; security controls are not client-toggleable.
+
+## Open decisions
+
+| ID | Decision needed | Key questions |
+|---|---|---|
+| ADR-014 | Production secret backend | Select before live integration credentials |
+| ADR-015 | Object storage implementation | Select S3-compatible backend before media/document persistence; ADR-022 defines its contract |
+| ADR-016 | Reverse proxy and certificate automation | Select before staging internet exposure |
+| ADR-017 | Exact AI Gateway schemas and score weights | Complete under AURA-008 |
+| ADR-024 | Identity provider deployment | Validate Keycloak and alternatives before Phase 3 implementation |
+| ADR-025 | Feature flag implementation | Select self-hostable backend before profile-specific features |
+

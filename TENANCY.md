@@ -1,0 +1,65 @@
+# Tenancy Architecture
+
+Status: Tenant foundation implemented; live PostgreSQL verification pending  
+Last updated: 2026-12-22
+
+## Ownership hierarchy
+
+`Platform -> Organization (tenant) -> Workspace -> tenant-owned resources`
+
+An organization is the billing, isolation and legal-customer boundary. A workspace is an operational subdivision within exactly one organization. Products, brands, agents, campaigns, content, integrations, knowledge, leads, metrics and workflow runs belong to a workspace and carry the owning `tenant_id` directly for enforceable filtering and indexing.
+
+Platform records such as global plan definitions and feature-flag definitions are explicitly marked platform-owned. There is no implicit "no tenant means global" rule for business data.
+
+## Shared-database isolation model
+
+The first SaaS profile uses one PostgreSQL database and shared tables with mandatory UUID `tenant_id` columns. Isolation is defense in depth:
+
+1. Authentication establishes a platform user.
+2. Authorization establishes an active organization, workspace and permissions.
+3. A transaction sets tenant context using a parameterized `SET LOCAL`/configuration function.
+4. Repository queries include tenant predicates.
+5. PostgreSQL Row-Level Security applies `USING` and `WITH CHECK` policies.
+6. Composite keys and constraints include `tenant_id` where cross-row ownership matters.
+7. Cache keys, object paths, jobs, vector queries, logs and metrics carry tenant scope.
+
+The runtime database role must be `NOBYPASSRLS`, must not own protected tables and must not be a superuser. Tenant tables use `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`. Missing or invalid tenant context is default-deny. Migration, backup and break-glass roles are separate, non-application identities with audited use.
+
+RLS is not sufficient by itself: PostgreSQL integrity checks can bypass row security, so schema design and error handling must prevent constraint-based cross-tenant disclosure. Policy expressions must avoid race-prone membership lookups where possible.
+
+## Current implementation
+
+- Alembic revision `20261222_0001` creates organizations, workspaces, memberships and platform-user identity references.
+- Workspace identity is unique within a tenant; membership uses a composite tenant/workspace foreign key.
+- Organizations, workspaces and memberships have enabled and forced RLS with matching `USING` and `WITH CHECK` policies.
+- `aura_runtime` is `NOLOGIN`, `NOSUPERUSER` and `NOBYPASSRLS`; it receives DML only on tenant tables.
+- `aura_app` is separately provisioned, receives membership in `aura_runtime` and owns no protected table.
+- Tenant and workspace settings are applied with transaction-local `set_config`; workspace context is explicitly cleared when absent.
+- The migration service receives the admin database URL; the long-running backend receives only the application URL.
+
+Static tests and offline migration rendering pass. Four live PostgreSQL tests are implemented for cross-tenant reads/writes, connection-pool context reset and platform-user denial, but they remain skipped locally until PostgreSQL is available.
+
+## Context propagation
+
+- HTTP: organization/workspace are resolved from authenticated membership, never trusted directly from a client header.
+- Background tasks: immutable envelopes contain `tenant_id`, `workspace_id`, actor, correlation ID, entitlement snapshot/version and idempotency key.
+- Database pool: tenant context is transaction-local and verified before queries; connections are never returned with session-scoped tenant state.
+- Cache: keys start with a versioned tenant namespace; bulk invalidation cannot cross the namespace.
+- Object storage: bucket policy or prefix authorization uses non-guessable tenant/workspace prefixes and signed short-lived operations.
+- Search/vector: every query has a mandatory tenant predicate before similarity ranking.
+- Observability: tenant identifiers are structured dimensions, while personal data and secrets are excluded.
+
+## Required isolation tests
+
+- Every tenant table has a non-null tenant identifier, enabled/forced RLS and expected policies.
+- Runtime role cannot bypass RLS, alter policies or own protected tables.
+- Reads, inserts, updates, deletes, joins, aggregates and vector searches fail across tenants.
+- Foreign keys and unique conflicts do not reveal another tenant's records.
+- Pooled connections cannot inherit prior tenant context.
+- Tasks, cache entries, signed object URLs, exports and deletions remain tenant-scoped.
+- Platform-support access requires a reason, time-bounded elevation and an audit event.
+
+## Enterprise evolution
+
+Tenant routing will be hidden behind a data-access boundary so selected enterprise tenants can later use dedicated databases or infrastructure. Dedicated placement must preserve the same tenant identity, authorization, export, audit and API contracts.
+

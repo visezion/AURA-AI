@@ -1,0 +1,39 @@
+# Changelog
+
+All notable project changes are recorded here. The project has not yet published a release.
+
+## 2026-12-22
+
+### Added
+
+- Added SQLAlchemy tenant models and the initial Alembic organization/workspace/membership migration.
+- Added a restricted `aura_runtime` role, separate `aura_app` login provisioning and enabled/forced tenant RLS policies.
+- Added transaction-local tenant/workspace context and composite tenant/workspace constraints.
+- Added four PostgreSQL isolation integration tests and a PostgreSQL CI service.
+- Added a one-shot Compose migration service so the long-running backend does not receive the database owner URL.
+
+- Rebaselined AURA AI as a SaaS-first multi-tenant platform supporting cloud SaaS, self-hosted and private-enterprise profiles.
+- Added permanent tenancy, data-model, billing, infrastructure, API, compliance, operations, disaster-recovery and release documents.
+- Added validated deployment-profile configuration with public registration and billing disabled by default.
+- Added organization/workspace ownership, forced-RLS, entitlement, usage-metering, object-storage and webhook security requirements.
+- Recalculated the roadmap as 16 weighted SaaS phases totaling 100%.
+
+### Changed
+
+- Superseded ADR-003's single-organization MVP with ADR-018 SaaS-first multi-tenancy.
+- Reordered immediate implementation work so tenant isolation, identity and entitlements precede product and AI-provider features.
+
+- Added the FastAPI foundation with liveness/readiness endpoints and automated health tests.
+- Added the responsive React/TypeScript Command Center foundation shell.
+- Added pinned Dockerfiles and Compose overlays for PostgreSQL/pgvector, Valkey, backend and frontend services.
+- Added GitHub Actions checks, repository instructions, quick-start documentation and a third-party license inventory.
+- Added the system context, trust boundaries, domain model, measurable requirements, data classification and initial threat model.
+- Accepted the initial tenancy, core stack, workflow, knowledge, deployment and AI governance decisions with explicit production gates.
+
+- Established the AURA AI project vision and continuity instructions.
+- Added roadmap, progress, architecture, feature, task, security, testing, decision, handover and deployment documentation.
+- Defined verified-only progress accounting; current verified completion is 0%.
+- Added multi-provider AI Gateway requirements, intelligent model routing, automatic failover, provider health, queues and evaluation.
+- Added official subscription/API authentication separation, privacy-aware routing and strict zero-additional-cost requirements.
+- Added a provider compatibility baseline for OpenAI, Anthropic, Gemini, Ollama, AEGIS/private servers and OpenAI-compatible endpoints.
+

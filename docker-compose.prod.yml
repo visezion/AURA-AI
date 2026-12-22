@@ -1,0 +1,7 @@
+services:
+  backend:
+    environment:
+      AURA_ENVIRONMENT: production
+  frontend:
+    ports: ["127.0.0.1:8080:80"]
+

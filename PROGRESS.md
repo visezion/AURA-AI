@@ -1,0 +1,67 @@
+# Progress
+
+Status date: 2026-12-22
+
+## Current status
+
+- Verified project completion: **0%**.
+- Current milestone: **Phase 1 — Requirements and architecture**.
+- Product code: foundation API and operator shell implemented; no business feature exists.
+- Automated tests: 11 backend tests pass and 4 live PostgreSQL tests skip locally; frontend type-check, production build and npm audit pass.
+- Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
+- Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
+
+The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: multi-tenancy is mandatory from the first schema. Phase 1 is not complete because the architecture has not been independently reviewed and the Docker development environment has not run on this host. Partial Phase 2 work does not increase the verified project percentage.
+
+## Completed this session
+
+- Completed AURA-002 through AURA-005: architecture context, trust boundaries, domain model, measurable requirements, threat model, initial deployment profile and stack decisions.
+- Added the repository instructions, README, ignore rules, license inventory and GitHub Actions foundation workflow.
+- Implemented a FastAPI service with liveness and fail-closed PostgreSQL/Valkey readiness endpoints.
+- Implemented a responsive React/TypeScript Command Center foundation shell that labels unimplemented capabilities.
+- Added pinned backend/frontend manifests, Dockerfiles and base/development/staging/production Compose overlays.
+- Added three automated API tests; all pass.
+- Verified the frontend TypeScript check and production build.
+- Completed AURA-011 by integrating the SaaS-first requirements and adding the nine permanent SaaS architecture/operations documents.
+- Added validated cloud SaaS, self-hosted and private-enterprise deployment settings with public registration and billing disabled by default.
+- Recalculated the roadmap into 16 SaaS phases totaling 100%.
+
+## Partial or unverified work
+
+- AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.
+- AURA-012 is in Testing: tenant models, migration, role provisioning, forced RLS, transaction context and live isolation tests are implemented; live PostgreSQL execution remains outstanding.
+- AI Gateway requirements and governing ADRs are documented, but exact connector schemas, routing algorithms and conformance tests remain AURA-008 design work.
+- OpenAI ChatGPT-plan and Claude-subscription routes are conditional on official eligibility, scopes and supported deployment patterns.
+- AEGIS compatibility is blocked until its owner-approved interface and authentication contract are available.
+- Health endpoints and the UI foundation are implemented and locally checked, but no product feature is verified.
+
+## AI provider implementation status
+
+| Provider route | Status | Current verification result |
+|---|---|---|
+| OpenAI ChatGPT plan | Planned; conditional | Official integration documentation reviewed; no authentication or inference test |
+| OpenAI API keys | Planned | No connector or live API test |
+| Claude subscription/Agent SDK | Planned; conditional | Official integration documentation reviewed; no authentication or inference test |
+| Anthropic API keys | Planned | No connector or live API test |
+| Google Gemini API keys | Planned | No connector or live API test |
+| Local Ollama | Planned as independent fallback | No local endpoint, model or inference test |
+| AEGIS/private AI server | Blocked on interface contract | No approved API, authentication or endpoint details supplied |
+| Custom OpenAI-compatible endpoints | Planned | No connector or conformance test |
+| Future providers | Planned through connector SDK | Connector contract and conformance suite not yet designed |
+
+Compatibility details and limitations are maintained in `FEATURES.md`; routing and authentication boundaries are maintained in `ARCHITECTURE.md`.
+
+## Blockers
+
+- Docker is not installed on this host, so container builds and live PostgreSQL/Valkey readiness were not tested.
+- The host Python 3.15 installation cannot build asyncpg 0.31.0 and ran out of temporary build space; the supported container baseline is Python 3.14.
+- Provider eligibility, billing/allowance visibility and safe zero-cost enforcement must be validated during connector design.
+- Keycloak is a candidate identity provider, not a selected or tested deployment.
+- Stripe/Paddle adapters, object storage, workers, reverse proxy, monitoring and disaster recovery are requirements only.
+
+The local Git repository is initialized on branch `main`; no remote or commit exists yet.
+
+## Next recommended task
+
+Complete AURA-012 verification on a Docker-capable host or CI: apply the migration and pass all four live isolation tests. Do not start authentication or product CRUD until that evidence exists.
+

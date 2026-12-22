@@ -1,0 +1,94 @@
+name: aura-ai
+
+services:
+  db:
+    image: pgvector/pgvector:1.0.0-pg18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aura}
+      POSTGRES_USER: ${POSTGRES_USER:-aura}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-aura_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-runtime-role.sh:/docker-entrypoint-initdb.d/10-runtime-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [aura-internal]
+
+  valkey:
+    image: valkey/valkey:8.1.4-alpine
+    command: ["valkey-server", "--save", "60", "1", "--appendonly", "yes"]
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [aura-internal]
+
+  backend:
+    build: ./backend
+    environment:
+      AURA_ENVIRONMENT: ${AURA_ENVIRONMENT:-production}
+      AURA_DEPLOYMENT_MODEL: ${AURA_DEPLOYMENT_MODEL:-self_hosted}
+      AURA_PUBLIC_REGISTRATION_ENABLED: ${AURA_PUBLIC_REGISTRATION_ENABLED:-false}
+      AURA_BILLING_ENABLED: ${AURA_BILLING_ENABLED:-false}
+      AURA_LOG_LEVEL: ${AURA_LOG_LEVEL:-INFO}
+      AURA_DATABASE_URL: ${AURA_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_APP_USER:-aura_app}:${POSTGRES_APP_PASSWORD}@db:5432/${POSTGRES_DB:-aura}}
+      AURA_VALKEY_URL: ${AURA_VALKEY_URL:-redis://valkey:6379/0}
+      AURA_CORS_ORIGINS: ${AURA_CORS_ORIGINS:-["http://localhost:8080"]}
+    depends_on:
+      db:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [aura-internal]
+
+  migrate:
+    build: ./backend
+    environment:
+      AURA_ENVIRONMENT: ${AURA_ENVIRONMENT:-production}
+      AURA_MIGRATION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-aura}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"]
+    restart: "no"
+    networks: [aura-internal]
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks: [aura-internal]
+
+networks:
+  aura-internal:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  valkey-data:
+

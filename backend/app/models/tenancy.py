@@ -1,0 +1,106 @@
+from enum import StrEnum
+from uuid import UUID
+
+from sqlalchemy import (
+    CheckConstraint,
+    Enum,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class RecordStatus(StrEnum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+
+
+class MembershipStatus(StrEnum):
+    INVITED = "invited"
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+
+
+record_status_enum = Enum(
+    RecordStatus, name="record_status", values_callable=lambda x: [e.value for e in x]
+)
+membership_status_enum = Enum(
+    MembershipStatus,
+    name="membership_status",
+    values_callable=lambda x: [e.value for e in x],
+)
+
+
+class PlatformUser(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "platform_users"
+
+    identity_subject: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    email_normalized: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[RecordStatus] = mapped_column(
+        record_status_enum, nullable=False, default=RecordStatus.ACTIVE
+    )
+
+
+class Organization(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "organizations"
+    __table_args__ = (
+        CheckConstraint("slug = lower(slug)", name="slug_lowercase"),
+        CheckConstraint("char_length(slug) >= 3", name="slug_min_length"),
+    )
+
+    slug: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[RecordStatus] = mapped_column(
+        record_status_enum, nullable=False, default=RecordStatus.ACTIVE
+    )
+
+
+class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "workspaces"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_workspaces_tenant_id_id"),
+        UniqueConstraint("tenant_id", "slug", name="uq_workspaces_tenant_id_slug"),
+        CheckConstraint("slug = lower(slug)", name="slug_lowercase"),
+        CheckConstraint("char_length(slug) >= 2", name="slug_min_length"),
+        Index("ix_workspaces_tenant_status", "tenant_id", "status"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[RecordStatus] = mapped_column(
+        record_status_enum, nullable=False, default=RecordStatus.ACTIVE
+    )
+
+
+class Membership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "memberships"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "workspace_id"],
+            ["workspaces.tenant_id", "workspaces.id"],
+            name="fk_memberships_tenant_workspace",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("tenant_id", "workspace_id", "user_id", name="uq_memberships_scope_user"),
+        Index("ix_memberships_tenant_user", "tenant_id", "user_id"),
+        Index("ix_memberships_tenant_status", "tenant_id", "status"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    workspace_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[MembershipStatus] = mapped_column(
+        membership_status_enum, nullable=False, default=MembershipStatus.INVITED
+    )

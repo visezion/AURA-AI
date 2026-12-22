@@ -1,0 +1,33 @@
+:root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #e8eef8; background: #07101d; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: radial-gradient(circle at 82% 12%, #172c45 0, transparent 32%), #07101d; }
+button { font: inherit; }
+.shell { min-height: 100vh; display: grid; grid-template-columns: 250px 1fr; }
+.sidebar { border-right: 1px solid #213149; background: rgba(7, 16, 29, .82); backdrop-filter: blur(18px); padding: 28px 18px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 11px; font-weight: 750; letter-spacing: .08em; padding: 0 10px 30px; }
+.brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid #4ed5bf; border-radius: 11px; color: #66e6cf; box-shadow: inset 0 0 20px #1f786b55; }
+nav { display: grid; gap: 7px; }
+.nav-item { width: 100%; display: flex; gap: 12px; align-items: center; padding: 12px 13px; border: 0; border-radius: 10px; color: #8494aa; background: transparent; text-align: left; cursor: pointer; }
+.nav-item:hover, .nav-item.active { color: #f5fbff; background: #17263a; }
+.nav-item.active { box-shadow: inset 3px 0 #55dec7; }
+.phase-card { margin-top: auto; padding: 16px; border: 1px solid #273a54; border-radius: 14px; background: #101d2d; display: grid; gap: 8px; font-size: 12px; color: #91a0b5; }
+.phase-card strong { color: #e9f2ff; font-size: 14px; }
+.progress { height: 4px; overflow: hidden; border-radius: 4px; background: #26364b; }.progress i { display: block; width: 2%; height: 100%; background: #55dec7; }
+main { padding: 34px 48px 54px; max-width: 1450px; width: 100%; margin: auto; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 48px; }
+.eyebrow { color: #56dec8; letter-spacing: .16em; font-size: 11px; font-weight: 700; margin: 0 0 7px; }
+h1 { font-size: 24px; margin: 0; }
+.status { display: flex; align-items: center; gap: 8px; color: #9eacc0; font-size: 13px; }.status i { width: 8px; height: 8px; background: #55dec7; border-radius: 50%; box-shadow: 0 0 12px #55dec7; }
+.hero { min-height: 390px; border: 1px solid #263b55; border-radius: 24px; background: linear-gradient(135deg, rgba(19, 35, 53, .96), rgba(10, 21, 36, .88)); padding: 52px; display: flex; align-items: center; justify-content: space-between; overflow: hidden; position: relative; }
+.hero > div:first-child { z-index: 1; max-width: 680px; }
+.pill { display: inline-flex; gap: 8px; align-items: center; border: 1px solid #2f897b; background: #173f3b; color: #86f2df; padding: 8px 12px; border-radius: 999px; font-size: 12px; }
+h2 { margin: 23px 0 18px; font-size: clamp(38px, 5vw, 67px); line-height: 1.03; letter-spacing: -.045em; }
+.hero p { max-width: 620px; color: #9caabd; font-size: 16px; line-height: 1.65; }
+.orb { width: 250px; height: 250px; flex: 0 0 250px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #65e7d0, #1f6d73 37%, #14293f 68%); box-shadow: 0 0 80px #3cd9c53b; margin-right: 30px; }
+.orb span { font-size: 92px; font-weight: 800; color: #d9fff8; text-shadow: 0 8px 30px #07101d; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 18px; }
+.grid article { border: 1px solid #22354c; background: #0e1a29; border-radius: 16px; padding: 22px; }
+.grid article > span { color: #55dec7; letter-spacing: .13em; font-size: 10px; font-weight: 800; }.grid strong { display: block; margin: 12px 0 8px; }.grid p { color: #8291a6; line-height: 1.5; font-size: 13px; margin: 0; }
+@media (max-width: 900px) { .shell { grid-template-columns: 1fr; }.sidebar { position: static; border-right: 0; border-bottom: 1px solid #213149; }.sidebar nav { grid-template-columns: repeat(4, 1fr); }.phase-card { display: none; } main { padding: 28px 22px; }.orb { display: none; }.grid { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .sidebar nav { grid-template-columns: 1fr 1fr; }.hero { padding: 30px 24px; min-height: 360px; } header { align-items: flex-start; gap: 20px; }.status { font-size: 11px; } }
+

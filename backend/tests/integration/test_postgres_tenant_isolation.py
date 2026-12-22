@@ -1,0 +1,168 @@
+import asyncio
+import os
+import sys
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+
+from app.core.tenancy import RUNTIME_DATABASE_ROLE, tenant_transaction
+
+ADMIN_DATABASE_URL = os.getenv("AURA_TEST_ADMIN_DATABASE_URL")
+APP_DATABASE_URL = os.getenv("AURA_TEST_APP_DATABASE_URL")
+
+pytestmark = pytest.mark.skipif(
+    not ADMIN_DATABASE_URL or not APP_DATABASE_URL,
+    reason="PostgreSQL tenant-isolation test URLs are not configured",
+)
+
+
+@dataclass(frozen=True)
+class TenantFixture:
+    engine: AsyncEngine
+    tenant_a: UUID
+    tenant_b: UUID
+    workspace_a: UUID
+    workspace_b: UUID
+
+
+@pytest_asyncio.fixture(scope="module")
+async def tenant_database() -> AsyncIterator[TenantFixture]:
+    assert ADMIN_DATABASE_URL is not None
+    assert APP_DATABASE_URL is not None
+    backend_dir = Path(__file__).parents[2]
+    migration_environment = os.environ.copy()
+    migration_environment["AURA_MIGRATION_DATABASE_URL"] = ADMIN_DATABASE_URL
+    migration = await asyncio.create_subprocess_exec(  # noqa: S603
+        sys.executable,
+        "-m",
+        "alembic",
+        "-c",
+        "alembic.ini",
+        "upgrade",
+        "head",
+        cwd=backend_dir,
+        env=migration_environment,
+    )
+    if await migration.wait() != 0:
+        raise RuntimeError("Tenant foundation migration failed")
+
+    admin_engine = create_async_engine(ADMIN_DATABASE_URL)
+    tenant_a, tenant_b = uuid4(), uuid4()
+    workspace_a, workspace_b = uuid4(), uuid4()
+    async with admin_engine.begin() as connection:
+        await connection.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aura_test_app') THEN
+                        CREATE ROLE aura_test_app LOGIN PASSWORD 'aura-test' NOSUPERUSER
+                            NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+                    END IF;
+                END
+                $$
+                """
+            )
+        )
+        await connection.execute(text("GRANT aura_runtime TO aura_test_app"))
+        await connection.execute(text("DELETE FROM organizations"))
+        await connection.execute(
+            text(
+                "INSERT INTO organizations (id, slug, name) "
+                "VALUES (:tenant_a, 'tenant-a', 'Tenant A'), "
+                "(:tenant_b, 'tenant-b', 'Tenant B')"
+            ),
+            {"tenant_a": tenant_a, "tenant_b": tenant_b},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO workspaces (id, tenant_id, slug, name) "
+                "VALUES (:workspace_a, :tenant_a, 'main', 'A Main'), "
+                "(:workspace_b, :tenant_b, 'main', 'B Main')"
+            ),
+            {
+                "workspace_a": workspace_a,
+                "tenant_a": tenant_a,
+                "workspace_b": workspace_b,
+                "tenant_b": tenant_b,
+            },
+        )
+    await admin_engine.dispose()
+
+    app_engine = create_async_engine(APP_DATABASE_URL, pool_size=1, max_overflow=0)
+    yield TenantFixture(app_engine, tenant_a, tenant_b, workspace_a, workspace_b)
+    await app_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_tenant_can_only_read_its_organization_and_workspace(
+    tenant_database: TenantFixture,
+) -> None:
+    async with AsyncSession(tenant_database.engine) as session:
+        async with tenant_transaction(session, tenant_database.tenant_a):
+            organizations = (
+                (await session.execute(text("SELECT id FROM organizations ORDER BY id")))
+                .scalars()
+                .all()
+            )
+            workspaces = (
+                (await session.execute(text("SELECT id FROM workspaces ORDER BY id")))
+                .scalars()
+                .all()
+            )
+
+    assert organizations == [tenant_database.tenant_a]
+    assert workspaces == [tenant_database.workspace_a]
+
+
+@pytest.mark.asyncio
+async def test_tenant_cannot_insert_a_workspace_for_another_tenant(
+    tenant_database: TenantFixture,
+) -> None:
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(DBAPIError):
+            async with tenant_transaction(session, tenant_database.tenant_a):
+                await session.execute(
+                    text(
+                        "INSERT INTO workspaces (id, tenant_id, slug, name) "
+                        "VALUES (:id, :tenant_id, 'forbidden', 'Forbidden')"
+                    ),
+                    {"id": uuid4(), "tenant_id": tenant_database.tenant_b},
+                )
+
+
+@pytest.mark.asyncio
+async def test_connection_pool_does_not_retain_tenant_context(
+    tenant_database: TenantFixture,
+) -> None:
+    async with AsyncSession(tenant_database.engine) as session:
+        async with tenant_transaction(session, tenant_database.tenant_a):
+            visible = (
+                await session.execute(text("SELECT count(*) FROM organizations"))
+            ).scalar_one()
+        assert visible == 1
+
+    async with AsyncSession(tenant_database.engine) as session:
+        async with session.begin():
+            await session.execute(text(f"SET LOCAL ROLE {RUNTIME_DATABASE_ROLE}"))
+            visible = (
+                await session.execute(text("SELECT count(*) FROM organizations"))
+            ).scalar_one()
+        assert visible == 0
+
+
+@pytest.mark.asyncio
+async def test_runtime_role_cannot_read_platform_user_directory(
+    tenant_database: TenantFixture,
+) -> None:
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(DBAPIError):
+            async with tenant_transaction(session, tenant_database.tenant_a):
+                await session.execute(text("SELECT id FROM platform_users"))
