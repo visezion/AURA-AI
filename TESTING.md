@@ -13,6 +13,7 @@ Foundation code and tests now exist. The initial organization/workspace/membersh
 | 2026-12-22 | Documentation baseline | File presence and internal consistency review | Pass | Does not verify any application behavior |
 | 2026-12-22 | Backend unit/static suite | `.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider` from `backend` | Pass: 11; skipped: 4 | Health/config plus tenant metadata, migration policy and role-provisioning checks; live PostgreSQL tests skipped; one upstream TestClient warning |
 | 2026-12-22 | OIDC identity kernel | Same local pytest suite after AURA-013 implementation | Pass: 19 total; skipped: 5 | Includes cryptographic signature/audience/expiry checks, configuration fail-closed behavior and protected route; PostgreSQL plus live Keycloak tests skip locally |
+| 2026-12-22 | Identity mapping and RBAC kernel | Same local pytest suite after AURA-016 implementation | Pass: 23 total; skipped: 8 | Schema, migration safety and role lattice pass; three new PostgreSQL allow/permission-deny/cross-tenant-deny tests await CI |
 | 2026-12-22 | Python syntax | `python -m compileall -q app tests` | Pass | Does not execute PostgreSQL driver path |
 | 2026-12-22 | Frontend types | `npm.cmd run check` | Pass | TypeScript only; no browser/accessibility test |
 | 2026-12-22 | Frontend production build | `npm.cmd run build` | Pass | Vite 8.4.5; 1,566 modules transformed |

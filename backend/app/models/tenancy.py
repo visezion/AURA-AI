@@ -27,6 +27,13 @@ class MembershipStatus(StrEnum):
     SUSPENDED = "suspended"
 
 
+class MembershipRole(StrEnum):
+    OWNER = "owner"
+    ADMIN = "admin"
+    OPERATOR = "operator"
+    VIEWER = "viewer"
+
+
 record_status_enum = Enum(
     RecordStatus, name="record_status", values_callable=lambda x: [e.value for e in x]
 )
@@ -35,12 +42,21 @@ membership_status_enum = Enum(
     name="membership_status",
     values_callable=lambda x: [e.value for e in x],
 )
+membership_role_enum = Enum(
+    MembershipRole,
+    name="membership_role",
+    values_callable=lambda x: [e.value for e in x],
+)
 
 
 class PlatformUser(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "platform_users"
+    __table_args__ = (
+        UniqueConstraint("identity_issuer", "identity_subject", name="uq_platform_users_identity"),
+    )
 
-    identity_subject: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    identity_issuer: Mapped[str] = mapped_column(String(500), nullable=False)
+    identity_subject: Mapped[str] = mapped_column(String(255), nullable=False)
     email_normalized: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
     display_name: Mapped[str] = mapped_column(String(160), nullable=False)
     status: Mapped[RecordStatus] = mapped_column(
@@ -103,4 +119,7 @@ class Membership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     status: Mapped[MembershipStatus] = mapped_column(
         membership_status_enum, nullable=False, default=MembershipStatus.INVITED
+    )
+    role: Mapped[MembershipRole] = mapped_column(
+        membership_role_enum, nullable=False, default=MembershipRole.VIEWER
     )

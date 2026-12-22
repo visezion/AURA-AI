@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
 
 from app.core.tenancy import RUNTIME_DATABASE_ROLE, tenant_transaction
-from app.models import Membership, Organization, PlatformUser, Workspace
+from app.models import Membership, MembershipRole, Organization, PlatformUser, Workspace
 
 
 def test_tenant_owned_models_have_required_scope() -> None:
@@ -30,6 +30,32 @@ def test_workspace_identity_and_membership_foreign_key_include_tenant() -> None:
 
     assert ("tenant_id", "id") in workspace_unique_columns
     assert ("workspaces.tenant_id", "workspaces.id") in membership_foreign_keys
+
+
+def test_identity_mapping_and_baseline_role_are_explicit() -> None:
+    identity_unique_columns = {
+        tuple(column.name for column in constraint.columns)
+        for constraint in PlatformUser.__table__.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+
+    assert ("identity_issuer", "identity_subject") in identity_unique_columns
+    assert Membership.__table__.c.role.nullable is False
+    assert set(MembershipRole) == {"owner", "admin", "operator", "viewer"}
+
+
+def test_identity_migration_uses_a_narrow_security_definer_function() -> None:
+    migration = (
+        Path(__file__).parents[1]
+        / "alembic"
+        / "versions"
+        / "20261222_0003_identity_membership_rbac.py"
+    ).read_text(encoding="utf-8")
+
+    assert "SECURITY DEFINER" in migration
+    assert "SET search_path = public, pg_temp" in migration
+    assert "REVOKE ALL ON FUNCTION resolve_platform_user" in migration
+    assert "GRANT EXECUTE ON FUNCTION resolve_platform_user" in migration
 
 
 def test_initial_migration_contains_fail_closed_rls_and_restricted_role() -> None:

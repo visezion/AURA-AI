@@ -16,6 +16,7 @@ All notable project changes are recorded here. The project has not yet published
 - Added a provider-neutral OIDC verification kernel, protected identity endpoint, fail-closed configuration and a pinned Keycloak 26.8.1 CI proof.
 - Documented the separation between external identity proof and AURA-owned membership/RBAC authorization.
 - Verified the pinned Keycloak 26.8.1 token and JWKS integration in GitHub Actions run `51134699250`.
+- Added stable OIDC issuer/subject mapping, baseline membership roles and a default-deny tenant authorization evaluator.
 
 - Rebaselined AURA AI as a SaaS-first multi-tenant platform supporting cloud SaaS, self-hosted and private-enterprise profiles.
 - Added permanent tenancy, data-model, billing, infrastructure, API, compliance, operations, disaster-recovery and release documents.

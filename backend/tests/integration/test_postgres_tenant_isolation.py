@@ -12,6 +12,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
+from app.core.authentication import IdentityPrincipal
+from app.core.authorization import (
+    AuthorizationDeniedError,
+    Permission,
+    authorize_membership,
+)
 from app.core.tenancy import RUNTIME_DATABASE_ROLE, tenant_transaction
 
 ADMIN_DATABASE_URL = os.getenv("AURA_TEST_ADMIN_DATABASE_URL")
@@ -30,6 +36,7 @@ class TenantFixture:
     tenant_b: UUID
     workspace_a: UUID
     workspace_b: UUID
+    user_a: UUID
 
 
 @pytest_asyncio.fixture
@@ -56,6 +63,7 @@ async def tenant_database() -> AsyncIterator[TenantFixture]:
     admin_engine = create_async_engine(ADMIN_DATABASE_URL)
     tenant_a, tenant_b = uuid4(), uuid4()
     workspace_a, workspace_b = uuid4(), uuid4()
+    user_a = uuid4()
     async with admin_engine.begin() as connection:
         await connection.execute(
             text(
@@ -73,6 +81,16 @@ async def tenant_database() -> AsyncIterator[TenantFixture]:
         )
         await connection.execute(text("GRANT aura_runtime TO aura_test_app"))
         await connection.execute(text("DELETE FROM organizations"))
+        await connection.execute(text("DELETE FROM platform_users"))
+        await connection.execute(
+            text(
+                "INSERT INTO platform_users "
+                "(id, identity_issuer, identity_subject, email_normalized, display_name) "
+                "VALUES (:id, 'https://identity.example.test/realms/aura', "
+                "'operator-a', :email, 'Operator A')"
+            ),
+            {"id": user_a, "email": f"{user_a}@example.test"},
+        )
         await connection.execute(
             text(
                 "INSERT INTO organizations (id, slug, name) "
@@ -94,10 +112,23 @@ async def tenant_database() -> AsyncIterator[TenantFixture]:
                 "tenant_b": tenant_b,
             },
         )
+        await connection.execute(
+            text(
+                "INSERT INTO memberships "
+                "(id, tenant_id, workspace_id, user_id, status, role) "
+                "VALUES (:id, :tenant_id, :workspace_id, :user_id, 'active', 'operator')"
+            ),
+            {
+                "id": uuid4(),
+                "tenant_id": tenant_a,
+                "workspace_id": workspace_a,
+                "user_id": user_a,
+            },
+        )
     await admin_engine.dispose()
 
     app_engine = create_async_engine(APP_DATABASE_URL, pool_size=1, max_overflow=0)
-    yield TenantFixture(app_engine, tenant_a, tenant_b, workspace_a, workspace_b)
+    yield TenantFixture(app_engine, tenant_a, tenant_b, workspace_a, workspace_b, user_a)
     await app_engine.dispose()
 
 
@@ -166,3 +197,65 @@ async def test_runtime_role_cannot_read_platform_user_directory(
         with pytest.raises(DBAPIError):
             async with tenant_transaction(session, tenant_database.tenant_a):
                 await session.execute(text("SELECT id FROM platform_users"))
+
+
+@pytest.mark.asyncio
+async def test_verified_identity_can_receive_an_allowed_membership_permission(
+    tenant_database: TenantFixture,
+) -> None:
+    identity = IdentityPrincipal(
+        subject="operator-a",
+        issuer="https://identity.example.test/realms/aura",
+        audience="aura-api",
+    )
+    async with AsyncSession(tenant_database.engine) as session:
+        context = await authorize_membership(
+            session,
+            identity,
+            tenant_database.tenant_a,
+            tenant_database.workspace_a,
+            Permission.WORKSPACE_WRITE,
+        )
+
+    assert context.user_id == tenant_database.user_a
+    assert context.role == "operator"
+
+
+@pytest.mark.asyncio
+async def test_membership_role_denies_ungranted_permission(
+    tenant_database: TenantFixture,
+) -> None:
+    identity = IdentityPrincipal(
+        subject="operator-a",
+        issuer="https://identity.example.test/realms/aura",
+        audience="aura-api",
+    )
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(AuthorizationDeniedError):
+            await authorize_membership(
+                session,
+                identity,
+                tenant_database.tenant_a,
+                tenant_database.workspace_a,
+                Permission.MEMBERSHIP_MANAGE,
+            )
+
+
+@pytest.mark.asyncio
+async def test_identity_membership_cannot_cross_tenant_boundary(
+    tenant_database: TenantFixture,
+) -> None:
+    identity = IdentityPrincipal(
+        subject="operator-a",
+        issuer="https://identity.example.test/realms/aura",
+        audience="aura-api",
+    )
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(AuthorizationDeniedError):
+            await authorize_membership(
+                session,
+                identity,
+                tenant_database.tenant_b,
+                tenant_database.workspace_b,
+                Permission.WORKSPACE_READ,
+            )

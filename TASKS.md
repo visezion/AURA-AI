@@ -7,7 +7,7 @@ Status date: 2026-12-22
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
-| AURA-016 | Map verified identities to platform users and enforce membership/RBAC authorization | Planned | AURA-013 | Next Phase 3 implementation slice |
+| AURA-016 | Map verified identities to platform users and enforce membership/RBAC authorization | Testing | AURA-013 | Migration, restricted identity resolver, baseline roles and negative tenant checks implemented; live CI pending |
 
 ## Pending
 

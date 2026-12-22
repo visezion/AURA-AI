@@ -37,15 +37,15 @@ Production Keycloak requires a durable supported database, HTTPS with a fixed ho
 
 ## Application authorization contract
 
-The next authorization slice must resolve a verified principal to an active `PlatformUser`, then evaluate an explicit permission against active membership and workspace status. It must default deny and return an opaque denial without revealing the existence of another tenant's data.
+The authorization kernel resolves `(issuer, subject)` to an active `PlatformUser` through a narrowly granted database function, then evaluates an explicit permission against an active tenant/workspace membership under forced RLS. It defaults deny and returns an opaque denial without revealing which identity, tenant, workspace or permission check failed.
 
 Authorization inputs are: platform user, tenant, workspace, requested permission, resource scope, entitlement snapshot and request context. Outputs are allow/deny, stable reason code, policy version and audit metadata. Provider roles may be retained as diagnostic identity metadata but are never authorization inputs.
 
 ## Current limitations
 
 - No browser login or frontend token lifecycle exists.
-- No platform-user provisioning/linking flow exists.
-- No membership/RBAC permission evaluator exists.
+- No platform-user provisioning/linking API exists; identity records are currently migration/test seeded.
+- The baseline owner/admin/operator/viewer evaluator exists, but no protected business endpoint uses it yet.
 - No refresh-token, logout, revocation, session/device or MFA flow exists.
 - Keycloak has not run locally because Docker is unavailable; the disposable live proof passed in CI run `51134699250`.
 
