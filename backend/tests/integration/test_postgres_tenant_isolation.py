@@ -18,6 +18,11 @@ from app.core.authorization import (
     Permission,
     authorize_membership,
 )
+from app.core.entitlements import (
+    EntitlementDeniedError,
+    commit_reservation,
+    reserve_quota,
+)
 from app.core.tenancy import RUNTIME_DATABASE_ROLE, tenant_transaction
 
 ADMIN_DATABASE_URL = os.getenv("AURA_TEST_ADMIN_DATABASE_URL")
@@ -82,6 +87,8 @@ async def tenant_database() -> AsyncIterator[TenantFixture]:
         await connection.execute(text("GRANT aura_runtime TO aura_test_app"))
         await connection.execute(text("DELETE FROM organizations"))
         await connection.execute(text("DELETE FROM platform_users"))
+        await connection.execute(text("DELETE FROM plans"))
+        await connection.execute(text("DELETE FROM entitlement_definitions"))
         await connection.execute(
             text(
                 "INSERT INTO platform_users "
@@ -112,6 +119,41 @@ async def tenant_database() -> AsyncIterator[TenantFixture]:
                 "tenant_b": tenant_b,
             },
         )
+        plan_id, plan_version_id = uuid4(), uuid4()
+        await connection.execute(
+            text("INSERT INTO plans (id, code, name) VALUES (:id, 'test', 'Test Plan')"),
+            {"id": plan_id},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO plan_versions (id, plan_id, version, status) "
+                "VALUES (:id, :plan_id, 1, 'active')"
+            ),
+            {"id": plan_version_id, "plan_id": plan_id},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO entitlement_definitions (key, unit, description) "
+                "VALUES ('ai.requests', 'request', 'AI requests')"
+            )
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO plan_entitlements "
+                "(plan_version_id, entitlement_key, enabled, limit_mode, limit_value) "
+                "VALUES (:plan_version_id, 'ai.requests', true, 'finite', 5)"
+            ),
+            {"plan_version_id": plan_version_id},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO subscriptions "
+                "(id, tenant_id, plan_version_id, status, current_period_start, "
+                "current_period_end) VALUES (:id, :tenant_id, :plan_version_id, "
+                "'active', now() - interval '1 day', now() + interval '1 day')"
+            ),
+            {"id": uuid4(), "tenant_id": tenant_a, "plan_version_id": plan_version_id},
+        )
         await connection.execute(
             text(
                 "INSERT INTO memberships "
@@ -127,7 +169,7 @@ async def tenant_database() -> AsyncIterator[TenantFixture]:
         )
     await admin_engine.dispose()
 
-    app_engine = create_async_engine(APP_DATABASE_URL, pool_size=1, max_overflow=0)
+    app_engine = create_async_engine(APP_DATABASE_URL, pool_size=2, max_overflow=0)
     yield TenantFixture(app_engine, tenant_a, tenant_b, workspace_a, workspace_b, user_a)
     await app_engine.dispose()
 
@@ -259,3 +301,94 @@ async def test_identity_membership_cannot_cross_tenant_boundary(
                 tenant_database.workspace_b,
                 Permission.WORKSPACE_READ,
             )
+
+
+@pytest.mark.asyncio
+async def test_quota_reservation_and_usage_commit_are_idempotent(
+    tenant_database: TenantFixture,
+) -> None:
+    async with AsyncSession(tenant_database.engine) as session:
+        reservation = await reserve_quota(
+            session,
+            tenant_database.tenant_a,
+            tenant_database.workspace_a,
+            "ai.requests",
+            3,
+            "request-1",
+        )
+    async with AsyncSession(tenant_database.engine) as session:
+        replay = await reserve_quota(
+            session,
+            tenant_database.tenant_a,
+            tenant_database.workspace_a,
+            "ai.requests",
+            3,
+            "request-1",
+        )
+    assert replay.reservation_id == reservation.reservation_id
+    assert replay.idempotent_replay is True
+
+    async with AsyncSession(tenant_database.engine) as session:
+        first_event = await commit_reservation(
+            session,
+            tenant_database.tenant_a,
+            tenant_database.workspace_a,
+            reservation.reservation_id,
+        )
+    async with AsyncSession(tenant_database.engine) as session:
+        replayed_event = await commit_reservation(
+            session,
+            tenant_database.tenant_a,
+            tenant_database.workspace_a,
+            reservation.reservation_id,
+        )
+    assert replayed_event == first_event
+
+
+@pytest.mark.asyncio
+async def test_quota_limit_denies_usage_beyond_remaining_capacity(
+    tenant_database: TenantFixture,
+) -> None:
+    async with AsyncSession(tenant_database.engine) as session:
+        await reserve_quota(
+            session,
+            tenant_database.tenant_a,
+            tenant_database.workspace_a,
+            "ai.requests",
+            5,
+            "full-limit",
+        )
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(EntitlementDeniedError, match="quota_exceeded"):
+            await reserve_quota(
+                session,
+                tenant_database.tenant_a,
+                tenant_database.workspace_a,
+                "ai.requests",
+                1,
+                "over-limit",
+            )
+
+
+@pytest.mark.asyncio
+async def test_concurrent_reservations_cannot_both_consume_last_capacity(
+    tenant_database: TenantFixture,
+) -> None:
+    async def attempt(key: str) -> str:
+        async with AsyncSession(tenant_database.engine) as session:
+            try:
+                await reserve_quota(
+                    session,
+                    tenant_database.tenant_a,
+                    tenant_database.workspace_a,
+                    "ai.requests",
+                    4,
+                    key,
+                )
+            except EntitlementDeniedError as exc:
+                return exc.code
+            return "allowed"
+
+    outcomes = await asyncio.gather(attempt("concurrent-a"), attempt("concurrent-b"))
+
+    assert sorted(outcomes) == ["allowed", "quota_exceeded"]

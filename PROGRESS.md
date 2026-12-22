@@ -7,7 +7,7 @@ Status date: 2026-12-22
 - Verified project completion: **0%**.
 - Current milestone: **Phase 1 — Requirements and architecture**.
 - Product code: foundation API and operator shell implemented; no business feature exists.
-- Automated tests: 23 backend tests pass and 8 live integration tests skip locally; CI run `51145278902` passes the expanded PostgreSQL authorization suite, live Keycloak proof, frontend and Compose checks.
+- Automated tests: 26 backend tests pass and 11 live integration tests skip locally; CI run `51145278902` is the latest completed remote baseline.
 - Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
 - Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
 
@@ -29,10 +29,12 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 - Completed AURA-013: strict OIDC validation and the live Keycloak 26.8.1 token/JWKS proof passed in GitHub Actions run `51134699250`.
 - Opened AURA-016 with stable issuer/subject identity mapping, a restricted resolver function, baseline membership roles and a default-deny permission evaluator.
 - Completed AURA-016 after all four workflow jobs and the live PostgreSQL authorization paths passed in run `51145278902`.
+- Opened AURA-014 with versioned plans/entitlements, tenant overrides, serialized quota reservations and idempotent usage commits.
 
 ## Partial or unverified work
 
 - AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.
+- AURA-014 is in Testing: local schema/service tests pass; live quota idempotency, exhaustion and concurrency tests await PostgreSQL CI.
 - AI Gateway requirements and governing ADRs are documented, but exact connector schemas, routing algorithms and conformance tests remain AURA-008 design work.
 - OpenAI ChatGPT-plan and Claude-subscription routes are conditional on official eligibility, scopes and supported deployment patterns.
 - AEGIS compatibility is blocked until its owner-approved interface and authentication contract are available.
@@ -66,5 +68,5 @@ The `main` branch is synchronized with the private GitHub remote. Commit `514690
 
 ## Next recommended task
 
-Implement AURA-014: versioned plans, entitlements, quota reservations and an idempotent usage ledger. Do not begin tenant-owned product CRUD until the entitlement gate is verified.
+Inspect AURA-014 CI and promote it only if the three new PostgreSQL quota paths pass. Then begin authenticated, entitlement-gated tenant product CRUD.
 

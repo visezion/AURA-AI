@@ -4,7 +4,7 @@ Last updated: 2026-12-22
 
 ## Current state
 
-AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and a SaaS-first Phase 1 architecture. Verified completion remains 0% because no whole roadmap phase has met all acceptance criteria. AURA-012, AURA-013 and the baseline AURA-016 identity/RBAC kernel are complete.
+AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and a SaaS-first Phase 1 architecture. Verified completion remains 0% because no whole roadmap phase has met all acceptance criteria. AURA-012, AURA-013 and AURA-016 are complete; AURA-014 is in Testing.
 
 ADR-018 supersedes the earlier single-organization decision: organization is the tenant/billing boundary and workspace is its operational child. ADR-019's initial database foundation is verified: explicit tenant fields, composite constraints, forced PostgreSQL RLS and a non-owner `NOBYPASSRLS` runtime role passed all four live isolation tests in GitHub Actions run `51124680345`.
 
@@ -20,9 +20,9 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 ## Next action
 
-Complete entitlements (`AURA-014`) before tenant-owned product CRUD.
+Inspect AURA-014 CI. Promote it only after the live quota idempotency, exhaustion and concurrency paths pass; then begin tenant-owned product CRUD.
 
-Local evidence from 2026-12-22: 23 backend tests pass and 8 integration tests skip; offline Alembic SQL, Ruff and formatting pass. CI run `51145278902` passed backend/PostgreSQL authorization, frontend, Compose and live Keycloak jobs. Docker/PostgreSQL/Keycloak execution remains unavailable locally.
+Local evidence from 2026-12-22: 26 backend tests pass and 11 integration tests skip; offline Alembic SQL, Ruff and formatting pass. CI run `51145278902` is the latest verified remote baseline. Docker/PostgreSQL/Keycloak execution remains unavailable locally.
 
 ## Session close checklist
 

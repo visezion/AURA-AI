@@ -1,6 +1,6 @@
 # Billing and Entitlements
 
-Status: Architecture baseline; payment collection not implemented  
+Status: Entitlement and usage kernel implemented; live PostgreSQL verification pending
 Last updated: 2026-12-22
 
 ## Principles
@@ -21,6 +21,18 @@ Supported domain states will cover trial, active, past-due/grace, suspended, can
 An entitlement check resolves: plan version + tenant overrides + feature flags + current usage + reserved usage. The result records allow/deny, limit, observed/reserved amount, policy version and reason code. Concurrent scarce-resource creation uses database constraints or reservations so two requests cannot both consume the last unit.
 
 Metering begins as an append-only usage ledger with idempotent rollups. Billable units, rounding, late events, corrections and retention must be defined before usage-based invoices are enabled.
+
+## Current implementation
+
+- Plans and immutable numbered plan versions are platform-owned records.
+- Entitlement definitions use explicit units; plan values and tenant overrides distinguish finite from unlimited limits.
+- Each tenant has at most one current subscription record with an explicit lifecycle state and usage period.
+- Quota reservations serialize on the tenant subscription row before reading usage and active reservations, preventing two transactions from consuming the same final capacity.
+- Reservation idempotency is scoped by tenant, entitlement and caller key. Reusing a key with different request parameters fails closed.
+- Committing a reservation appends one usage event and is replay-safe through a deterministic reservation-derived idempotency key.
+- Missing entitlements, inactive subscriptions, expired reservations and exceeded finite quotas deny by default.
+
+Payment-provider adapters, invoices, taxes, trials beyond the lifecycle state, grace-policy automation and usage rollups remain unimplemented.
 
 ## Security gates
 

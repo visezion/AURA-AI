@@ -1,6 +1,6 @@
 # Data Model
 
-Status: Tenancy foundation migration implemented; broader SaaS model conceptual  
+Status: Tenancy, identity/RBAC and entitlement kernels implemented; broader SaaS model conceptual
 Last updated: 2026-12-22
 
 ## Identity and tenancy
@@ -44,5 +44,5 @@ Every tenant-owned table has `tenant_id`; workspace-owned tables also have `work
 - Provider payloads are minimized; raw webhook bodies have encrypted/retained handling rules.
 - Vector rows repeat tenant/workspace/source identifiers and preserve provenance.
 
-Revision `20261222_0001` implements platform-user references, organizations, workspaces and memberships. Roles/permissions, plans/entitlements and products remain unimplemented. The migration has rendered successfully but has not run against a local PostgreSQL instance.
+Revisions `20261222_0001` through `20261222_0004` implement platform users, organizations, workspaces, memberships, baseline roles, plans/versions, entitlement definitions/values/overrides, subscriptions, quota reservations and usage events. Product and wider SaaS aggregates remain unimplemented. Migrations render locally; revisions through `0003` are live-verified in CI and `0004` awaits CI.
 

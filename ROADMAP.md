@@ -27,7 +27,7 @@ Only verified work contributes to completion. A phase earns its weight after its
 ## Immediate milestones
 
 1. Validate Compose on a Docker-capable host and preserve live PostgreSQL/Valkey evidence.
-2. Complete the identity-provider proof of concept and authorization contract (`AURA-013`).
-3. Implement the plan/entitlement/usage kernel before exposing mutable product limits (`AURA-014`).
+2. Verify the plan/entitlement/usage kernel (`AURA-014`).
+3. Implement the authenticated tenant product vertical slice (`AURA-007`).
 4. Complete `AURA-008` before implementing any tenant AI provider connector.
 

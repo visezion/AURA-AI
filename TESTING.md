@@ -1,6 +1,6 @@
 # Testing
 
-- GitHub Actions run `51124680345` for commit `d14c8f3` passed all jobs. Backend reported `15 passed, 1 warning in 2.74s`, including all four live PostgreSQL isolation tests; frontend and Compose checks also passed.
+- Latest completed remote baseline: GitHub Actions run `51145278902` passed backend/PostgreSQL authorization, live Keycloak identity, frontend and Compose jobs. AURA-014 entitlement changes await their replacement run.
 
 Status date: 2026-12-22
 
@@ -14,6 +14,7 @@ Foundation code and tests now exist. The initial organization/workspace/membersh
 | 2026-12-22 | Backend unit/static suite | `.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider` from `backend` | Pass: 11; skipped: 4 | Health/config plus tenant metadata, migration policy and role-provisioning checks; live PostgreSQL tests skipped; one upstream TestClient warning |
 | 2026-12-22 | OIDC identity kernel | Same local pytest suite after AURA-013 implementation | Pass: 19 total; skipped: 5 | Includes cryptographic signature/audience/expiry checks, configuration fail-closed behavior and protected route; PostgreSQL plus live Keycloak tests skip locally |
 | 2026-12-22 | Identity mapping and RBAC kernel | Same local pytest suite after AURA-016 implementation | Pass: 23 total; skipped: 8 | Schema, migration safety and role lattice pass locally; live PostgreSQL paths later passed in run `51145278902` |
+| 2026-12-22 | Entitlement and usage kernel | Same local pytest suite after AURA-014 implementation | Pass: 26 total; skipped: 11 | Schema, limit semantics and decision reporting pass; PostgreSQL idempotency, quota exhaustion and concurrent last-capacity tests await CI |
 | 2026-12-22 | GitHub Actions run `51145278902` | Expanded backend/PostgreSQL authorization, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs | Live database paths verified allowed operator access, denied ungranted membership management and denied cross-tenant membership access |
 | 2026-12-22 | Python syntax | `python -m compileall -q app tests` | Pass | Does not execute PostgreSQL driver path |
 | 2026-12-22 | Frontend types | `npm.cmd run check` | Pass | TypeScript only; no browser/accessibility test |
