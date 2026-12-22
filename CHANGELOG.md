@@ -21,6 +21,8 @@ All notable project changes are recorded here. The project has not yet published
 
 ### Changed
 
+- Added a follow-up tenant RLS migration so an unset transaction-local tenant setting is treated as no tenant context instead of an invalid UUID.
+
 - Superseded ADR-003's single-organization MVP with ADR-018 SaaS-first multi-tenancy.
 - Reordered immediate implementation work so tenant isolation, identity and entitlements precede product and AI-provider features.
 

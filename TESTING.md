@@ -1,5 +1,7 @@
 # Testing
 
+- GitHub Actions run `51124061721` after commit `a372b13`: frontend and Compose jobs passed; backend reported `14 passed, 1 failed`. The remaining live PostgreSQL failure showed that a cleared transaction-local tenant setting returns an empty string, causing the original RLS UUID cast to raise instead of returning zero rows. Revision `20261222_0002` addresses that recorded failure; replacement CI evidence is pending.
+
 Status date: 2026-12-22
 
 ## Current evidence
