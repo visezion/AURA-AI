@@ -181,7 +181,6 @@ Official provider terms, authentication capabilities and eligibility must be rec
 ## Open design work
 
 - Benchmark Celery/Valkey persistence and recovery before treating it as a durable workflow engine.
-- Finalize RLS context injection, pooling safety and dedicated-tenant routing through AURA-012.
 - Evaluate Keycloak deployment/upgrade isolation and decide the supported identity profile.
 - Select the S3-compatible production object store and platform feature-flag mechanism.
 - Define model/tool protocol and prompt-injection trust boundaries.

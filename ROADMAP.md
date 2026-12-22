@@ -26,9 +26,8 @@ Only verified work contributes to completion. A phase earns its weight after its
 
 ## Immediate milestones
 
-1. Complete `AURA-012`: Alembic tenancy schema, restricted runtime role, forced RLS and cross-tenant conformance tests.
-2. Validate Compose on a Docker-capable host and preserve live PostgreSQL/Valkey evidence.
-3. Complete the identity-provider proof of concept and authorization contract (`AURA-013`).
-4. Implement the plan/entitlement/usage kernel before exposing mutable product limits (`AURA-014`).
-5. Complete `AURA-008` before implementing any tenant AI provider connector.
+1. Validate Compose on a Docker-capable host and preserve live PostgreSQL/Valkey evidence.
+2. Complete the identity-provider proof of concept and authorization contract (`AURA-013`).
+3. Implement the plan/entitlement/usage kernel before exposing mutable product limits (`AURA-014`).
+4. Complete `AURA-008` before implementing any tenant AI provider connector.
 

@@ -7,7 +7,6 @@ Status date: 2026-12-22
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
-| AURA-012 | Implement multi-tenant schema, restricted runtime role, RLS and isolation tests | Testing | AURA-006, AURA-011 | Models/migration/role provisioning complete; 11 local tests pass, 4 live tests await PostgreSQL |
 
 ## Pending
 
@@ -23,6 +22,16 @@ Status date: 2026-12-22
 
 ## Completed
 
+### AURA-012 — Implement the initial tenant database-isolation foundation
+
+- Status: Completed
+- Date: 2026-12-22
+- Description: Added organization/workspace/membership models, restricted runtime role, forced RLS, transaction-local tenant context and negative isolation tests.
+- Files: `backend/app/models/tenancy.py`, `backend/app/core/tenancy.py`, Alembic revisions `20261222_0001` and `20261222_0002`, PostgreSQL role provisioning, CI and tenancy documentation.
+- Evidence: Commit `d14c8f3`; GitHub Actions run `51124680345` passed backend (`15 passed`, including four live PostgreSQL tests), frontend and Compose jobs.
+- Known limitations: This verifies the initial database tables and pooled-connection behavior, not authentication, application authorization, caches, object storage, queues, vectors or support elevation.
+- Next recommended action: Complete AURA-013, then AURA-014, before tenant-owned product CRUD.
+
 ### AURA-011 — Rebaseline architecture for multi-tenant SaaS
 
 - Status: Completed
@@ -31,7 +40,7 @@ Status date: 2026-12-22
 - Files: `PROJECT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `ROADMAP.md`, `TENANCY.md`, `DATA_MODEL.md`, `BILLING.md`, `INFRASTRUCTURE.md`, `API.md`, `COMPLIANCE.md`, `OPERATIONS.md`, `DISASTER_RECOVERY.md`, `RELEASES.md`, and continuity documents.
 - Evidence: Documentation cross-check plus unchanged backend/frontend automated checks.
 - Known limitations: No multi-tenant migration, RLS policy, identity integration, billing adapter, object storage or worker exists.
-- Next recommended action: Complete AURA-012 before any tenant-owned CRUD.
+- Next recommended action: Complete AURA-013 and AURA-014 before any tenant-owned CRUD.
 
 ### AURA-002 — Define architecture context and boundaries
 
@@ -40,7 +49,7 @@ Status date: 2026-12-22
 - Files: `ARCHITECTURE.md`, `DECISIONS.md`.
 - Evidence: System context, eight trust boundaries, domain aggregates, API boundaries and initial deployment profile reviewed for internal consistency.
 - Known limitations: Capacity figures are planning assumptions; no deployment benchmark exists.
-- Next recommended action: Complete AURA-012 and validate the scaffold on Docker.
+- Next recommended action: Complete AURA-013 and validate the scaffold on Docker.
 
 ### AURA-003 — Define measurable requirements
 

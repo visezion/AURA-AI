@@ -7,7 +7,7 @@ Status date: 2026-12-22
 - Verified project completion: **0%**.
 - Current milestone: **Phase 1 — Requirements and architecture**.
 - Product code: foundation API and operator shell implemented; no business feature exists.
-- Automated tests: 11 backend tests pass and 4 live PostgreSQL tests skip locally; frontend type-check, production build and npm audit pass.
+- Automated tests: 11 backend tests pass and 4 live PostgreSQL tests skip locally; CI passes all 15 backend tests against PostgreSQL plus frontend and Compose checks.
 - Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
 - Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
 
@@ -25,12 +25,11 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 - Completed AURA-011 by integrating the SaaS-first requirements and adding the nine permanent SaaS architecture/operations documents.
 - Added validated cloud SaaS, self-hosted and private-enterprise deployment settings with public registration and billing disabled by default.
 - Recalculated the roadmap into 16 SaaS phases totaling 100%.
+- Completed AURA-012's initial database-isolation scope: GitHub Actions run `51124680345` applied both migrations and passed all 15 backend tests, including the four live PostgreSQL isolation tests.
 
 ## Partial or unverified work
 
 - AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.
-- AURA-012 is in Testing: tenant models, migration, role provisioning, forced RLS, transaction context and live isolation tests are implemented; live PostgreSQL execution remains outstanding.
-- Initial CI confirmed the frontend and Compose jobs plus two isolation paths; two remaining isolation tests require a rerun after correcting their async fixture scope.
 - AI Gateway requirements and governing ADRs are documented, but exact connector schemas, routing algorithms and conformance tests remain AURA-008 design work.
 - OpenAI ChatGPT-plan and Claude-subscription routes are conditional on official eligibility, scopes and supported deployment patterns.
 - AEGIS compatibility is blocked until its owner-approved interface and authentication contract are available.
@@ -60,9 +59,9 @@ Compatibility details and limitations are maintained in `FEATURES.md`; routing a
 - Keycloak is a candidate identity provider, not a selected or tested deployment.
 - Stripe/Paddle adapters, object storage, workers, reverse proxy, monitoring and disaster recovery are requirements only.
 
-The local Git repository is initialized on branch `main`; no remote or commit exists yet.
+The `main` branch is synchronized with the private GitHub remote. Commit `d14c8f3` and workflow run `51124680345` are the latest verified foundation evidence.
 
 ## Next recommended task
 
-Complete AURA-012 verification on a Docker-capable host or CI: apply the migration and pass all four live isolation tests. Do not start authentication or product CRUD until that evidence exists.
+Begin AURA-013: validate the identity-provider choice and define the authentication/application-authorization contract. Keep identity proof separate from tenant/workspace permission evaluation, and do not begin product CRUD until AURA-013 and AURA-014 are complete.
 

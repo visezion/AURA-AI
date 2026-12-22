@@ -1,6 +1,6 @@
 # Security
 
-Status: Requirements baseline; tenant database controls implemented but not live-verified  
+Status: Requirements baseline; initial tenant database controls live-verified in CI
 Last updated: 2026-12-22
 
 The initial structured threat model and data classification are in `docs/THREAT_MODEL.md`. Every listed treatment remains unverified until its implementation test passes.
@@ -40,7 +40,7 @@ The initial structured threat model and data classification are in `docs/THREAT_
 | Prompt injection through imported content | Unauthorized actions or disclosure | Separate instructions from data; tool policies; approval gates | Open |
 | Credential exposure to agents or logs | Account compromise | Secret references; redaction; scoped short-lived access | Open |
 | Cross-product data leakage | Confidentiality breach | Product-scoped authorization and retrieval filters | Open |
-| Cross-tenant query or pooled-connection context leakage | Platform-wide confidentiality breach | Transaction-local context, explicit predicates, forced RLS, restricted runtime role and negative isolation tests | Testing; live PostgreSQL evidence pending |
+| Cross-tenant query or pooled-connection context leakage | Platform-wide confidentiality breach | Transaction-local context, explicit predicates, forced RLS, restricted runtime role and negative isolation tests | Initial organization/workspace/membership boundary verified in CI run `51124680345`; wider data-access boundary remains open |
 | Cross-tenant cache, object, queue or vector collision | Confidentiality/integrity breach | Versioned tenant namespaces, signed scoped operations and conformance tests | Open |
 | Platform support abuses customer-data access | Privacy and trust breach | Justification, time-bounded elevation, least privilege and customer-visible audit | Open |
 | Forged or replayed billing webhook changes entitlements | Revenue/access-control harm | Raw-body signature verification, replay window, idempotent receipt and reconciliation | Open |

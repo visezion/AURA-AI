@@ -4,9 +4,9 @@ Last updated: 2026-12-22
 
 ## Current state
 
-AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and a SaaS-first Phase 1 architecture. Verified completion remains 0% because no whole roadmap phase has met all acceptance criteria. Phase 1 remains active, with Phase 2 tenancy work opened as AURA-012.
+AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and a SaaS-first Phase 1 architecture. Verified completion remains 0% because no whole roadmap phase has met all acceptance criteria. The initial AURA-012 tenant database-isolation foundation is complete and Phase 2 now advances to identity.
 
-ADR-018 supersedes the earlier single-organization decision: organization is the tenant/billing boundary and workspace is its operational child. ADR-019's foundation is implemented: explicit tenant fields, composite constraints, forced PostgreSQL RLS and a non-owner `NOBYPASSRLS` runtime role. Live database enforcement is not yet verified.
+ADR-018 supersedes the earlier single-organization decision: organization is the tenant/billing boundary and workspace is its operational child. ADR-019's initial database foundation is verified: explicit tenant fields, composite constraints, forced PostgreSQL RLS and a non-owner `NOBYPASSRLS` runtime role passed all four live isolation tests in GitHub Actions run `51124680345`.
 
 ADR-004 selects the modular-monolith stack. The backend health/configuration foundation and frontend shell are implemented; tenancy migrations, authentication, entitlements, billing, object storage, products, AI providers, agents and publishing are not.
 
@@ -20,9 +20,9 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 ## Next action
 
-Complete `AURA-012` verification by running Compose/CI with PostgreSQL and passing the four integration tests. Inspect the CI result and generated migration before calling tenant isolation verified. Then validate identity (`AURA-013`) and entitlements (`AURA-014`) before tenant-owned product CRUD.
+Start `AURA-013`: validate the identity provider and define the boundary between external identity proof and application-owned tenant/workspace authorization. Then complete entitlements (`AURA-014`) before tenant-owned product CRUD.
 
-Local evidence from 2026-12-22: 11 backend tests pass and 4 PostgreSQL tests skip; offline Alembic SQL, Python compileall, Ruff and formatting pass; frontend TypeScript, Vite build and npm audit pass. Docker/PostgreSQL execution remains unavailable, as recorded in `TESTING.md`.
+Local evidence from 2026-12-22: 11 backend tests pass and 4 PostgreSQL tests skip; offline Alembic SQL, Python compileall, Ruff and formatting pass; frontend TypeScript, Vite build and npm audit pass. CI evidence: run `51124680345` passed all 15 backend tests, frontend and Compose jobs. Docker/PostgreSQL execution remains unavailable locally, as recorded in `TESTING.md`.
 
 ## Session close checklist
 

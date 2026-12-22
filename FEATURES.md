@@ -6,7 +6,7 @@ The foundation shell is partially implemented. No marketing, agent, provider, au
 
 | Area | Feature group | Status | Verification evidence |
 |---|---|---|---|
-| Platform | Multi-tenant organization/workspace isolation | Testing | Models, migration, restricted role, forced RLS and 4 PostgreSQL tests implemented; live tests skipped locally |
+| Platform | Initial organization/workspace database isolation | Verified | CI run `51124680345`: migrations applied and all 4 live PostgreSQL isolation tests passed; non-database tenant scopes remain planned |
 | Platform | Identity, RBAC and tenant authorization | Planned | Authentication/authorization boundary documented; no implementation |
 | Platform | Plans, entitlements, quotas and usage metering | Planned | Domain architecture documented; no implementation |
 | Platform | Billing adapters and subscription lifecycle | Planned | Architecture documented; payment integration intentionally deferred |

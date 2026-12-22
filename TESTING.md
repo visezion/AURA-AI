@@ -1,12 +1,12 @@
 # Testing
 
-- GitHub Actions run `51124061721` after commit `a372b13`: frontend and Compose jobs passed; backend reported `14 passed, 1 failed`. The remaining live PostgreSQL failure showed that a cleared transaction-local tenant setting returns an empty string, causing the original RLS UUID cast to raise instead of returning zero rows. Revision `20261222_0002` addresses that recorded failure; replacement CI evidence is pending.
+- GitHub Actions run `51124680345` for commit `d14c8f3` passed all jobs. Backend reported `15 passed, 1 warning in 2.74s`, including all four live PostgreSQL isolation tests; frontend and Compose checks also passed.
 
 Status date: 2026-12-22
 
 ## Current evidence
 
-Foundation code and tests now exist. Tenant migration behavior is statically tested and has a live integration suite, but live PostgreSQL execution is unavailable locally. No marketing, authentication or provider feature is verified.
+Foundation code and tests now exist. The initial organization/workspace/membership database-isolation boundary is live-verified in CI; PostgreSQL execution remains unavailable locally. No marketing, authentication or provider feature is verified.
 
 | Date | Scope | Method | Result | Evidence/limitations |
 |---|---|---|---|---|
@@ -23,9 +23,11 @@ Foundation code and tests now exist. Tenant migration behavior is statically tes
 | 2026-12-22 | PostgreSQL driver on host | Install asyncpg 0.31.0 under Python 3.15 | Blocked | No Windows wheel; source compile exhausted temporary disk. Runtime container is pinned to Python 3.14 |
 | 2026-12-22 | SaaS architecture baseline | Cross-document review of tenancy, data, billing, infrastructure, API, compliance, operations, recovery and roadmap | Pass | Documentation-only evidence at the time; later implementation evidence is recorded below |
 | 2026-12-22 | Alembic tenant migration | `python -m alembic -c alembic.ini upgrade head --sql` | Pass | PostgreSQL DDL renders with role, tables, composite constraints, grants, enabled/forced RLS and policies; offline only |
-| 2026-12-22 | Tenant integration suite | 4 tests in `tests/integration/test_postgres_tenant_isolation.py` | Implemented; skipped locally | CI service configured; proves tenant read isolation, cross-tenant write denial, pool context reset and platform-user denial when PostgreSQL is available |
+| 2026-12-22 | Tenant integration suite | 4 tests in `tests/integration/test_postgres_tenant_isolation.py` | Pass in CI; skipped locally | Run `51124680345` proves tenant read isolation, cross-tenant write denial, pool context reset and platform-user denial against PostgreSQL |
 | 2026-12-22 | PostgreSQL availability | TCP `127.0.0.1:5432`; Docker/WSL inspection | Blocked | No listener, Windows Docker command absent and installed WSL distribution stopped without Docker evidence |
 | 2026-12-22 | GitHub Actions run `51123499350` | PostgreSQL service plus full foundation workflow | Partial: frontend and Compose pass; backend 13 passed, 2 failed | Two isolation tests passed. Two failed because a module-scoped asyncpg engine crossed pytest event loops; fixture changed to function scope pending rerun |
+| 2026-12-22 | GitHub Actions run `51124061721` | PostgreSQL service plus full foundation workflow | Partial: frontend and Compose pass; backend 14 passed, 1 failed | Fixture lifetime was corrected; remaining failure exposed PostgreSQL's empty-string reset behavior for transaction-local custom settings |
+| 2026-12-22 | GitHub Actions run `51124680345` | PostgreSQL service plus full foundation workflow | Pass: backend 15 passed; frontend and Compose pass | Revision `20261222_0002` safely maps cleared tenant context to no visible rows; one upstream TestClient warning remains |
 
 ## Required test layers
 

@@ -1,6 +1,6 @@
 # Tenancy Architecture
 
-Status: Tenant foundation implemented; live PostgreSQL verification pending  
+Status: Initial tenant database-isolation foundation verified in CI
 Last updated: 2026-12-22
 
 ## Ownership hierarchy
@@ -30,6 +30,7 @@ RLS is not sufficient by itself: PostgreSQL integrity checks can bypass row secu
 ## Current implementation
 
 - Alembic revision `20261222_0001` creates organizations, workspaces, memberships and platform-user identity references.
+- Alembic revision `20261222_0002` makes an unset or cleared transaction-local tenant setting evaluate to no visible rows instead of an invalid UUID cast.
 - Workspace identity is unique within a tenant; membership uses a composite tenant/workspace foreign key.
 - Organizations, workspaces and memberships have enabled and forced RLS with matching `USING` and `WITH CHECK` policies.
 - `aura_runtime` is `NOLOGIN`, `NOSUPERUSER` and `NOBYPASSRLS`; it receives DML only on tenant tables.
@@ -37,7 +38,7 @@ RLS is not sufficient by itself: PostgreSQL integrity checks can bypass row secu
 - Tenant and workspace settings are applied with transaction-local `set_config`; workspace context is explicitly cleared when absent.
 - The migration service receives the admin database URL; the long-running backend receives only the application URL.
 
-Static tests and offline migration rendering pass. Four live PostgreSQL tests are implemented for cross-tenant reads/writes, connection-pool context reset and platform-user denial, but they remain skipped locally until PostgreSQL is available.
+Static tests and offline migration rendering pass locally. GitHub Actions run `51124680345` applied the migrations to PostgreSQL and passed all four live tests for cross-tenant reads/writes, connection-pool context reset and platform-user denial. PostgreSQL remains unavailable on the local workstation.
 
 ## Context propagation
 
