@@ -1,0 +1,161 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setCsrfToken } from "../api/client";
+import { ToastProvider } from "../components/Toast";
+import { cycleLine } from "../features/campaigns/CampaignDetailPage";
+import { ConnectionsPage } from "../features/settings/connections/ConnectionsPage";
+import {
+  CONNECT_SCOPES, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets, mcpUrl, tokenName, tokenPlan,
+} from "../features/settings/connections/snippets";
+import { MODULES } from "../modules";
+
+let role = "owner";
+vi.mock("../tenancy/TenancyProvider", () => ({
+  useScope: () => ({ tenantId: "t1", workspaceId: "w1", tenantName: "Org", workspaceName: "Main", role }),
+  useTenancy: () => ({ active: { tenant_id: "t1", workspace_id: "w1" }, isAdmin: role === "owner" || role === "admin" }),
+}));
+
+const TOKEN = `aura_pat_${"a".repeat(32)}_${"B".repeat(43)}`;
+const PRESETS = ["anthropic", "openai", "ollama"].map((key) => ({
+  key, display_name: key === "anthropic" ? "Claude (Anthropic)" : key === "openai" ? "OpenAI" : "Ollama", description: `${key} preset`, category: key === "ollama" ? "local" : "cloud",
+  connector_type: key === "ollama" ? "ollama" : key === "anthropic" ? "anthropic" : "openai_compatible", base_url: `https://api.${key}.test`, base_url_template: null, url_params: [], base_url_editable: false,
+  auth_style: key === "ollama" ? "none" : "bearer", requires_api_key: key !== "ollama", key_hint: "sk-...", billing_mode: key === "ollama" ? "local_no_incremental_cost" : "pay_as_you_go",
+  locality: key === "ollama" ? "local" : "remote", billing_configurable: false, locality_configurable: false, settings: {}, models_editable: false, supports_discovery: true, docs_url: "", verified: true, notes: "",
+  available: true, unavailable_reason: null,
+  models: [{ id: `${key}-model`, display_name: "M", context_tokens: 8000, max_output_tokens: 1000, capabilities: ["text", "json_output"], vision: false }],
+}));
+
+type Call = { method: string; url: string; body: Record<string, unknown> | null };
+function mockApi(opts: { zeroCost?: boolean } = {}) {
+  const calls: Call[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    calls.push({ method, url, body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null });
+    const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+    if (url.endsWith("/access-tokens") && method === "POST") return json({ id: "tok", name: "n", role: "operator", scopes: [], status: "active", expires_at: "2027-03-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z", last_used_at: null, last_used_ip: null, revoked_at: null, created_by_me: true, token: TOKEN }, 201);
+    if (url.endsWith("/ai/catalog")) return json({ version: "1", presets: PRESETS });
+    if (url.endsWith("/ai/providers") && method === "GET") return json([]);
+    if (url.endsWith("/ai/providers/probe")) return json({ healthy: true, latency_ms: 5, detail: "ok", models: [], discovery: "none" });
+    if (url.endsWith("/ai/providers") && method === "POST") return json({ id: "prov1", display_name: "Claude (Anthropic)" }, 201);
+    if (url.endsWith("/ai/agents")) return json([
+      { agent_key: "content", display_name: "Content", purpose: "", task_class: "x", required_capabilities: ["text"], assignment: null },
+      { agent_key: "qa", display_name: "QA", purpose: "", task_class: "x", required_capabilities: ["text"], assignment: { agent_key: "qa", provider_config_id: "old", model: null, fallbacks: [], version: 3 } },
+    ]);
+    if (url.includes("/ai/agent-routes/")) return json({ agent_key: "content" });
+    if (url.endsWith("/ai-policy")) return json({ zero_cost_mode: opts.zeroCost ?? true, monthly_spend_cap_usd: null, month_spend_usd: "0", allowed_classifications: [], version: 1 });
+    if (url.endsWith("/channels")) return json([{ id: "c1", provider: "mastodon", display_name: "M", account_handle: "@a", status: "active", created_at: "2026-12-01T00:00:00Z", version: 1 }]);
+    if (url.endsWith("/email/settings")) return json({ configured: false, tracking_enabled: false, webhook_configured: false });
+    return json({}, 404);
+  }));
+  return calls;
+}
+
+function renderPage() {
+  setCsrfToken("tok");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<MemoryRouter><QueryClientProvider client={client}><ToastProvider><ConnectionsPage /></ToastProvider></QueryClientProvider></MemoryRouter>);
+}
+afterEach(() => { vi.unstubAllGlobals(); setCsrfToken(""); role = "owner"; });
+
+describe("connection snippets", () => {
+  const url = mcpUrl("https://aura.lan/");
+  it("builds the verified client commands from the real address and token", () => {
+    expect(url).toBe("https://aura.lan/mcp");
+    expect(claudeCodeSnippet(url, TOKEN)).toBe(`claude mcp add --transport http aura https://aura.lan/mcp --header "Authorization: Bearer ${TOKEN}"`);
+    const desktop = JSON.parse(claudeDesktopSnippet(url, TOKEN));
+    expect(desktop.mcpServers.aura.args).toEqual(["-y", "mcp-remote", url, "--header", "Authorization:${AURA_AUTH}"]);
+    expect(desktop.mcpServers.aura.env.AURA_AUTH).toBe(`Bearer ${TOKEN}`);
+    expect(codexConfigSnippet(url)).toBe(`[mcp_servers.aura]\nurl = "https://aura.lan/mcp"\nbearer_token_env_var = "AURA_MCP_TOKEN"`);
+    expect(codexEnvSnippets(TOKEN).unix).toBe(`export AURA_MCP_TOKEN="${TOKEN}"`);
+  });
+  it("never grants approve or publish and caps viewers to read-only", () => {
+    expect(CONNECT_SCOPES).not.toContain("content:approve");
+    expect(CONNECT_SCOPES).not.toContain("publish:schedule");
+    expect(tokenPlan("viewer")).toEqual({ role: "viewer", scopes: ["workspace:read", "knowledge:read"] });
+    expect(tokenPlan("admin").role).toBe("operator");
+    expect(tokenName("claude-code", new Date("2026-12-23T10:00:00Z"))).toBe("Claude Code on 2026-12-23");
+  });
+});
+
+describe("Connections page", () => {
+  it("creates a 90-day token and shows copy-paste blocks with the real token and MCP address", async () => {
+    const calls = mockApi();
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: /Connect Claude/ }));
+    const dialog = await screen.findByRole("dialog");
+    const post = calls.find((c) => c.method === "POST" && c.url.endsWith("/access-tokens"))!;
+    expect(post.body).toMatchObject({ role: "operator", expires_in_days: 90, scopes: CONNECT_SCOPES });
+    expect(String(post.body!.name)).toMatch(/^Claude Code on \d{4}-\d{2}-\d{2}$/);
+    expect(within(dialog).getByLabelText("Claude Code command")).toHaveTextContent(`--header "Authorization: Bearer ${TOKEN}"`);
+    expect(within(dialog).getByLabelText("Claude Code command")).toHaveTextContent(`${window.location.origin}/mcp`);
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Claude Desktop" }));
+    expect(within(dialog).getByLabelText("Claude Desktop config")).toHaveTextContent("mcp-remote");
+    expect(within(dialog).getByRole("link", { name: /Download certificate/ })).toHaveAttribute("href", `${window.location.origin}/aura-root-ca.crt`);
+  });
+
+  it("shows the Codex config and per-OS environment commands", async () => {
+    mockApi();
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: /Connect ChatGPT/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Codex config")).toHaveTextContent('bearer_token_env_var = "AURA_MCP_TOKEN"');
+    expect(within(dialog).getByLabelText(/Windows command/)).toHaveTextContent(`setx AURA_MCP_TOKEN "${TOKEN}"`);
+    expect(within(dialog).getByLabelText(/macOS and Linux command/)).toHaveTextContent(`export AURA_MCP_TOKEN="${TOKEN}"`);
+  });
+
+  it("adds a Claude API key with the anthropic preset, tests it first and routes unassigned agents only", async () => {
+    const calls = mockApi({ zeroCost: true });
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add Claude API key" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Add Claude API key" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(/API key/), "sk-ant-secret");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Test and save" }));
+    expect(await within(dialog).findByText(/now the default brain for 1 agent/)).toBeInTheDocument();
+    const order = calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.url.split("/api/v1")[1]}`);
+    expect(order.slice(0, 2)).toEqual(["POST /tenants/t1/ai/providers/probe", "POST /tenants/t1/ai/providers"]);
+    const create = calls.find((c) => c.method === "POST" && c.url.endsWith("/ai/providers"))!;
+    expect(create.body).toMatchObject({ preset_key: "anthropic", api_key: "sk-ant-secret", enabled: true, credential_ref: null });
+    expect((create.body!.models as { id: string }[]).map((m) => m.id)).toEqual(["anthropic-model"]);
+    const routes = calls.filter((c) => c.url.includes("/ai/agent-routes/"));
+    expect(routes).toHaveLength(1);
+    expect(routes[0].url).toContain("/agent-routes/content");
+    expect(routes[0].body).toMatchObject({ provider_config_id: "prov1", model: "anthropic-model", expected_version: 0 });
+    expect(within(dialog).getByText(/zero-additional-cost mode is on/)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("sk-ant-secret")).toBeNull();
+  });
+
+  it("uses the openai preset for the OpenAI button and needs no key field for Ollama", async () => {
+    const calls = mockApi();
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add OpenAI API key" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Add OpenAI API key" }));
+    await userEvent.type(within(await screen.findByRole("dialog")).getByLabelText(/API key/), "sk-openai");
+    await userEvent.click(screen.getByRole("button", { name: "Test and save" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.url.endsWith("/ai/providers"))?.body).toMatchObject({ preset_key: "openai", api_key: "sk-openai" }));
+  });
+
+  it("lists publishing and email status and hides AI key buttons from non-admins", async () => {
+    role = "operator";
+    mockApi();
+    renderPage();
+    expect(await screen.findByText("1 connected")).toBeInTheDocument();
+    expect(await screen.findByText("not set up")).toBeInTheDocument();
+    expect(screen.getByText(/Only organization owners and admins can add AI keys/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add Claude API key" })).toBeNull();
+  });
+});
+
+describe("simplified modules and autopilot log", () => {
+  it("no longer lists placeholder automation, integrations or knowledge modules", () => {
+    const keys = MODULES.map((m) => m.key);
+    for (const k of ["automation", "integrations", "knowledge"]) expect(keys).not.toContain(k);
+  });
+  it("summarises a run in plain words", () => {
+    expect(cycleLine({ drafted: 2, submitted: 2, failures: 0 })).toBe("2 drafted, 2 sent for approval");
+    expect(cycleLine({})).toBe("Nothing needed doing");
+  });
+});

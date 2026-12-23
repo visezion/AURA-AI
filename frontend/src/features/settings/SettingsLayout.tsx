@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { PageHeader } from "../../components/ui";
 
 const TABS = [
+  { to: "/settings/connections", label: "Connections" },
   { to: "/settings/workspaces", label: "Workspaces" },
   { to: "/settings/members", label: "Members and invitations" },
   { to: "/settings/ai", label: "AI providers and policy" },

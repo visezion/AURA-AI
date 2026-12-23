@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
-import { api, workspacePath } from "../../api/client";
+import { api, apiList, workspacePath } from "../../api/client";
 
 type Scope = { tenantId: string; workspaceId: string };
 const ws = (s: Scope, rest: string) => workspacePath(s.tenantId, s.workspaceId, rest);
@@ -47,6 +47,7 @@ export type Campaign = {
   paused_reason: string | null;
   consecutive_failures: number;
   qa_fail_count: number;
+  cycle_interval_minutes?: number;
   next_cycle_at: string | null;
   last_cycle_at: string | null;
   created_at: string;
@@ -182,3 +183,14 @@ export function useSaveAutomation(scope: Scope, id: string) {
 
 /** Campaigns the backend lets people edit (draft, active, paused). */
 export const isEditableStatus = (status: CampaignStatus) => status === "draft" || status === "active" || status === "paused";
+
+export type CycleOutcome = "completed" | "skipped" | "failed" | "paused";
+export type Cycle = { id: string; campaign_id: string; campaign_name: string; cycle_key: string; outcome: CycleOutcome; summary: Record<string, unknown>; reasoning: unknown[]; created_at: string };
+
+/** Recent autopilot runs of one campaign (newest first). */
+export function useCycles(scope: Scope, campaignId: string) {
+  return useQuery({
+    queryKey: [...campaignKeys.detail(scope, campaignId), "cycles"] as const,
+    queryFn: async ({ signal }) => ({ items: (await apiList<Cycle>(ws(scope, "/automation/cycles"), { signal, query: { campaign_id: campaignId, limit: 10 } })).items }),
+  });
+}

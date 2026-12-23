@@ -38,6 +38,7 @@ const TYPE_MAP = [
   ["src/features/settings/ai/aiApi.ts", "AiPolicyInput", "AIPolicyUpdate", "request"],
   ["src/api/types.ts", "KnowledgeSource", "app__api__routes__knowledge__SourceView", "response"],
   ["src/api/types.ts", "KnowledgeHit", "SearchHit", "response"],
+  ["src/features/campaigns/api.ts", "Cycle", "AutomationCycleView", "response"],
   ["src/features/settings/accessTokensApi.ts", "AccessToken", "TokenView", "response"],
   ["src/features/settings/accessTokensApi.ts", "AccessTokenCreated", "TokenCreated", "response"],
   ["src/features/settings/accessTokensApi.ts", "AccessTokenInput", "TokenCreate", "request"],

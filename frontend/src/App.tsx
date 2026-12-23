@@ -27,6 +27,7 @@ import { CalendarPage } from "./features/publishing/CalendarPage";
 import { ChannelsSettings } from "./features/settings/ChannelsSettings";
 import { ProductDetailPage } from "./features/products/ProductDetailPage";
 import { ProductsPage } from "./features/products/ProductsPage";
+import { ConnectionsPage } from "./features/settings/connections/ConnectionsPage";
 import { AccessTokensSettings } from "./features/settings/AccessTokensSettings";
 import { AiSettings } from "./features/settings/AiSettings";
 import { EmergencySettings } from "./features/settings/EmergencySettings";
@@ -108,7 +109,8 @@ function AuthedRoutes() {
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/:productId" element={<ProductDetailPage />} />
           <Route path="settings" element={<SettingsLayout />}>
-            <Route index element={<Navigate to="workspaces" replace />} />
+            <Route index element={<Navigate to="connections" replace />} />
+            <Route path="connections" element={<ConnectionsPage />} />
             <Route path="workspaces" element={<WorkspacesSettings />} />
             <Route path="members" element={<MembersSettings />} />
             <Route path="ai" element={<AiSettings />} />
