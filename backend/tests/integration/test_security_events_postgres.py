@@ -103,6 +103,12 @@ async def test_runtime_role_can_only_insert_security_events(
     recorder = SecurityEventRecorder(
         async_sessionmaker(tenant_database.engine, expire_on_commit=False)
     )
+    before = [
+        row[0]
+        for row in await _admin_scalar(
+            "SELECT reason FROM security_events WHERE reason IS NOT NULL"
+        )
+    ].count("invalid_state")
     await recorder.record("sign_in_failed", "failure", CONTEXT, reason="invalid_state")
 
     for statement in (
@@ -115,8 +121,10 @@ async def test_runtime_role_can_only_insert_security_events(
                 async with session.begin():
                     await session.execute(text(f"SET LOCAL ROLE {RUNTIME_DATABASE_ROLE}"))
                     await session.execute(text(statement))
-    remaining = await _admin_scalar("SELECT reason FROM security_events")
-    assert [row[0] for row in remaining] == ["invalid_state"]
+    remaining = await _admin_scalar("SELECT reason FROM security_events WHERE reason IS NOT NULL")
+    reasons = [row[0] for row in remaining]
+    assert "tampered" not in reasons
+    assert reasons.count("invalid_state") == before + 1
 
 
 @pytest.mark.asyncio

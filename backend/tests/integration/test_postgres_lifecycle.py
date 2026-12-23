@@ -74,7 +74,7 @@ async def env(tenant_database: TenantFixture) -> Env:  # noqa: F811
                 "INSERT INTO plan_entitlements "
                 "(plan_version_id, entitlement_key, enabled, limit_mode, limit_value) "
                 "SELECT pv.id, v.key, true, 'finite', v.limit_value "
-                "FROM plan_versions pv, (VALUES ('workspaces.count', :workspaces), "
+                "FROM plan_versions pv, (VALUES ('workspaces.count', CAST(:workspaces AS bigint)), "
                 "('members.count', :members)) AS v(key, limit_value) "
                 "ON CONFLICT DO NOTHING"
             ),
