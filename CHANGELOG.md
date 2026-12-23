@@ -2,6 +2,22 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — parallel delivery (merged locally, awaiting CI)
+
+### Added
+
+- AURA-017: Valkey sessions with idle/absolute timeouts, rotation, per-identity cap, revoke-all, nonce check, `__Host-` cookie in production, login rate limiting, platform `security_events` log, first-login `provision_platform_user`, and an `e2e-identity` Playwright/Keycloak CI job (migration `20261224_0007`).
+- AURA-018: shared `request_identity` dependency; organization onboarding with first-owner bootstrap; workspace, member and invitation lifecycle; product get/update/archive/restore with optimistic versions; product profiles; owner-only tenant export; `app.cli bootstrap-plan` community plan (migration `20261224_0008`).
+- AURA-008/010: `app/gateway` contracts, Ollama/OpenAI-compatible/Anthropic/fake connectors, gated deterministic router, fail-closed zero-cost mode, redaction, `env:AURA_AI_KEY_*` credential broker, retries, circuit breaker, failover, `ai.requests.monthly` metering and metadata-only request ledger; `docs/AI_GATEWAY.md` (migration `20261224_0009`).
+- Platform runtime: outbox jobs with Celery worker/beat, emergency stops, feature flags, tenant-scoped cache keys, local/S3 storage with ClamAV scanning, JSON logs, request IDs, Prometheus metrics, rate limiting, security headers, Caddy TLS overlay and backup/restore scripts (migration `20261224_0010`). ADR-015, -016, -017, -025 and -026 recorded.
+- Operator console: router, React Query, design system, light/dark theme, accessible dialogs/toasts, onboarding, products, settings (workspaces, members, invitations, AI providers/policy, emergency stop) and invitation acceptance.
+
+### Fixed
+
+- Corrected stale status statements in README, ARCHITECTURE, ROADMAP, PROJECT and HANDOVER.
+- Aligned console enums and AI/emergency-stop calls with the backend; every console mutation now sends an `Idempotency-Key`; updating a provider without a credential reference keeps the stored one.
+- `npm run check` now type-checks the app (`tsconfig.app.json`); the previous command checked no files.
+
 ## 2026-12-22
 
 ### Added

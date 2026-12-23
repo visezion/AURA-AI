@@ -7,7 +7,7 @@ Status date: 2026-12-23
 - Verified project completion: **6%**.
 - Active implementation milestone: **Phase 4 — Organizations, workspaces and products**; Phase 5 is complete.
 - Product code: foundation API, operator shell, entitlement/usage kernel and authenticated product registration are verified; browser session and remaining product lifecycle work are next.
-- Automated tests: 33 backend tests pass and 15 live integration tests skip locally; CI run `51274879584` passed all four jobs.
+- Automated tests (local, 2026-12-23 after merge): 117 backend tests pass and 41 live PostgreSQL/Keycloak/e2e/Ollama tests skip; frontend type check, build and 7 Vitest tests pass. Last green CI: run `51274879584` (before the parallel merge).
 - Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
 - Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
 
@@ -34,6 +34,10 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 - Opened AURA-017 with server managed authorization code/PKCE, one-use state, HTTP-only browser session, identity inspection and logout; live human login remains unverified.
 - Connected browser sessions to product registration with an allowed Origin and session CSRF token; added a Products form with explicit organization/workspace scope.
 - Added identity-scoped workspace discovery and a bounded product list; the GUI now selects an authorized workspace without manual UUID entry.
+
+## Parallel delivery (2026-12-23, merged locally, not yet pushed)
+
+Five worktree agents delivered AURA-017 hardening, AURA-018 lifecycle, AURA-008/010 AI Gateway, platform runtime (AURA-015/019) and the operator console. Migrations were re-chained `0006 → 0007 security events → 0008 lifecycle → 0009 AI gateway → 0010 platform runtime`; offline render passes. None of the new SQL has run against PostgreSQL. Verified completion stays at 6% until CI passes.
 
 ## Partial or unverified work
 
@@ -73,5 +77,5 @@ The `main` branch is synchronized with the private GitHub remote. Commits `a2b84
 
 ## Next recommended task
 
-Implement AURA-017 browser OIDC login/session lifecycle, then AURA-018 tenant/workspace/product lifecycle APIs and operator UI. Phase 4 remains in progress.
+AURA-020: push `main`, run GitHub Actions, fix first-run PostgreSQL/e2e failures, then record Verified evidence. Next: AURA-021 knowledge ingestion → AURA-022 Content Agent → AURA-023 first publishing connectors.
 

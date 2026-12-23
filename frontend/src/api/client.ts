@@ -67,7 +67,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
     headers["X-CSRF-Token"] = csrfToken;
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
   }
-  if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+  if (method !== "GET") headers["Idempotency-Key"] = options.idempotencyKey ?? crypto.randomUUID();
   let url = `${BASE}${path}`;
   if (options.query) {
     const params = new URLSearchParams();

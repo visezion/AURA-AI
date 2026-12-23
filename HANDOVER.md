@@ -20,9 +20,11 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 ## Next action
 
-Verify AURA-017 human login against configured OIDC/PostgreSQL/Valkey; add sign-in audit, then continue AURA-018 product lifecycle APIs/UI. Workspace discovery and product listing passed CI run `51274879584`.
+AURA-020: push the locally merged `main` and run GitHub Actions. Expect first-run failures in the new PostgreSQL SQL (lifecycle, AI gateway, platform) and in the `e2e-identity` job (Playwright pin and Keycloak form selectors are unverified). Fix, then mark features Verified with run IDs. Then AURA-021 knowledge ingestion, AURA-022 Content Agent, AURA-023 Mastodon/Bluesky publishing.
 
-Local evidence from 2026-12-23: 33 backend tests pass and 15 integration tests skip; offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51273789295` passed all four jobs. Docker/PostgreSQL/Keycloak human login execution remains unavailable locally.
+Merge facts: migration chain `0006 → 0007 → 0008 → 0009 → 0010`; shared route identity is `app.api.deps.request_identity`; self-hosted bootstrap is `AURA_BOOTSTRAP_ALLOWED=true` plus `python -m app.cli bootstrap-plan`; AI credentials are `env:AURA_AI_KEY_*` references only.
+
+Local evidence from 2026-12-23 after the parallel merge: 117 backend tests pass and 41 live tests skip; earlier: offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51273789295` passed all four jobs. Docker/PostgreSQL/Keycloak human login execution remains unavailable locally.
 
 ## Session close checklist
 

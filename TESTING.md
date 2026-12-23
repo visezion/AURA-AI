@@ -45,6 +45,14 @@ Foundation code and tests now exist. Tenant isolation, OIDC verification, member
 | 2026-12-22 | GitHub Actions run `51124680345` | PostgreSQL service plus full foundation workflow | Pass: backend 15 passed; frontend and Compose pass | Revision `20261222_0002` safely maps cleared tenant context to no visible rows; one upstream TestClient warning remains |
 | 2026-12-22 | GitHub Actions run `51134699250` | Backend/PostgreSQL, frontend, Compose and disposable Keycloak 26.8.1 identity proof | Pass: all 4 jobs; 1 live Keycloak test passed | Identity job obtained a client-credentials token and verified it through live JWKS in 1m12s; inert CI-only secret, no password grant; not a production deployment test |
 
+## 2026-12-23 parallel merge
+
+| Date | Scope | Method | Result | Evidence/limitations |
+|---|---|---|---|---|
+| 2026-12-23 | Full backend after merging 5 branches | `..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider`; `ruff check .`; `ruff format --check .`; `alembic upgrade head --sql` from `backend` | Pass: 117 passed, 41 skipped; lint, format and offline render pass | Skips are live PostgreSQL, Keycloak, e2e and Ollama tests; host is Python 3.15 without asyncpg or Docker |
+| 2026-12-23 | Frontend console | `npm.cmd run check`; `npx.cmd vitest run`; `npm.cmd run build` | Pass: type check, 7 tests, build | No browser, accessibility or live-backend test |
+| 2026-12-23 | New live suites | `test_security_events_postgres.py`, `test_postgres_lifecycle.py`, `test_postgres_ai_gateway.py`, `test_postgres_platform.py`, `tests/e2e/test_browser_login_flow.py` | Not run | Written by agents; first execution will be GitHub Actions |
+
 ## Required test layers
 
 - Formatting, linting, type checking and dependency checks.

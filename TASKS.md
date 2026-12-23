@@ -7,17 +7,22 @@ Status date: 2026-12-23
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
-| AURA-018 | Complete tenant/workspace/product lifecycle APIs and operator UI | In progress | AURA-007, AURA-017 | Product form, session CSRF, workspace discovery and product list implemented; live CI and remaining lifecycle pending |
+| AURA-018 | Complete tenant/workspace/product lifecycle APIs and operator UI | Testing | AURA-007, AURA-017 | APIs, profile, export and console merged 2026-12-23; PostgreSQL lifecycle tests await first CI run |
+| AURA-017 | Secure browser OIDC login/session lifecycle | Testing | AURA-013, AURA-016 | Hardened sessions and security events merged; `e2e-identity` job awaits first CI run |
+| AURA-008 | Tenant-aware AI Gateway contract, routing and conformance | Testing | AURA-011, AURA-012, AURA-014 | Contract in `docs/AI_GATEWAY.md`; unit tests pass; PostgreSQL tests await CI |
+| AURA-010 | Ollama connector and fail-closed zero-cost routing slice | Testing | AURA-008 | Connector and router implemented; live Ollama test gated on `AURA_TEST_OLLAMA_URL` |
+| AURA-015 | Tenant-scoped object storage adapter | Testing | AURA-011, AURA-012 | Local/S3 adapters + ClamAV; no HTTP upload routes yet |
+| AURA-019 | Durable tenant jobs, emergency stop, flags, observability, rate limits, TLS and backups | Testing | AURA-012 | Unit tests pass; Compose, Celery broker, Caddy and backup scripts unexecuted |
 
 ## Pending
 
 | ID | Task | Status | Dependencies |
 |---|---|---|---|
-| AURA-008 | Specify tenant-aware AI Gateway contract, routing, capabilities and conformance tests | Planned | AURA-011, AURA-012, AURA-014 |
+| AURA-020 | Push merged work, fix first-run CI failures, record verification | Planned | AURA-017, AURA-018, AURA-008, AURA-019 |
+| AURA-021 | Knowledge ingestion (product docs/websites/repos) with provenance and grounded retrieval | Planned | AURA-015, AURA-019 |
+| AURA-022 | Agent runtime and first Content Agent workflow (draft → QA → approval) | Planned | AURA-010, AURA-019, AURA-021 |
+| AURA-023 | First publishing connectors (Mastodon, Bluesky) behind policy, approval and idempotency | Planned | AURA-022 |
 | AURA-009 | Validate official authentication, eligibility, usage telemetry and billing behavior for each provider route | Planned | AURA-008 |
-| AURA-010 | Implement local Ollama connector and fail-closed zero-additional-cost routing vertical slice | Planned | AURA-005, AURA-006, AURA-008 |
-| AURA-015 | Select and scaffold tenant-scoped object storage adapter | Planned | AURA-011, AURA-012 |
-| AURA-017 | Implement secure browser OIDC login/session lifecycle for the operator UI | Testing | AURA-013, AURA-016 |
 
 ## Completed
 

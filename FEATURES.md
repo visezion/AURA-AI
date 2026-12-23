@@ -1,8 +1,8 @@
 # Feature Inventory
 
-Status date: 2026-12-22
+Status date: 2026-12-23
 
-The foundation shell is partially implemented. No marketing, agent, provider, authentication or publishing feature exists.
+Foundation, tenancy, identity, metering, product lifecycle, AI Gateway and platform runtime code exist. Items marked "awaiting first CI run" were merged on 2026-12-23 and are not Verified until GitHub Actions passes. No marketing agent, campaign or publishing feature exists.
 
 | Area | Feature group | Status | Verification evidence |
 |---|---|---|---|
@@ -12,14 +12,16 @@ The foundation shell is partially implemented. No marketing, agent, provider, au
 | Platform | Plans, entitlements, quotas and usage metering | Verified | Versioned schema, overrides, atomic reservations, idempotent usage commits, exhaustion, concurrency and cross-tenant denial passed in CI run `51269203467` |
 | Platform | Billing adapters and subscription lifecycle | Planned | Architecture documented; payment integration intentionally deferred |
 | Products | Authenticated tenant/workspace product registration | Verified | Schema, route authentication, entitlement, audit, idempotent replay and application/database cross-tenant denial passed in CI run `51270758451` |
-| Products | Brand and audience management | Planned | None |
-| Identity | Browser OIDC login and session shell | Testing | PKCE/state/session and CSRF unit tests plus frontend build pass; live human login unverified |
-| Products | Browser product registration form | Testing | Authorized workspace selection, session CSRF and entitlement-backed API wired; live interactive flow unverified |
+| Products | Product profile (website, value proposition, audiences, tone, languages) | Implemented; awaiting first CI run | Unit tests pass; PostgreSQL lifecycle tests written, not yet run |
+| Identity | Browser OIDC login, hardened sessions and security events | Implemented; awaiting first CI run | 18 session unit tests pass locally; `e2e-identity` Playwright/Keycloak job and 5 PostgreSQL tests written, not yet run |
+| Products | Browser product registration and lifecycle console | Implemented; awaiting first CI run | Frontend check/build and 7 Vitest tests pass; not exercised against a live backend |
 | Products | Authorized workspace discovery and product listing | Verified | Identity-scoped discovery, `workspace:read`, bounded RLS list and cross-tenant denial passed in CI run `51274879584` |
+| Platform | Organization onboarding, workspaces, members, invitations and tenant export | Implemented; awaiting first CI run | 40+ lifecycle unit tests pass; cross-tenant PostgreSQL tests for every route family written, not yet run |
+| Platform | Durable tenant jobs (outbox + Celery), emergency stop, feature flags, scoped cache | Implemented; awaiting first CI run | Unit tests pass; 6 PostgreSQL tests written, not yet run; Celery not run against a real broker |
 | Knowledge | Authorized source ingestion and grounded retrieval | Planned | None |
 | Agents | Specialized agent orchestration and permission boundaries | Planned | None |
-| AI Gateway | Provider-neutral connectors, routing, failover and queues | Planned | Requirements documented; no implementation tests |
-| AI Governance | Budgets, zero-cost mode, privacy routing and centralized usage audit | Planned | Requirements documented; no implementation tests |
+| AI Gateway | Ollama, OpenAI-compatible, Anthropic and fake connectors; gated routing, retries, circuit breaker, failover | Implemented; awaiting first CI run | 38 unit tests with mocked HTTP pass; PostgreSQL and live Ollama tests written, not yet run; no queue/streaming API |
+| AI Governance | Fail-closed zero-cost mode, classification gates, redaction, `ai.requests.monthly` metering, request ledger | Implemented; awaiting first CI run | Router/spend/redaction unit tests pass; ledger isolation tests written, not yet run |
 | Intelligence | Market, audience and competitor research | Planned | None |
 | Campaigns | Strategy, objectives, scheduling and lifecycle | Planned | None |
 | Content | Text, SEO, graphics, audio and video workflows | Planned | None |
@@ -29,12 +31,12 @@ The foundation shell is partially implemented. No marketing, agent, provider, au
 | Analytics | Metrics, attribution and optimization recommendations | Planned | None |
 | Safety | QA, claims validation, approvals and emergency stop | Planned | None |
 | Operations | API liveness/readiness and Compose service health | Implemented | 3 API tests pass; container execution unavailable |
-| Operations | Audit logs, monitoring, backups and recovery | Planned | None |
-| Operations | Tenant-scoped object storage and malware scanning | Planned | Adapter requirements documented; no implementation |
+| Operations | Structured logs, request IDs, Prometheus metrics, rate limits, security headers, Caddy TLS, backup scripts | Implemented; awaiting first CI run | 25 platform unit tests pass; Compose, Caddy and backup scripts unexecuted (no Docker) |
+| Operations | Tenant-scoped object storage (local/S3) and ClamAV scanning | Implemented; awaiting first CI run | Adapter and ClamAV protocol unit tests pass; no upload/download HTTP routes yet |
 | Operations | SaaS/self-hosted/enterprise deployment profile configuration | Implemented | Configuration tests pass; feature-flag service not implemented |
 | Operations | Alembic migration and separated database roles | Testing | Offline SQL render and static role tests pass; live Compose run unavailable |
 | Interface | Responsive operator-console foundation shell | Implemented | TypeScript check and production build pass; no browser accessibility review |
-| Interface | Full accessible light/dark operator console | Planned | None |
+| Interface | Accessible light/dark operator console (18 modules, honest unavailable states) | Implemented; awaiting first CI run | Type check, build and 7 Vitest tests pass; no browser or accessibility audit yet |
 
 ## AI provider compatibility matrix
 
