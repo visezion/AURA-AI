@@ -9,6 +9,8 @@ redis==7.1.0
 httpx==0.28.1
 uvicorn[standard]==0.40.0
 celery==5.6.0
+# kombu's redis transport imports packaging without declaring it.
+packaging==26.4
 boto3==1.45.7
 prometheus-client==0.27.0
 pypdf==6.4.0
