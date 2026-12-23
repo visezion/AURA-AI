@@ -149,10 +149,19 @@ async def tenant_database() -> AsyncIterator[TenantFixture]:
             text(
                 "INSERT INTO subscriptions "
                 "(id, tenant_id, plan_version_id, status, current_period_start, "
-                "current_period_end) VALUES (:id, :tenant_id, :plan_version_id, "
-                "'active', now() - interval '1 day', now() + interval '1 day')"
+                "current_period_end) VALUES "
+                "(:tenant_a_id, :tenant_a, :plan_version_id, 'active', "
+                "now() - interval '1 day', now() + interval '1 day'), "
+                "(:tenant_b_id, :tenant_b, :plan_version_id, 'active', "
+                "now() - interval '1 day', now() + interval '1 day')"
             ),
-            {"id": uuid4(), "tenant_id": tenant_a, "plan_version_id": plan_version_id},
+            {
+                "tenant_a_id": uuid4(),
+                "tenant_a": tenant_a,
+                "tenant_b_id": uuid4(),
+                "tenant_b": tenant_b,
+                "plan_version_id": plan_version_id,
+            },
         )
         await connection.execute(
             text(
@@ -301,6 +310,37 @@ async def test_identity_membership_cannot_cross_tenant_boundary(
                 tenant_database.workspace_b,
                 Permission.WORKSPACE_READ,
             )
+
+
+@pytest.mark.asyncio
+async def test_entitlement_records_cannot_cross_tenant_boundary(
+    tenant_database: TenantFixture,
+) -> None:
+    async with AsyncSession(tenant_database.engine) as session:
+        async with tenant_transaction(session, tenant_database.tenant_a):
+            visible_subscriptions = (
+                (await session.execute(text("SELECT tenant_id FROM subscriptions"))).scalars().all()
+            )
+
+    assert visible_subscriptions == [tenant_database.tenant_a]
+
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(DBAPIError):
+            async with tenant_transaction(session, tenant_database.tenant_a):
+                await session.execute(
+                    text(
+                        "INSERT INTO usage_events "
+                        "(id, tenant_id, workspace_id, entitlement_key, quantity, "
+                        "idempotency_key, occurred_at) VALUES "
+                        "(:id, :tenant_id, :workspace_id, 'ai.requests', 1, "
+                        "'cross-tenant-denied', now())"
+                    ),
+                    {
+                        "id": uuid4(),
+                        "tenant_id": tenant_database.tenant_b,
+                        "workspace_id": tenant_database.workspace_b,
+                    },
+                )
 
 
 @pytest.mark.asyncio
