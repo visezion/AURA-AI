@@ -1,5 +1,6 @@
 from enum import StrEnum
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, model_validator
@@ -130,6 +131,12 @@ class Settings(BaseSettings):
     campaign_cycle_interval_minutes: int = Field(default=60, ge=5, le=1440)
     campaign_max_drafts_per_cycle: int = Field(default=3, ge=1, le=20)
     campaign_sweep_batch: int = Field(default=100, ge=1, le=1000)
+    # --- research (search port; default disabled = knowledge + manual competitors only) ---
+    research_search_provider: Literal["none", "searxng"] = "none"
+    research_searxng_url: str | None = Field(default=None, max_length=500)
+    research_search_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    research_search_max_results: int = Field(default=8, ge=1, le=20)
+    research_allow_private_search_host: bool | None = None
     # --- feature flag defaults (ADR-025); database rows override these ---
     feature_flag_defaults: dict[str, bool] = Field(default_factory=dict)
     cors_origins: list[str] = Field(
@@ -144,6 +151,12 @@ class Settings(BaseSettings):
     def ai_private_hosts_allowed(self) -> bool:
         if self.ai_allow_private_provider_hosts is not None:
             return self.ai_allow_private_provider_hosts
+        return self.deployment_model is not DeploymentModel.CLOUD_SAAS
+
+    @property
+    def research_private_search_allowed(self) -> bool:
+        if self.research_allow_private_search_host is not None:
+            return self.research_allow_private_search_host
         return self.deployment_model is not DeploymentModel.CLOUD_SAAS
 
     @property
