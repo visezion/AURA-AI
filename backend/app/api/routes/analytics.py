@@ -74,7 +74,7 @@ class SiteUpdate(BaseModel):
     retention_days: int | None = Field(default=None, ge=7, le=730)
 
     @model_validator(mode="after")
-    def require_a_change(self) -> "SiteUpdate":
+    def require_a_change(self) -> SiteUpdate:
         changed = self.model_fields_set - {"version"}
         if not changed:
             raise ValueError("at least one field is required")
@@ -161,7 +161,7 @@ class LinkUpdate(_LinkFields):
     utm_term: str | None = None
 
     @model_validator(mode="after")
-    def require_a_change(self) -> "LinkUpdate":
+    def require_a_change(self) -> LinkUpdate:
         changed = self.model_fields_set - {"version"}
         if not changed:
             raise ValueError("at least one field is required")

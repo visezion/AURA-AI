@@ -148,6 +148,19 @@ services:
     restart: unless-stopped
     networks: [aura-internal]
 
+  # Optional self-hosted metasearch for research (docs/RESEARCH.md). Enable with: --profile search
+  # and set AURA_RESEARCH_SEARCH_PROVIDER=searxng, AURA_RESEARCH_SEARXNG_URL=http://searxng:8080,
+  # AURA_RESEARCH_ALLOW_PRIVATE_SEARCH_HOST=true (internal compose service only; not published).
+  searxng:
+    profiles: ["search"]
+    image: searxng/searxng:2026.12.22-3d7dbb6a3
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env to use the search profile}
+    volumes:
+      - ./infrastructure/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped
+    networks: [aura-internal]
+
   migrate:
     build: ./backend
     environment:

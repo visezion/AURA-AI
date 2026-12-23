@@ -53,6 +53,12 @@ class ConnectorOutput:
 
 
 @dataclass(frozen=True)
+class EmbedOutput:
+    vectors: tuple[tuple[float, ...], ...]
+    usage: Usage
+
+
+@dataclass(frozen=True)
 class StreamChunk:
     text: str = ""
     usage: Usage | None = None
@@ -79,6 +85,9 @@ class Connector(Protocol):
     async def generate(self, target: ProviderTarget, call: ConnectorCall) -> ConnectorOutput: ...
 
     def stream(self, target: ProviderTarget, call: ConnectorCall) -> AsyncIterator[StreamChunk]: ...
+
+    # Optional: connectors that advertise the ``embeddings`` capability on a model implement
+    #   async def embed(self, target, model: str, texts: Sequence[str]) -> EmbedOutput
 
 
 @dataclass(frozen=True)
@@ -170,6 +179,21 @@ class HttpConnectorBase:
             raise GatewayError(ErrorKind.UNAVAILABLE, "provider_unreachable") from exc
         except httpx.HTTPError as exc:
             raise GatewayError(ErrorKind.TRANSIENT, "provider_transport_error") from exc
+
+
+def parse_vectors(raw: Any, expected: int) -> tuple[tuple[float, ...], ...]:
+    """Validate provider embedding output: right count, non-empty numeric rows."""
+    if not isinstance(raw, list) or len(raw) != expected:
+        raise GatewayError(ErrorKind.TRANSIENT, "provider_malformed_response")
+    vectors: list[tuple[float, ...]] = []
+    for row in raw:
+        if not isinstance(row, list) or not row:
+            raise GatewayError(ErrorKind.TRANSIENT, "provider_malformed_response")
+        try:
+            vectors.append(tuple(float(v) for v in row))
+        except (TypeError, ValueError) as exc:
+            raise GatewayError(ErrorKind.TRANSIENT, "provider_malformed_response") from exc
+    return tuple(vectors)
 
 
 def parse_json(response: httpx.Response) -> Any:
