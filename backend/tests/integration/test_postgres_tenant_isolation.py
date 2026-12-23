@@ -489,6 +489,31 @@ async def test_product_registration_is_idempotent_metered_and_audited(
 
     assert (products, audits, usage) == (1, 1, 1)
 
+    async with AsyncSession(tenant_database.engine) as session:
+        async with tenant_transaction(session, tenant_database.tenant_b):
+            tenant_b_visible = (
+                await session.execute(text("SELECT count(*) FROM products"))
+            ).scalar_one()
+    assert tenant_b_visible == 0
+
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(DBAPIError):
+            async with tenant_transaction(session, tenant_database.tenant_b):
+                await session.execute(
+                    text(
+                        "INSERT INTO products "
+                        "(id, tenant_id, workspace_id, slug, name, status, version, "
+                        "idempotency_key) VALUES "
+                        "(:id, :tenant_id, :workspace_id, 'rls-denied', 'RLS Denied', "
+                        "'active', 1, 'product-rls-denied')"
+                    ),
+                    {
+                        "id": uuid4(),
+                        "tenant_id": tenant_database.tenant_a,
+                        "workspace_id": tenant_database.workspace_a,
+                    },
+                )
+
 
 @pytest.mark.asyncio
 async def test_product_registration_denies_cross_tenant_identity(
