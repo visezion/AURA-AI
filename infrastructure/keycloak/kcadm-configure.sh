@@ -88,8 +88,11 @@ configure_mfa() {
   set_requirement aura-browser-2fa aura-browser-2fa-methods REQUIRED
   ensure_execution aura-browser-2fa-methods auth-otp-form
   ensure_execution aura-browser-2fa-methods webauthn-authenticator
-  set_requirement aura-browser-2fa-methods auth-otp-form ALTERNATIVE
-  set_requirement aura-browser-2fa-methods webauthn-authenticator ALTERNATIVE
+  # OTP is REQUIRED: with OTP and WebAuthn both ALTERNATIVE, a user who has enrolled neither
+  # cannot complete the subflow and Keycloak 26.8 reports "Invalid username or password"
+  # (verified on the deployed stack). REQUIRED makes Keycloak run CONFIGURE_TOTP instead.
+  set_requirement aura-browser-2fa-methods auth-otp-form REQUIRED
+  set_requirement aura-browser-2fa-methods webauthn-authenticator DISABLED
 
   # Condition: which role triggers the second factor.
   local cond_id cfg_id
