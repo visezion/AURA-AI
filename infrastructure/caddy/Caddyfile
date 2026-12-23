@@ -16,21 +16,21 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	}
 
-	# Metrics and API docs are never exposed publicly.
-	@internal path /metrics /metrics/* /docs /docs/* /redoc /openapi.json
-	respond @internal 404
+	# One ordered route: Caddy sorts bare handle/respond directives (handle runs before respond),
+	# which would let the console fallback swallow the deny rules. Inside route, order is literal.
+	route {
+		# Metrics and API docs are never exposed publicly.
+		@internal path /metrics /metrics/* /docs /docs/* /redoc /openapi.json
+		respond @internal 404
 
-	@backend path /api/* /l/*
-	handle @backend {
-		reverse_proxy backend:8000 {
+		@backend path /api/* /l/*
+		reverse_proxy @backend backend:8000 {
 			# Overwrite (not append to) any client-supplied forwarding header.
 			header_up X-Forwarded-For {remote_host}
 			health_uri /api/v1/health/live
 			health_interval 15s
 		}
-	}
 
-	handle {
 		reverse_proxy frontend:8080
 	}
 
