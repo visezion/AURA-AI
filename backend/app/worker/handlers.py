@@ -2,6 +2,7 @@
 
 import app.agents.jobs  # noqa: E402,F401 - registers agent.run
 import app.publishing.handlers  # noqa: F401 - registers publish.* handlers
+import app.research.jobs  # noqa: F401 - registers research.run
 from app.core.jobs import JobContext, register_handler
 
 

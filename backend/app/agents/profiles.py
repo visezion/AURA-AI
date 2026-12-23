@@ -50,6 +50,34 @@ PROFILES: dict[str, AgentProfile] = {
             quality_target=QualityTarget.ECONOMY,
             temperature=0.0,
         ),
+        *(
+            AgentProfile(
+                key=f"research.{kind}",
+                version=1,
+                purpose=f"Evidence-linked {kind} research for one product.",
+                allowed_tools=frozenset(
+                    {"product.profile", "knowledge.retrieve", "research.search"}
+                    | (
+                        {"research.fetch_competitor", "research.competitors"}
+                        if competitor
+                        else set()
+                    )
+                ),
+                task_class="research",
+                capabilities=(Capability.TEXT, Capability.JSON_OUTPUT),
+                data_classification=DataClassification.INTERNAL,
+                max_output_tokens=4000,
+                step_timeout_seconds=120.0,
+                max_steps=16 if competitor else 9,
+                temperature=0.2,
+            )
+            for kind, competitor in (
+                ("market", False),
+                ("audience", False),
+                ("competitor", True),
+                ("seo", False),
+            )
+        ),
     )
 }
 
