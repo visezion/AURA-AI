@@ -24,6 +24,7 @@ COMMUNITY_ENTITLEMENTS: dict[str, tuple[str, str, int]] = {
     "members.count": ("member", "Members per organization", 25),
     "ai.requests.monthly": ("request", "AI requests per billing period", 1000),
     "storage.bytes": ("byte", "Object storage capacity", GIBIBYTE),
+    "emails.monthly": ("email", "Emails sent per billing period", 5000),
 }
 
 

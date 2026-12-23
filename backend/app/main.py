@@ -13,6 +13,7 @@ from app.core.cache import close_cache
 from app.core.config import get_settings
 from app.core.database import close_engine
 from app.core.entitlements import EntitlementDeniedError, IdempotencyConflictError
+from app.email.errors import EmailError
 from app.core.lifecycle import LifecycleError
 from app.core.logging import configure_logging
 from app.core.middleware import (
@@ -68,6 +69,11 @@ def _error(status_code: int, code: str) -> JSONResponse:
 
 @app.exception_handler(LifecycleError)
 async def lifecycle_error_handler(_: Request, exc: LifecycleError) -> JSONResponse:
+    return _error(exc.status_code, exc.code)
+
+
+@app.exception_handler(EmailError)
+async def email_error_handler(_: Request, exc: EmailError) -> JSONResponse:
     return _error(exc.status_code, exc.code)
 
 

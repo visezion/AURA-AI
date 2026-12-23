@@ -18,6 +18,7 @@ class Permission(StrEnum):
     WORKSPACE_MANAGE = "workspace:manage"
     TENANT_EXPORT = "tenant:export"
     AI_MANAGE = "ai:manage"
+    EMAIL_MANAGE = "email:manage"
 
 
 ROLE_PERMISSIONS: dict[MembershipRole, frozenset[Permission]] = {
@@ -29,6 +30,7 @@ ROLE_PERMISSIONS: dict[MembershipRole, frozenset[Permission]] = {
             Permission.MEMBERSHIP_MANAGE,
             Permission.WORKSPACE_MANAGE,
             Permission.AI_MANAGE,
+            Permission.EMAIL_MANAGE,
         }
     ),
     MembershipRole.OPERATOR: frozenset({Permission.WORKSPACE_READ, Permission.WORKSPACE_WRITE}),

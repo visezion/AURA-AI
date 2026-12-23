@@ -96,6 +96,17 @@ class Settings(BaseSettings):
     clamav_host: str = "clamav"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
     clamav_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    # --- consent-based email (docs/EMAIL.md) ---
+    email_secret_key: SecretStr | None = None  # 32+ chars; derives SMTP-secret and hash keys
+    public_base_url: str = "http://localhost:8000"  # absolute base for confirm/unsubscribe links
+    email_send_batch_size: int = Field(default=25, ge=1, le=500)
+    email_max_messages_per_run: int = Field(default=500, ge=1, le=10000)
+    email_tenant_sends_per_minute: int = Field(default=120, ge=1, le=100000)
+    email_max_message_attempts: int = Field(default=3, ge=1, le=10)
+    email_token_ttl_hours: int = Field(default=48, ge=1, le=720)
+    email_unsubscribe_token_ttl_days: int = Field(default=365, ge=1, le=3650)
+    email_import_max_rows: int = Field(default=5000, ge=1, le=50000)
+    rate_limit_public_per_minute: int = Field(default=30, ge=1)
     # --- observability ---
     log_json: bool = True
     metrics_enabled: bool = False

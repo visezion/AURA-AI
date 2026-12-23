@@ -47,6 +47,8 @@ class RateDecision:
 def route_class(method: str, path: str) -> str:
     if path.startswith("/api/v1/browser-session"):
         return "auth"
+    if path.startswith("/api/v1/public/"):
+        return "public"
     return "read" if method in SAFE_METHODS else "write"
 
 
@@ -54,6 +56,7 @@ def limit_for(settings: Settings, klass: str) -> int:
     return {
         "auth": settings.rate_limit_auth_per_minute,
         "write": settings.rate_limit_write_per_minute,
+        "public": settings.rate_limit_public_per_minute,
     }.get(klass, settings.rate_limit_read_per_minute)
 
 
