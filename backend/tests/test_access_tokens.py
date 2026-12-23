@@ -46,7 +46,8 @@ def test_hash_verify_is_constant_time_and_bound_to_id() -> None:
     digest = at.hash_secret(key_id, token_id, secret)
     assert len(digest) == 32 and secret.encode() not in digest
     assert at.verify_secret(key_id, token_id, secret, digest)
-    assert not at.verify_secret(key_id, token_id, secret[:-1] + "A", digest)
+    tampered = secret[:-1] + ("B" if secret.endswith("A") else "A")
+    assert not at.verify_secret(key_id, token_id, tampered, digest)
     assert not at.verify_secret(key_id, uuid4(), secret, digest)  # digest is bound to the id
     assert not at.verify_secret("retired-key", token_id, secret, digest)  # unknown key fails closed
 
