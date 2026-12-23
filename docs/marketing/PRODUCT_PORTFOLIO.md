@@ -3,8 +3,8 @@
 Status: 2026-12-23. This file contains ONLY what the owner has stated (names and one-line descriptions as given). Nothing else about these products may be asserted publicly until the owner supplies and approves the facts below. AURA agents must not infer features, status, customers or pricing.
 
 ## MailBridge
-Owner-stated description: [one-line description as given by the owner: to be pasted verbatim; the repo contains only a test run of this product inside AURA and no product description].
-Repo note (not a product fact): a MailBridge test run exists in `TESTING.md` (2026-12-23); it tests AURA, not MailBridge.
+Owner-stated description: email migration and conversion platform.
+Repo note (not a product fact): the MailBridge test run in `TESTING.md` (2026-12-23) used a placeholder description on a throwaway organization to test AURA; it is not a statement about MailBridge.
 
 ## DMS
 Owner-stated description: enterprise device and workstation management.
