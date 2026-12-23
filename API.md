@@ -39,6 +39,25 @@ The browser session remains tied to an OIDC identity without an implicit tenant.
 
 Workspace discovery returns only active memberships for the verified OIDC identity and active organization/workspace records. All roles can discover their own scopes; no entitlement unit or persistent resource is consumed. Product listing requires `workspace:read`, tenant/workspace scope, forced RLS and a bounded page size. Reads do not append a business audit event; access denials remain opaque. The records participate in existing tenant export/deletion semantics and the routes are available in all deployment profiles. These read-only routes do not retry external actions or invoke providers.
 
+### AURA-018 lifecycle contract (organization, workspace, membership, product)
+
+All routes are under `/api/v1`, JSON, authenticated by bearer token or browser session (shared `request_identity` dependency; session mutations require an allowed Origin and `X-CSRF-Token`, safe GETs do not). Errors use `{"detail": {"code": "..."}}`. Creates require an `Idempotency-Key` header (replay returns 200 with the original result; a different payload returns 409 `idempotency_conflict`). Updates carry the record `version`; a stale version returns 409 `version_conflict`. Authorization failures and records of other tenants return the same opaque 403 `access_denied` / 404 `not_found`.
+
+| Route | Permission | Notes |
+| --- | --- | --- |
+| `POST /organizations` {name, slug, workspace_name} | authenticated identity | 201 {tenant_id, tenant_name, workspace_id, workspace_name, membership_role="owner"}. Allowed when `AURA_PUBLIC_REGISTRATION_ENABLED`, or for an identity without memberships when `AURA_BOOTSTRAP_ALLOWED=true` on self_hosted/private_enterprise; else 403 `registration_disabled`. Assigns `AURA_DEFAULT_PLAN_CODE` (409 `default_plan_unavailable`; seed with `python -m app.cli bootstrap-plan`). 409 `slug_taken`, 403 `identity_email_required`. |
+| `GET/POST /tenants/{t}/workspaces` | workspace:read / workspace:manage | POST {name, slug} consumes `workspaces.count`; GET returns {id, name, slug, status, version}. |
+| `PATCH /tenants/{t}/workspaces/{w}`, `POST .../archive`, `POST .../restore` | workspace:manage | {name?, version}; archived workspaces deny membership-scoped writes; restore re-checks `workspaces.count`. |
+| `GET /tenants/{t}/members`, `PATCH .../members/{id}` {role, version}, `DELETE .../members/{id}` | membership:manage | Rows add `version`. Last active owner cannot be demoted/removed (409 `last_owner`); only owners may grant, change or remove owners. |
+| `POST/GET /tenants/{t}/invitations`, `DELETE .../invitations/{id}` | membership:manage | 201 {invitation_id, expires_at, accept_token}; the token is shown once, only its SHA-256 is stored, 7-day expiry; an idempotent replay returns `accept_token: null`. 409 `invitation_exists`. |
+| `POST /invitations/accept` {token} | authenticated identity | Atomic single use, consumes `members.count` (once per person per tenant); 410 `invitation_invalid` for unknown, expired, revoked or used tokens; 409 `already_member`. |
+| `GET /tenants/{t}/workspaces/{w}/products?status=active|archived|all&limit=&cursor=` | workspace:read | {items, next_cursor}; keyset cursor; `/catalog/.../products` remains a backward-compatible alias. |
+| `GET/PATCH .../products/{id}`, `POST .../archive`, `POST .../restore` | read / workspace:write | PATCH {name?, description?, version}. Archive does not release `products.count` (usage events are append-only); restore re-checks the entitlement against active products. 409 `product_archived` for edits to archived products. |
+| `PUT .../products/{id}/profile` {website_url, value_proposition, target_audiences[], tone, languages[], version} | workspace:write | `version` is 0 for the first save; returned as `profile` by the product detail route. Profile text is untrusted data for later agent grounding. |
+| `GET /tenants/{t}/export` | tenant:export (owner only) | JSON bundle: organization, workspaces, members (no secrets), invitations (no tokens/hashes), products, profiles, audit metadata (max 10000 events). Records a `tenant.exported` audit event; `Cache-Control: no-store`. |
+
+Every mutation writes an audit event in the same transaction. Contract verified by `backend/tests/integration/test_postgres_lifecycle.py` (runs in CI with PostgreSQL).
+
 ## API credentials
 
 Personal and service API keys are hashed at rest, shown once, scoped, expiring where possible and revocable. A prefix may identify the key record without being a secret. Keys bind to a tenant and optionally a workspace; they cannot acquire more permissions than their owner/grant.

@@ -1,44 +1,25 @@
-import secrets
-from typing import Annotated
+import re
+from typing import Annotated, Literal
+from urllib.parse import urlparse
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.routes.browser_session import get_browser_session_service
-from app.core.authentication import IdentityPrincipal, bearer_scheme, get_oidc_verifier
+from app.api.deps import IdempotencyKey, Identity, request_identity
+from app.core import product_lifecycle as lifecycle
 from app.core.authorization import AuthorizationDeniedError
-from app.core.browser_session import COOKIE_NAME, BrowserSessionService
 from app.core.database import get_database_session
 from app.core.entitlements import EntitlementDeniedError, IdempotencyConflictError
 from app.core.products import ProductConflictError, RegisteredProduct, register_product
 
+# Backward-compatible name for the shared request identity dependency.
+product_identity = request_identity
+
 router = APIRouter(
     prefix="/tenants/{tenant_id}/workspaces/{workspace_id}/products", tags=["products"]
 )
-
-
-async def product_identity(
-    request: Request,
-    service: Annotated[BrowserSessionService, Depends(get_browser_session_service)],
-) -> IdentityPrincipal:
-    credentials = await bearer_scheme(request)
-    if credentials is not None:
-        if credentials.scheme.lower() != "bearer":
-            raise HTTPException(401, detail={"code": "invalid_access_token"})
-        verifier = get_oidc_verifier()
-        return await verifier.verify(credentials.credentials)
-    if not request.cookies.get(COOKIE_NAME):
-        raise HTTPException(401, detail={"code": "session_required"})
-    origin = request.headers.get("origin")
-    if origin not in service.settings.cors_origins:
-        raise HTTPException(403, detail={"code": "origin_denied"})
-    identity, expected_csrf = await service.session_data(request.cookies.get(COOKIE_NAME))
-    supplied_csrf = request.headers.get("x-csrf-token", "")
-    if not supplied_csrf or not secrets.compare_digest(expected_csrf, supplied_csrf):
-        raise HTTPException(403, detail={"code": "csrf_denied"})
-    return identity
 
 
 class ProductRegistration(BaseModel):
@@ -72,13 +53,10 @@ async def create_product(
     workspace_id: UUID,
     payload: ProductRegistration,
     response: Response,
-    identity: Annotated[IdentityPrincipal, Depends(product_identity)],
+    identity: Identity,
     session: Annotated[AsyncSession, Depends(get_database_session)],
-    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=120)],
+    idempotency_key: IdempotencyKey,
 ) -> RegisteredProduct:
-    normalized_key = idempotency_key.strip()
-    if not normalized_key:
-        raise HTTPException(status_code=422, detail={"code": "invalid_idempotency_key"})
     try:
         product = await register_product(
             session,
@@ -88,7 +66,7 @@ async def create_product(
             slug=payload.slug,
             name=payload.name,
             description=payload.description,
-            idempotency_key=normalized_key,
+            idempotency_key=idempotency_key,
         )
     except AuthorizationDeniedError as exc:
         raise HTTPException(status_code=403, detail={"code": "access_denied"}) from exc
@@ -101,3 +79,166 @@ async def create_product(
     if product.idempotent_replay:
         response.status_code = status.HTTP_200_OK
     return product
+
+
+LANGUAGE_TAG = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
+Session = Annotated[AsyncSession, Depends(get_database_session)]
+
+
+class ProductUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = Field(default=None, max_length=1000)
+    version: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def require_a_change(self) -> ProductUpdate:
+        if not ({"name", "description"} & self.model_fields_set):
+            raise ValueError("name or description is required")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("name cannot be null")
+        return self
+
+
+class VersionedAction(BaseModel):
+    version: int = Field(ge=1)
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    website_url: str | None = Field(default=None, max_length=2048)
+    value_proposition: str | None = Field(default=None, max_length=2000)
+    target_audiences: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
+        default_factory=list, max_length=20
+    )
+    tone: str | None = Field(default=None, max_length=200)
+    languages: list[str] = Field(default_factory=list, max_length=20)
+    version: int = Field(ge=0)
+
+    @field_validator("website_url")
+    @classmethod
+    def http_url_only(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        parsed = urlparse(value)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("website_url must be an http(s) URL")
+        return value
+
+    @field_validator("languages")
+    @classmethod
+    def language_tags(cls, value: list[str]) -> list[str]:
+        if any(not LANGUAGE_TAG.fullmatch(tag) for tag in value):
+            raise ValueError("languages must be BCP 47 style tags")
+        return value
+
+
+@router.get("", response_model=lifecycle.ProductPage)
+async def list_workspace_products(
+    tenant_id: UUID,
+    workspace_id: UUID,
+    identity: Identity,
+    session: Session,
+    status_filter: Annotated[
+        Literal["active", "archived", "all"], Query(alias="status")
+    ] = "active",
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
+) -> lifecycle.ProductPage:
+    return await lifecycle.list_products(
+        session, identity, tenant_id, workspace_id, status=status_filter, limit=limit, cursor=cursor
+    )
+
+
+@router.get("/{product_id}", response_model=lifecycle.ProductDetail)
+async def get_product(
+    tenant_id: UUID, workspace_id: UUID, product_id: UUID, identity: Identity, session: Session
+) -> lifecycle.ProductDetail:
+    return await lifecycle.get_product(session, identity, tenant_id, workspace_id, product_id)
+
+
+@router.patch("/{product_id}", response_model=lifecycle.ProductView)
+async def update_product(
+    tenant_id: UUID,
+    workspace_id: UUID,
+    product_id: UUID,
+    payload: ProductUpdate,
+    identity: Identity,
+    session: Session,
+) -> lifecycle.ProductView:
+    return await lifecycle.change_product(
+        session,
+        identity,
+        tenant_id,
+        workspace_id,
+        product_id,
+        version=payload.version,
+        action="update",
+        changes=payload.model_dump(exclude_unset=True, exclude={"version"}),
+    )
+
+
+@router.post("/{product_id}/archive", response_model=lifecycle.ProductView)
+async def archive_product(
+    tenant_id: UUID,
+    workspace_id: UUID,
+    product_id: UUID,
+    payload: VersionedAction,
+    identity: Identity,
+    session: Session,
+) -> lifecycle.ProductView:
+    return await lifecycle.change_product(
+        session,
+        identity,
+        tenant_id,
+        workspace_id,
+        product_id,
+        version=payload.version,
+        action="archive",
+    )
+
+
+@router.post("/{product_id}/restore", response_model=lifecycle.ProductView)
+async def restore_product(
+    tenant_id: UUID,
+    workspace_id: UUID,
+    product_id: UUID,
+    payload: VersionedAction,
+    identity: Identity,
+    session: Session,
+) -> lifecycle.ProductView:
+    return await lifecycle.change_product(
+        session,
+        identity,
+        tenant_id,
+        workspace_id,
+        product_id,
+        version=payload.version,
+        action="restore",
+    )
+
+
+@router.put("/{product_id}/profile", response_model=lifecycle.ProfileView)
+async def put_product_profile(
+    tenant_id: UUID,
+    workspace_id: UUID,
+    product_id: UUID,
+    payload: ProfileUpdate,
+    identity: Identity,
+    session: Session,
+) -> lifecycle.ProfileView:
+    return await lifecycle.put_profile(
+        session,
+        identity,
+        tenant_id,
+        workspace_id,
+        product_id,
+        version=payload.version,
+        website_url=payload.website_url,
+        value_proposition=payload.value_proposition or None,
+        target_audiences=payload.target_audiences,
+        tone=payload.tone or None,
+        languages=payload.languages,
+    )

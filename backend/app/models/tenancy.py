@@ -2,6 +2,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     Enum,
     ForeignKey,
@@ -19,6 +20,7 @@ from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 class RecordStatus(StrEnum):
     ACTIVE = "active"
     SUSPENDED = "suspended"
+    ARCHIVED = "archived"
 
 
 class MembershipStatus(StrEnum):
@@ -76,6 +78,8 @@ class Organization(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[RecordStatus] = mapped_column(
         record_status_enum, nullable=False, default=RecordStatus.ACTIVE
     )
+    creation_user_id: Mapped[UUID | None] = mapped_column(Uuid)
+    creation_idempotency_key: Mapped[str | None] = mapped_column(String(160))
 
 
 class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -85,6 +89,7 @@ class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("tenant_id", "slug", name="uq_workspaces_tenant_id_slug"),
         CheckConstraint("slug = lower(slug)", name="slug_lowercase"),
         CheckConstraint("char_length(slug) >= 2", name="slug_min_length"),
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_workspaces_tenant_idempotency"),
         Index("ix_workspaces_tenant_status", "tenant_id", "status"),
     )
 
@@ -96,6 +101,8 @@ class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[RecordStatus] = mapped_column(
         record_status_enum, nullable=False, default=RecordStatus.ACTIVE
     )
+    version: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1, server_default="1")
+    idempotency_key: Mapped[str | None] = mapped_column(String(160))
 
 
 class Membership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -123,3 +130,4 @@ class Membership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     role: Mapped[MembershipRole] = mapped_column(
         membership_role_enum, nullable=False, default=MembershipRole.VIEWER
     )
+    version: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1, server_default="1")
