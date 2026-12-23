@@ -23,6 +23,11 @@ COMMUNITY_ENTITLEMENTS: dict[str, tuple[str, str, int]] = {
     "workspaces.count": ("workspace", "Workspaces per organization", 5),
     "members.count": ("member", "Members per organization", 25),
     "ai.requests.monthly": ("request", "AI requests per billing period", 1000),
+    "content.generations.monthly": (
+        "generation",
+        "Content generation runs per billing period",
+        200,
+    ),
     "storage.bytes": ("byte", "Object storage capacity", GIBIBYTE),
 }
 
