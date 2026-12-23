@@ -1,0 +1,56 @@
+import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { api, tenantPath, workspacePath } from "../../api/client";
+import type { AiPolicy, Member, ProductPage, Workspace } from "../../api/types";
+import { Badge, Card, PageHeader, Skeleton } from "../../components/ui";
+import { useScope, useTenancy } from "../../tenancy/TenancyProvider";
+import { useEmergencyStops } from "../settings/EmergencySettings";
+
+function Stat({ label, to, query, render, hint }: { label: string; to: string; query: { isPending: boolean; isError: boolean; data: unknown }; render: (data: never) => ReactNode; hint?: string }) {
+  return (
+    <Link to={to} className="stat">
+      <span className="stat-label">{label}</span>
+      {query.isPending ? <Skeleton lines={1} label={`Loading ${label}`} /> : query.isError ? <span className="stat-value muted" title="Could not load">Unavailable</span> : <span className="stat-value">{render(query.data as never)}</span>}
+      {hint && <span className="muted small">{hint}</span>}
+    </Link>
+  );
+}
+
+export function CommandCenter() {
+  const scope = useScope();
+  const { isAdmin } = useTenancy();
+  const products = useQuery({ queryKey: ["products", scope.tenantId, scope.workspaceId, "count"], queryFn: ({ signal }) => api<ProductPage>("GET", workspacePath(scope.tenantId, scope.workspaceId, "/products"), { signal, query: { status: "active", limit: 100 } }) });
+  const workspaces = useQuery({ queryKey: ["workspaces", scope.tenantId], queryFn: ({ signal }) => api<Workspace[]>("GET", tenantPath(scope.tenantId, "/workspaces"), { signal }) });
+  const members = useQuery({ queryKey: ["members", scope.tenantId], queryFn: ({ signal }) => api<Member[]>("GET", tenantPath(scope.tenantId, "/members"), { signal }), enabled: isAdmin });
+  const policy = useQuery({ queryKey: ["ai-policy", scope.tenantId], queryFn: ({ signal }) => api<AiPolicy>("GET", tenantPath(scope.tenantId, "/ai-policy"), { signal }), enabled: isAdmin });
+  const stops = useEmergencyStops(scope.tenantId, isAdmin);
+
+  const restricted = <span className="stat-value muted">Admins only</span>;
+  return (
+    <>
+      <PageHeader title="Command Center" description={`${scope.tenantName} / ${scope.workspaceName}`} />
+      {stops.data && stops.data.length > 0 && (
+        <div className="notice notice-danger" role="alert">
+          Emergency stop active: {stops.data.map((s) => s.capability).join(", ")}. <Link to="/settings/emergency">Manage</Link>
+        </div>
+      )}
+      <div className="stats">
+        <Stat label="Active products" to="/products" query={products} render={(d: ProductPage) => (d.next_cursor ? `${d.items.length}+` : d.items.length)} />
+        <Stat label="Workspaces" to="/settings/workspaces" query={workspaces} render={(d: Workspace[]) => d.filter((w) => w.status === "active").length} hint="Active in this organization" />
+        {isAdmin ? <Stat label="Members" to="/settings/members" query={members} render={(d: Member[]) => d.length} /> : <div className="stat"><span className="stat-label">Members</span>{restricted}</div>}
+        {isAdmin ? (
+          <Stat label="Zero-cost AI mode" to="/settings/ai" query={policy} render={(d: AiPolicy) => <Badge tone={d.zero_cost_mode ? "success" : "warning"}>{d.zero_cost_mode ? "On" : "Off"}</Badge>} />
+        ) : <div className="stat"><span className="stat-label">Zero-cost AI mode</span>{restricted}</div>}
+      </div>
+      <Card title="Getting started">
+        <p className="muted">Only data reported by the platform is shown here. Campaign, content and analytics modules appear in the sidebar and will show real figures once their backends ship.</p>
+        <ul className="plain">
+          <li><Link to="/products">Register a product</Link> and complete its marketing profile.</li>
+          {isAdmin && <li><Link to="/settings/ai">Connect an AI provider</Link> and review the AI policy.</li>}
+          {isAdmin && <li><Link to="/settings/members">Invite teammates</Link> to this organization.</li>}
+        </ul>
+      </Card>
+    </>
+  );
+}
