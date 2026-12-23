@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.authentication import IdentityPrincipal
 from app.core.config import Settings
 from app.core.jobs import Publisher, enqueue_job
+from app.core.pagination import InvalidCursorError, decode_time_id, make_page
 from app.email import schemas
 from app.email.db import audit, authorize, idem_insert, load_delivery, row_dict, tx
 from app.email.errors import EmailError, not_found
@@ -114,21 +115,34 @@ async def list_campaigns(
     status: str | None,
     limit: int,
     offset: int,
+    cursor: str | None = None,
 ) -> dict[str, Any]:
     await authorize(session, identity, t, w, READ)
+    try:
+        after = decode_time_id(cursor)
+    except InvalidCursorError as exc:
+        raise EmailError("invalid_cursor", 422) from exc
     clause = " AND status = :status" if status else ""
+    params: dict[str, Any] = {"t": t, "w": w, "status": status, "limit": limit + 1}
+    if after:
+        clause += " AND (created_at, id) < (:ca, :ci)"
+        params["ca"], params["ci"] = after
+        params["offset"] = 0
+    else:
+        params["offset"] = offset
     async with tx(session, t, w):
         rows = (
             await session.execute(
                 text(
                     _SELECT.replace("body_text, ", "")
                     + clause
-                    + " ORDER BY created_at DESC, id LIMIT :limit OFFSET :offset"
+                    + " ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset"
                 ),
-                {"t": t, "w": w, "status": status, "limit": limit, "offset": offset},
+                params,
             )
         ).all()
-    return {"items": [row_dict(r) for r in rows], "limit": limit, "offset": offset}
+    page = make_page(rows, limit, [row_dict(r) for r in rows], lambda r: (r.created_at, r.id))
+    return {"items": list(page), "limit": limit, "offset": offset, "next_cursor": page.next_cursor}
 
 
 async def get_campaign(
@@ -264,8 +278,10 @@ async def schedule_campaign(
         raise not_found()
     replay = current.status == "scheduled" and current.version == body.version + 1
     if not replay:
-        if current.status != "draft" or current.version != body.version:
+        if current.status != "draft":
             raise EmailError("campaign_not_schedulable", 409)
+        if current.version != body.version:
+            raise EmailError("version_conflict", 409)
         if current.content_asset_id is not None:
             await newsletter_body(session, t, w, current.content_asset_id)
         async with tx(session, t, w):

@@ -14,6 +14,7 @@ from app.campaigns import service
 from app.core.authorization import AuthorizationDeniedError
 from app.core.database import get_database_session
 from app.core.entitlements import IdempotencyConflictError
+from app.core.pagination import InvalidCursorError
 
 router = APIRouter(prefix="/tenants/{tenant_id}/workspaces/{workspace_id}", tags=["campaigns"])
 SessionDep = Annotated[AsyncSession, Depends(get_database_session)]
@@ -87,6 +88,8 @@ async def _guard(awaitable):
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
     except IdempotencyConflictError as exc:
         raise HTTPException(409, detail={"code": "idempotency_conflict"}) from exc
+    except InvalidCursorError as exc:
+        raise HTTPException(422, detail={"code": "invalid_cursor"}) from exc
 
 
 @router.get("/campaigns")
@@ -97,13 +100,14 @@ async def list_campaigns(
     session: SessionDep,
     status: Status | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> dict:
-    items = await _guard(
+    page = await _guard(
         service.list_campaigns(
-            session, identity, tenant_id, workspace_id, status=status, limit=limit
+            session, identity, tenant_id, workspace_id, status=status, limit=limit, cursor=cursor
         )
     )
-    return {"items": items}
+    return {"items": list(page), "next_cursor": page.next_cursor}
 
 
 @router.post("/campaigns", status_code=201)
@@ -208,11 +212,16 @@ async def get_plan(
     session: SessionDep,
     from_: Annotated[datetime | None, Query(alias="from")] = None,
     to: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 500,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> dict:
-    items = await _guard(
-        service.list_plan(session, identity, tenant_id, workspace_id, campaign_id, from_, to)
-    )
-    return {"items": items}
+    page = await _guard(
+        service.list_plan(
+            session, identity, tenant_id, workspace_id, campaign_id, from_, to,
+            limit=limit, cursor=cursor,
+        )
+    )  # fmt: skip
+    return {"items": list(page), "next_cursor": page.next_cursor}
 
 
 @router.patch("/campaigns/{campaign_id}/plan/{slot_id}")

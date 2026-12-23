@@ -8,6 +8,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.authentication import IdentityPrincipal
+from app.core.pagination import (
+    InvalidCursorError,
+    cursor_datetime,
+    cursor_int,
+    cursor_uuid,
+    decode_cursor,
+    make_page,
+)
 from app.email import schemas
 from app.email.db import audit, authorize, idem_insert, row_dict, tx
 from app.email.errors import EmailError, not_found
@@ -173,10 +181,23 @@ async def list_leads(
     product_id: UUID | None,
     limit: int,
     offset: int,
+    cursor: str | None = None,
 ) -> dict[str, Any]:
     ctx = await authorize(session, identity, t, w, READ)
     clause = ""
-    params: dict[str, Any] = {"t": t, "w": w, "limit": limit, "offset": offset}
+    params: dict[str, Any] = {"t": t, "w": w, "limit": limit + 1, "offset": offset}
+    if cursor:
+        try:
+            score, created, ident = decode_cursor(cursor, 3)
+            params["cs"], params["cc"], params["ci"] = (
+                cursor_int(score),
+                cursor_datetime(created),
+                cursor_uuid(ident),
+            )
+        except InvalidCursorError as exc:
+            raise EmailError("invalid_cursor", 422) from exc
+        clause += " AND (l.score, l.created_at, l.id) < (:cs, :cc, :ci)"
+        params["offset"] = 0
     if stage:
         clause += " AND l.stage = :stage"
         params["stage"] = stage
@@ -189,12 +210,15 @@ async def list_leads(
                 text(
                     _SELECT
                     + clause
-                    + " ORDER BY l.score DESC, l.created_at DESC, l.id LIMIT :limit OFFSET :offset"
+                    + " ORDER BY l.score DESC, l.created_at DESC, l.id DESC LIMIT :limit OFFSET :offset"
                 ),
                 params,
             )
         ).all()
-    return {"items": [_view(r, ctx.role) for r in rows], "limit": limit, "offset": offset}
+    page = make_page(
+        rows, limit, [_view(r, ctx.role) for r in rows], lambda r: (r.score, r.created_at, r.id)
+    )
+    return {"items": list(page), "limit": limit, "offset": offset, "next_cursor": page.next_cursor}
 
 
 async def get_lead(

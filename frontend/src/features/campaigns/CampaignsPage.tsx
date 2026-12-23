@@ -65,7 +65,7 @@ export function CampaignsPage() {
             </table>
           </div>
         )}
-        {list.isSuccess && items.length > 0 && <p className="small muted">Updated {formatDate(items[0].updated_at)} or earlier. Showing up to 100 campaigns.</p>}
+        {list.hasNextPage && <div className="more"><Button busy={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</Button></div>}
       </Card>
       {creating && <CampaignFormDialog products={products} onClose={() => setCreating(false)} />}
     </>

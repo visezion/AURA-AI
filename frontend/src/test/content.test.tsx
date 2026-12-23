@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CounterText } from "../features/content/ContentDetailPage";
-import { availableActions, counterFor, diffLines, graphemeCount, localToUtcIso, pollDelay } from "../features/content/logic";
+import { availableActions, editReturnsToReview, counterFor, diffLines, graphemeCount, localToUtcIso, pollDelay } from "../features/content/logic";
 import { safeHttpUrl } from "../features/knowledge/api";
 import { monthGrid } from "../features/publishing/calendar";
 
@@ -24,8 +24,16 @@ describe("channel limits", () => {
 describe("status and role actions", () => {
   it("offers review actions only to reviewers on in_review content", () => {
     expect(availableActions("in_review", "operator")).toEqual(expect.arrayContaining(["approve", "reject"]));
-    expect(availableActions("in_review", "member")).not.toContain("approve");
-    expect(availableActions("draft", "member")).toEqual(expect.arrayContaining(["edit", "submit"]));
+    expect(availableActions("in_review", "viewer")).not.toContain("approve");
+    expect(availableActions("draft", "operator")).toEqual(expect.arrayContaining(["edit", "submit"]));
+  });
+  it("allows editing in_review and approved content like the backend, but not submitting", () => {
+    expect(availableActions("in_review", "operator")).toContain("edit");
+    expect(availableActions("approved", "admin")).toEqual(expect.arrayContaining(["edit", "schedule"]));
+    expect(availableActions("approved", "admin")).not.toContain("submit");
+    expect(availableActions("scheduled", "admin")).not.toContain("edit");
+    expect(editReturnsToReview("approved")).toBe(true);
+    expect(editReturnsToReview("draft")).toBe(false);
   });
   it("is read-only for viewers and offers schedule only when approved", () => {
     expect(availableActions("draft", "viewer")).toEqual([]);

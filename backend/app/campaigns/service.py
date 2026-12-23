@@ -30,6 +30,14 @@ from app.core.authorization import AuthorizationDeniedError, Permission, authori
 from app.core.entitlements import EntitlementDeniedError
 from app.core.jobs import InvalidJobError, enqueue_job
 from app.core.lifecycle import ensure_stock_capacity
+from app.core.pagination import (
+    Page,
+    cursor_datetime,
+    cursor_uuid,
+    decode_cursor,
+    decode_time_id,
+    make_page,
+)
 from app.core.tenancy import tenant_transaction
 
 CAMPAIGN_ENTITLEMENT = "campaigns.active"
@@ -275,10 +283,12 @@ async def list_campaigns(
     *,
     status: str | None,
     limit: int,
-) -> list[dict[str, Any]]:
+    cursor: str | None = None,
+) -> Page:
     await authorize_membership(
         session, identity, tenant_id, workspace_id, Permission.WORKSPACE_READ
     )
+    after = decode_time_id(cursor)
     async with tenant_transaction(session, tenant_id, workspace_id):
         rows = (
             await session.execute(
@@ -286,12 +296,23 @@ async def list_campaigns(
                     f"SELECT {_CAMPAIGN_COLUMNS} FROM campaigns "  # noqa: S608
                     "WHERE tenant_id = :t AND workspace_id = :w "
                     "AND (CAST(:s AS text) IS NULL OR status = CAST(:s AS text)) "
-                    "ORDER BY created_at DESC, id LIMIT :n"
+                    "AND (CAST(:ca AS timestamptz) IS NULL "
+                    "OR (created_at, id) < (CAST(:ca AS timestamptz), CAST(:ci AS uuid))) "
+                    "ORDER BY created_at DESC, id DESC LIMIT :n"
                 ),
-                {"t": tenant_id, "w": workspace_id, "s": status, "n": limit},
+                {
+                    "t": tenant_id,
+                    "w": workspace_id,
+                    "s": status,
+                    "ca": after[0] if after else None,
+                    "ci": after[1] if after else None,
+                    "n": limit + 1,
+                },
             )
         ).all()
-    return [_campaign_view(row) for row in rows]
+    return make_page(
+        rows, limit, [_campaign_view(row) for row in rows], lambda r: (r.created_at, r.id)
+    )
 
 
 async def get_campaign(
@@ -562,10 +583,17 @@ async def list_plan(
     campaign_id: UUID,
     start: datetime | None,
     end: datetime | None,
-) -> list[dict[str, Any]]:
+    *,
+    limit: int = 500,
+    cursor: str | None = None,
+) -> Page:
     await authorize_membership(
         session, identity, tenant_id, workspace_id, Permission.WORKSPACE_READ
     )
+    after: tuple[datetime, str, UUID] | None = None
+    if cursor:
+        planned, channel, slot = decode_cursor(cursor, 3)
+        after = (cursor_datetime(planned), channel, cursor_uuid(slot))
     async with tenant_transaction(session, tenant_id, workspace_id):
         await load_campaign(session, tenant_id, workspace_id, campaign_id)
         rows = (
@@ -577,12 +605,26 @@ async def list_plan(
                     "OR planned_at >= CAST(:a AS timestamptz)) "
                     "AND (CAST(:b AS timestamptz) IS NULL "
                     "OR planned_at < CAST(:b AS timestamptz)) "
-                    "ORDER BY planned_at, channel LIMIT 500"
+                    "AND (CAST(:pa AS timestamptz) IS NULL OR (planned_at, channel, id) > "
+                    "(CAST(:pa AS timestamptz), CAST(:pc AS text), CAST(:pi AS uuid))) "
+                    "ORDER BY planned_at, channel, id LIMIT :n"
                 ),
-                {"t": tenant_id, "w": workspace_id, "c": campaign_id, "a": start, "b": end},
+                {
+                    "t": tenant_id,
+                    "w": workspace_id,
+                    "c": campaign_id,
+                    "a": start,
+                    "b": end,
+                    "pa": after[0] if after else None,
+                    "pc": after[1] if after else None,
+                    "pi": after[2] if after else None,
+                    "n": limit + 1,
+                },
             )
         ).all()
-    return [_slot_view(row) for row in rows]
+    return make_page(
+        rows, limit, [_slot_view(row) for row in rows], lambda r: (r.planned_at, r.channel, r.id)
+    )
 
 
 async def update_slot(

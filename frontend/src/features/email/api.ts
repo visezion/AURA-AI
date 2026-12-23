@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { api, workspacePath } from "../../api/client";
 
 type Scope = { tenantId: string; workspaceId: string };
@@ -112,7 +112,13 @@ export function useCreateImport(scope: Scope) {
 }
 
 export function useEmailCampaigns(scope: Scope, status: string) {
-  return useQuery({ queryKey: emailKeys.campaigns(scope, status), queryFn: ({ signal }) => api<{ items: EmailCampaign[] }>("GET", ws(scope, "/email/campaigns"), { signal, query: { status, limit: 100 } }) });
+  return useInfiniteQuery({
+    queryKey: emailKeys.campaigns(scope, status),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => api<{ items: EmailCampaign[]; next_cursor: string | null }>("GET", ws(scope, "/email/campaigns"), { signal, query: { status, limit: 50, cursor: pageParam } }),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    select: (data) => ({ items: data.pages.flatMap((page) => page.items) }),
+  });
 }
 export function useEmailCampaignStats(scope: Scope, id: string, enabled: boolean) {
   return useQuery({ queryKey: emailKeys.stats(scope, id), enabled, queryFn: ({ signal }) => api<CampaignStats>("GET", ws(scope, `/email/campaigns/${encodeURIComponent(id)}/stats`), { signal }) });

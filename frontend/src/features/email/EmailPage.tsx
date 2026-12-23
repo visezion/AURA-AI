@@ -383,7 +383,6 @@ function CampaignsTab({ senderReady }: { senderReady: boolean }) {
         </SelectField>
       </div>
       {lists.isSuccess && lists.data.length === 0 && <Notice tone="info">Create a list in the Lists tab before writing a campaign.</Notice>}
-      {list.data && list.data.items.length >= 100 && <Notice tone="info">Showing the 100 most recent campaigns. Use the status filter to narrow the list.</Notice>}
       {list.isPending ? <Skeleton lines={4} label="Loading email campaigns" /> : list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} title="Could not load email campaigns" /> : list.data.items.length === 0 ? (
         <EmptyState title="No email campaigns">Write a campaign from an approved newsletter in Content Studio, or type a plain-text body. Nothing is sent until you schedule it.</EmptyState>
       ) : (
@@ -412,6 +411,7 @@ function CampaignsTab({ senderReady }: { senderReady: boolean }) {
           </table>
         </div>
       )}
+      {list.hasNextPage && <div className="more"><Button busy={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</Button></div>}
       {creating && lists.data && <CampaignDialog lists={lists.data} onClose={() => setCreating(false)} />}
       {scheduling && <ScheduleDialog campaign={scheduling} senderReady={senderReady} busy={m.schedule.isPending} error={m.schedule.error} onClose={() => { setScheduling(null); m.schedule.reset(); }}
         onSubmit={(iso) => m.schedule.mutate({ c: scheduling, scheduled_at: iso }, { onSuccess: () => { toast.success(iso ? "Campaign scheduled." : "Campaign is sending."); setScheduling(null); } })} />}

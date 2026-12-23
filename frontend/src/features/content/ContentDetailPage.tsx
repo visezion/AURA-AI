@@ -13,7 +13,7 @@ import { SourceLink } from "../knowledge/KnowledgeTab";
 import { useChannels, useSchedule } from "../publishing/api";
 import { useContent, useContentActions } from "./api";
 import { QaBadge } from "./ContentListPage";
-import { availableActions, counterFor, diffLines, localToUtcIso, STATUS_LABEL, STATUS_TONE, type Counter } from "./logic";
+import { availableActions, counterFor, editReturnsToReview, diffLines, localToUtcIso, STATUS_LABEL, STATUS_TONE, type Counter } from "./logic";
 
 export function ContentDetailPage() {
   const { contentId = "" } = useParams();
@@ -195,7 +195,8 @@ function EditorCard({ content, canEdit }: { content: ContentDetail; canEdit: boo
             <CounterText counter={counter} />
           </>
         )}
-        {!canEdit && <p className="muted small">Editing is available for drafts and rejected content, for members who can write.</p>}
+        {!canEdit && <p className="muted small">Editing is available for draft, in review, approved and rejected content, for members who can write.</p>}
+        {canEdit && editReturnsToReview(content.status) && <Notice tone="warning">Saving creates a new version and returns this content to review{content.status === "approved" ? ", so the current approval no longer applies and it must be approved again" : ""}.</Notice>}
         {save.isError && <Notice tone="danger">{errorMessage(save.error)}</Notice>}
         {canEdit && (
           <div className="row">

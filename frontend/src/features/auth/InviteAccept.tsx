@@ -17,7 +17,7 @@ export function InviteAccept() {
   });
 
   if (state.status === "loading") return <main className="landing" id="main"><p role="status">Loading...</p></main>;
-  if (state.status !== "authenticated") return <SignIn message="Sign in to accept your invitation, then open the invitation link again." />;
+  if (state.status !== "authenticated") return <SignIn message="Sign in to accept your invitation. You will return to this page afterwards." returnTo={`/invite/${encodeURIComponent(token)}`} />;
   return (
     <main className="landing" id="main">
       <div className="landing-card">

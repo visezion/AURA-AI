@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { api, workspacePath } from "../../api/client";
 
 type Scope = { tenantId: string; workspaceId: string };
@@ -50,9 +50,12 @@ export function useEraseContact(scope: Scope, id: string) {
 }
 
 export function useLeads(scope: Scope) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: leadKeys.leads(scope),
-    queryFn: ({ signal }) => api<{ items: Lead[] }>("GET", ws(scope, "/leads"), { signal, query: { limit: 100 } }),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => api<{ items: Lead[]; next_cursor: string | null }>("GET", ws(scope, "/leads"), { signal, query: { limit: 100, cursor: pageParam } }),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    select: (data) => ({ items: data.pages.flatMap((page) => page.items) }),
   });
 }
 

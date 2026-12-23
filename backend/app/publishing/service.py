@@ -23,6 +23,13 @@ from app.core.authentication import IdentityPrincipal
 from app.core.authorization import AuthorizationContext, Permission, authorize_membership
 from app.core.config import Settings, get_settings
 from app.core.jobs import enqueue_job, publish_job
+from app.core.pagination import (
+    Page,
+    cursor_datetime,
+    cursor_uuid,
+    decode_cursor,
+    make_page,
+)
 from app.core.secrets import SecretStore
 from app.core.tenancy import tenant_transaction
 from app.publishing.content import (
@@ -784,10 +791,15 @@ async def list_publications(
     to: datetime | None,
     status: str | None,
     limit: int = 200,
-) -> list[PublicationView]:
+    cursor: str | None = None,
+) -> Page:
     await authorize_membership(
         session, identity, tenant_id, workspace_id, Permission.WORKSPACE_READ
     )
+    after: tuple[datetime, UUID] | None = None
+    if cursor:
+        scheduled, ident = decode_cursor(cursor, 2)
+        after = (cursor_datetime(scheduled), cursor_uuid(ident))
     async with tenant_transaction(session, tenant_id, workspace_id):
         rows = (
             await session.execute(
@@ -796,6 +808,8 @@ async def list_publications(
                     "AND (CAST(:since AS timestamptz) IS NULL OR p.scheduled_at >= :since) "
                     "AND (CAST(:until AS timestamptz) IS NULL OR p.scheduled_at < :until) "
                     "AND (CAST(:status AS text) IS NULL OR p.status = :status) "
+                    "AND (CAST(:ca AS timestamptz) IS NULL "
+                    "OR (p.scheduled_at, p.id) > (CAST(:ca AS timestamptz), CAST(:ci AS uuid))) "
                     "ORDER BY p.scheduled_at, p.id LIMIT :limit"
                 ),
                 {
@@ -804,11 +818,15 @@ async def list_publications(
                     "since": from_,
                     "until": to,
                     "status": status,
-                    "limit": limit,
+                    "ca": after[0] if after else None,
+                    "ci": after[1] if after else None,
+                    "limit": limit + 1,
                 },
             )
         ).all()
-    return [_publication_view(row) for row in rows]
+    return make_page(
+        rows, limit, [_publication_view(row) for row in rows], lambda r: (r.scheduled_at, r.id)
+    )
 
 
 async def cancel_publication(

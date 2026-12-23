@@ -334,9 +334,10 @@ async def list_campaigns(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> Doc:
     return await campaigns.list_campaigns(
-        session, identity, tenant_id, workspace_id, status_filter, limit, offset
+        session, identity, tenant_id, workspace_id, status_filter, limit, offset, cursor
     )
 
 
@@ -437,10 +438,11 @@ async def list_leads(
     product_id: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> Doc:
     return await leads.list_leads(
         session, identity, tenant_id, workspace_id,
-        stage=stage, product_id=product_id, limit=limit, offset=offset,
+        stage=stage, product_id=product_id, limit=limit, offset=offset, cursor=cursor,
     )  # fmt: skip
 
 

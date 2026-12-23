@@ -466,3 +466,65 @@ def test_request_context_truncates_and_never_keeps_full_address() -> None:
     assert ipv6.ip_prefix == "2001:db8:1::/48"
     assert ipv6.correlation_id == "request-id-0001"
     assert build_request_context("not-an-ip", None, None).ip_prefix is None
+
+
+INVITE_ID = "AbCdEf123456-_xyz"
+
+
+def test_login_remembers_only_validated_invite_return_path() -> None:
+    service = _service()
+    app.dependency_overrides[get_browser_session_service] = lambda: service
+    try:
+        with TestClient(app) as client:
+            good = client.get(
+                f"/api/v1/browser-session/login?return_to=/invite/{INVITE_ID}",
+                follow_redirects=False,
+            )
+            bad = [
+                "https://evil.example/invite/" + INVITE_ID,
+                "//evil.example/invite/" + INVITE_ID,
+                "/\evil.example",
+                "/invite/../admin",
+                "/invite/short",
+                "/settings",
+            ]
+            bad_responses = [
+                client.get(
+                    "/api/v1/browser-session/login",
+                    params={"return_to": value},
+                    follow_redirects=False,
+                )
+                for value in bad
+            ]
+    finally:
+        app.dependency_overrides.clear()
+    assert "aura_login_return=" in good.headers["set-cookie"]
+    assert f"/invite/{INVITE_ID}" in good.headers["set-cookie"]
+    for response in bad_responses:
+        assert response.status_code == 303
+        assert "aura_login_return" not in response.headers["set-cookie"]
+
+
+def test_callback_resumes_invite_path_on_configured_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _service()
+
+    async def fake_complete(*args: object, **kwargs: object) -> str:
+        return "session-id"
+
+    monkeypatch.setattr(service, "complete", fake_complete)
+    app.dependency_overrides[get_browser_session_service] = lambda: service
+    path = "/api/v1/browser-session/callback"
+    try:
+        with TestClient(app) as client:
+            client.cookies.set("aura_login_state", "s", path=path)
+            client.cookies.set("aura_login_return", f"/invite/{INVITE_ID}", path=path)
+            resumed = client.get(f"{path}?state=s&code=c", follow_redirects=False)
+            client.cookies.set("aura_login_state", "s", path=path)
+            client.cookies.set("aura_login_return", "//evil.example/x", path=path)
+            tampered = client.get(f"{path}?state=s&code=c", follow_redirects=False)
+    finally:
+        app.dependency_overrides.clear()
+    assert resumed.headers["location"] == f"http://localhost:5173/invite/{INVITE_ID}"
+    assert tampered.headers["location"] == "http://localhost:5173/"

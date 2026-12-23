@@ -23,6 +23,7 @@ from app.core.authentication import IdentityPrincipal
 from app.core.authorization import Permission, authorize_membership
 from app.core.entitlements import IdempotencyConflictError, reserve_quota
 from app.core.jobs import enqueue_job
+from app.core.pagination import Page, decode_time_id, make_page
 from app.core.tenancy import tenant_transaction
 from app.knowledge.safefetch import (
     FetchError,
@@ -508,10 +509,13 @@ async def list_runs(
     *,
     kind: str | None = None,
     limit: int = 50,
-) -> list[dict[str, Any]]:
+    cursor: str | None = None,
+) -> Page:
     await authorize_membership(
         session, identity, tenant_id, workspace_id, Permission.WORKSPACE_READ
     )
+    after = decode_time_id(cursor)
+    size = max(1, min(limit, MAX_LIST))
     async with tenant_transaction(session, tenant_id, workspace_id):
         rows = (
             await session.execute(
@@ -519,18 +523,22 @@ async def list_runs(
                     f"SELECT {_RUN_COLUMNS} FROM research_runs WHERE tenant_id = :t "
                     "AND workspace_id = :w AND product_id = :p "
                     "AND (CAST(:k AS text) IS NULL OR kind = :k) "
-                    "ORDER BY created_at DESC, id LIMIT :n"
+                    "AND (CAST(:ca AS timestamptz) IS NULL OR (created_at, id) < "
+                    "(CAST(:ca AS timestamptz), CAST(:ci AS uuid))) "
+                    "ORDER BY created_at DESC, id DESC LIMIT :n"
                 ),
                 {
                     "t": tenant_id,
                     "w": workspace_id,
                     "p": product_id,
                     "k": kind,
-                    "n": max(1, min(limit, MAX_LIST)),
+                    "ca": after[0] if after else None,
+                    "ci": after[1] if after else None,
+                    "n": size + 1,
                 },
             )  # fmt: skip
         ).all()
-    return [_run_view(r) for r in rows]
+    return make_page(rows, size, [_run_view(r) for r in rows], lambda r: (r.created_at, r.id))
 
 
 async def get_run(

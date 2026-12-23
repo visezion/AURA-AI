@@ -17,6 +17,7 @@ from app.core.browser_session import cookie_secure
 from app.core.cache import get_cache
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
+from app.core.pagination import InvalidCursorError, set_next_cursor
 from app.core.secrets import SecretStore, SecretStoreError
 from app.knowledge.safefetch import build_guarded_client
 from app.publishing import service
@@ -47,6 +48,8 @@ async def _guard(awaitable):
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
     except SecretStoreError as exc:
         raise HTTPException(503, detail={"code": "secret_store_unavailable"}) from exc
+    except InvalidCursorError as exc:
+        raise HTTPException(422, detail={"code": "invalid_cursor"}) from exc
 
 
 class ProviderInfo(BaseModel):
@@ -251,6 +254,7 @@ async def list_publications(
     workspace_id: UUID,
     identity: Identity,
     session: SessionDep,
+    response: Response,
     from_: Annotated[datetime | None, Query(alias="from")] = None,
     to: datetime | None = None,
     status_filter: Annotated[
@@ -260,8 +264,10 @@ async def list_publications(
             pattern="^(scheduled|publishing|published|failed|cancelled|blocked)$",
         ),
     ] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> list[service.PublicationView]:
-    return await _guard(
+    page = await _guard(
         service.list_publications(
             session,
             identity,
@@ -270,8 +276,12 @@ async def list_publications(
             from_=from_,
             to=to,
             status=status_filter,
+            limit=limit,
+            cursor=cursor,
         )
     )
+    set_next_cursor(response, page)
+    return page
 
 
 @router.post(

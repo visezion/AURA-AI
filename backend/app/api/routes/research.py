@@ -12,6 +12,7 @@ from app.core.authorization import AuthorizationDeniedError
 from app.core.database import get_database_session
 from app.core.entitlements import EntitlementDeniedError, IdempotencyConflictError
 from app.core.jobs import InvalidJobError
+from app.core.pagination import InvalidCursorError, set_next_cursor
 from app.research import service
 
 router = APIRouter(
@@ -118,6 +119,8 @@ async def _guard(awaitable):
         raise HTTPException(422, detail={"code": "invalid_job"}) from exc
     except service.ResearchError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+    except InvalidCursorError as exc:
+        raise HTTPException(422, detail={"code": "invalid_cursor"}) from exc
 
 
 # ---------------------------------------------------------------------------- competitors
@@ -243,14 +246,19 @@ async def list_runs(
     product_id: UUID,
     identity: Identity,
     session: Session,
+    response: Response,
     kind: Kind | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> list[dict[str, Any]]:
-    return await _guard(
+    page = await _guard(
         service.list_runs(
-            session, identity, tenant_id, workspace_id, product_id, kind=kind, limit=limit
+            session, identity, tenant_id, workspace_id, product_id,
+            kind=kind, limit=limit, cursor=cursor,
         )
-    )
+    )  # fmt: skip
+    set_next_cursor(response, page)
+    return page
 
 
 @router.get("/research/runs/{run_id}", response_model=RunView)
