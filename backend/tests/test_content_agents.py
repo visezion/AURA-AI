@@ -278,7 +278,7 @@ def test_migration_is_rls_forced_for_every_table() -> None:
     source = (
         Path(__file__).parents[1] / "alembic" / "versions" / "20261225_0012_agents_content.py"
     ).read_text(encoding="utf-8")
-    assert 'down_revision: str | None = "20261224_0010"' in source
+    assert 'down_revision: str | None = "20261225_0011"' in source
     assert "FORCE ROW LEVEL SECURITY" in source
     for table in (
         "agent_runs", "agent_steps", "content_assets", "content_versions", "content_qa_results",

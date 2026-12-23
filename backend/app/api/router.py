@@ -7,6 +7,7 @@ from app.api.routes.content import router as content_router
 from app.api.routes.emergency_stop import router as emergency_stop_router
 from app.api.routes.health import router as health_router
 from app.api.routes.identity import router as identity_router
+from app.api.routes.knowledge import router as knowledge_router
 from app.api.routes.members import router as members_router
 from app.api.routes.organizations import router as organizations_router
 from app.api.routes.products import router as products_router
@@ -24,3 +25,4 @@ api_router.include_router(members_router)
 api_router.include_router(ai_gateway_router)
 api_router.include_router(emergency_stop_router)
 api_router.include_router(content_router)
+api_router.include_router(knowledge_router)
