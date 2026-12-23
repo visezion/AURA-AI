@@ -7,6 +7,8 @@
 {
 	# Do not try to install the CA into the container trust store (the container is read-only).
 	skip_install_trust
+	# Browsers send no SNI when the site is a bare IP address; without this the handshake fails.
+	default_sni {$AURA_DOMAIN}
 }
 
 {$AURA_DOMAIN} {
