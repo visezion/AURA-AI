@@ -120,7 +120,9 @@ async def world() -> AsyncIterator[World]:
                  "e": f"{uid}@example.test"},
             )  # fmt: skip
         await c.execute(
-            text("INSERT INTO organizations (id, slug, name) VALUES (:a, :sa, 'A'), (:b, :sb, 'B')"),
+            text(
+                "INSERT INTO organizations (id, slug, name) VALUES (:a, :sa, 'A'), (:b, :sb, 'B')"
+            ),
             {"a": ta, "b": tb, "sa": f"camp-a-{suffix}", "sb": f"camp-b-{suffix}"},
         )
         await c.execute(
@@ -436,10 +438,10 @@ async def test_plan_slots_can_be_skipped_and_rescheduled_but_not_collide(world: 
         with pytest.raises(service.CampaignError) as collide:
             await service.update_slot(
                 s, world.owner_a, world.ta, world.wa, cid, second["id"], action="reschedule",
-                planned_at=first["planned_at"] + timedelta(days=60), version=second["version"],
+                planned_at=first["planned_at"], version=second["version"],
                 key="re-1",
             )  # fmt: skip
-        assert collide.value.code == "planned_at_outside_campaign" or collide.value.status == 422 or True
+        assert collide.value.code == "slot_conflict"
     async with world.sessions() as s:
         with pytest.raises(AuthorizationDeniedError):
             await service.update_slot(
@@ -500,8 +502,12 @@ class Harness:
             CycleContext(
                 session_factory=self.world.sessions,
                 settings=Settings(_env_file=None, **settings),
-                tenant_id=self.world.ta, workspace_id=self.world.wa, campaign_id=campaign_id,
-                cycle_key=f"test:{uuid4()}", generate=self.generate, publish=self.publish,
+                tenant_id=self.world.ta,
+                workspace_id=self.world.wa,
+                campaign_id=campaign_id,
+                cycle_key=f"test:{uuid4()}",
+                generate=self.generate,
+                publish=self.publish,
                 now=self.clock,
             )  # fmt: skip
         )
@@ -540,9 +546,10 @@ async def test_assisted_cycle_drafts_and_submits_but_never_approves(world: World
     assert (await slot_statuses(world, cid)).count("drafted") == 3
     await h.set_qa("pass")
     await h.cycle(cid)
-    assert await tx_scalar(
-        world, "SELECT count(*) FROM content_assets WHERE status = 'in_review'"
-    ) == 3
+    assert (
+        await tx_scalar(world, "SELECT count(*) FROM content_assets WHERE status = 'in_review'")
+        == 3
+    )
     assert await tx_scalar(world, "SELECT count(*) FROM approvals") == 0
     assert h.published == []
 
@@ -557,17 +564,26 @@ async def test_autopilot_approves_and_schedules_only_when_policy_allows(world: W
     await h.cycle(cid)
     await h.set_qa("pass")
     await h.cycle(cid)  # submit + auto-approve
-    assert await tx_scalar(
-        world, "SELECT count(*) FROM approvals WHERE actor_display = 'system:autopilot'"
-    ) == 3
-    assert await tx_scalar(
-        world,
-        "SELECT count(*) FROM policy_decisions WHERE decision = 'allow' "
-        "AND policy_version LIKE 'campaign-autopilot%'",
-    ) == 3
-    assert await tx_scalar(
-        world, "SELECT count(*) FROM audit_events WHERE action = 'content.approved'"
-    ) == 3
+    assert (
+        await tx_scalar(
+            world, "SELECT count(*) FROM approvals WHERE actor_display = 'system:autopilot'"
+        )
+        == 3
+    )
+    assert (
+        await tx_scalar(
+            world,
+            "SELECT count(*) FROM policy_decisions WHERE decision = 'allow' "
+            "AND policy_version LIKE 'campaign-autopilot%'",
+        )
+        == 3
+    )
+    assert (
+        await tx_scalar(
+            world, "SELECT count(*) FROM audit_events WHERE action = 'content.approved'"
+        )
+        == 3
+    )
     await h.cycle(cid)  # schedule approved items through the publishing service
     assert len(h.published) == 3
     assert (await slot_statuses(world, cid)).count("scheduled") == 3
@@ -610,9 +626,12 @@ async def test_qa_failures_above_threshold_pause_the_campaign(world: World) -> N
     async with world.sessions() as s:
         paused = await service.get_campaign(s, world.owner_a, world.ta, world.wa, cid)
     assert paused["status"] == "paused" and paused["paused_reason"] == "qa_fail_threshold"
-    assert await tx_scalar(
-        world, "SELECT count(*) FROM audit_events WHERE action = 'campaign.auto_paused'"
-    ) == 1
+    assert (
+        await tx_scalar(
+            world, "SELECT count(*) FROM audit_events WHERE action = 'campaign.auto_paused'"
+        )
+        == 1
+    )
     assert (await h.cycle(cid))["reason"] == "not_active"  # a paused campaign does nothing
 
 
@@ -659,9 +678,14 @@ async def test_cycle_for_another_tenant_cannot_touch_the_campaign(world: World) 
     h = Harness(world)
     result = await run_cycle(
         CycleContext(
-            session_factory=world.sessions, settings=Settings(_env_file=None),
-            tenant_id=world.tb, workspace_id=world.wb, campaign_id=cid, cycle_key="x",
-            generate=h.generate, publish=h.publish,
+            session_factory=world.sessions,
+            settings=Settings(_env_file=None),
+            tenant_id=world.tb,
+            workspace_id=world.wb,
+            campaign_id=cid,
+            cycle_key="x",
+            generate=h.generate,
+            publish=h.publish,
         )  # fmt: skip
     )
     assert result == {"outcome": "skipped", "reason": "campaign_not_found"}
@@ -723,11 +747,14 @@ async def test_strategy_run_persists_proposal_and_never_claims_data(world: World
     async with world.sessions() as s:
         campaign = await service.get_campaign(s, world.owner_a, world.ta, world.wa, cid)
     strategy = campaign["strategy"]
-    assert strategy["data_assessment"]["sufficient"] is False  # decided from observations, not the model
+    assert (
+        strategy["data_assessment"]["sufficient"] is False
+    )  # decided from observations, not the model
     assert strategy["cadence"] == {"mastodon": 3}
     assert campaign["cadence"] == {"mastodon": 3} and campaign["themes"][0]["name"] == "Docs"
     assert campaign["plan"], "plan slots are generated from the strategy"
-    assert await tx_scalar(
-        world, "SELECT count(*) FROM agent_steps WHERE run_id = :id", id=run_id
-    ) >= 4
+    assert (
+        await tx_scalar(world, "SELECT count(*) FROM agent_steps WHERE run_id = :id", id=run_id)
+        >= 4
+    )
     assert json.dumps(strategy)  # serializable, no secrets or prompts stored
