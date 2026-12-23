@@ -26,6 +26,10 @@ celery_app.conf.update(
         "analytics-rollup": {"task": "aura.sweep_analytics", "schedule": 3600.0},
         "billing-grace-sweep": {"task": "aura.billing_grace_sweep", "schedule": 300.0},
         "collect-publication-metrics": {"task": "aura.sweep_metrics", "schedule": 900.0},
+        "sync-engagement": {
+            "task": "aura.sync_engagement",
+            "schedule": float(settings.social_sync_interval_seconds),
+        },
         "sweep-campaigns": {"task": "aura.sweep_campaigns", "schedule": 300.0},
         # Placeholder: domain schedules (analytics sync, usage rollups, retention) register here.
     },

@@ -89,6 +89,8 @@ class ChannelView(BaseModel):
     status: str
     created_at: datetime
     version: int
+    last_synced_at: datetime | None = None
+    sync_error: str | None = None
 
 
 class MetricsView(BaseModel):
@@ -109,12 +111,17 @@ class PublicationView(BaseModel):
     published_at: datetime | None
     version: int
     metrics: MetricsView | None = None
+    is_reply: bool = False
 
 
-_CHANNEL_COLUMNS = "id, provider, display_name, account_handle, status, created_at, version"
+_CHANNEL_COLUMNS = (
+    "id, provider, display_name, account_handle, status, created_at, version, "
+    "engagement_synced_at AS last_synced_at, engagement_error AS sync_error"
+)
 _PUBLICATION_SELECT = (
     "SELECT p.id, p.content_asset_id AS content_id, p.channel_connection_id AS channel_id, "
     "p.scheduled_at, p.status, p.external_url, p.error_code, p.published_at, p.version, "
+    "(p.reply_to IS NOT NULL) AS is_reply, "
     "m.collected_at AS m_at, m.metrics AS m_metrics FROM publications p "
     "LEFT JOIN LATERAL (SELECT collected_at, metrics FROM metric_observations o "
     "WHERE o.publication_id = p.id AND o.tenant_id = p.tenant_id "
@@ -153,6 +160,7 @@ def _publication_view(row: Any) -> PublicationView:
         published_at=row.published_at,
         version=row.version,
         metrics=metrics,
+        is_reply=bool(row.is_reply),
     )
 
 
@@ -232,6 +240,7 @@ async def _upsert_connection(
                     "account_handle = EXCLUDED.account_handle, "
                     "instance_url = EXCLUDED.instance_url, "
                     "secret_id = EXCLUDED.secret_id, status = 'active', scopes = EXCLUDED.scopes, "
+                    "engagement_error = NULL, engagement_next_at = NULL, "
                     "version = channel_connections.version + 1, updated_at = now() "
                     f"RETURNING {_CHANNEL_COLUMNS}"
                 ),
@@ -320,18 +329,37 @@ async def _get_or_register_app(
     idempotency_key: str,
 ) -> tuple[UUID, str]:
     lookup = (
-        "SELECT id, client_id FROM mastodon_apps WHERE tenant_id = :t AND workspace_id = :w "
-        "AND instance_host = :h AND redirect_uri = :r"
+        "SELECT id, client_id, secret_id, scopes FROM mastodon_apps WHERE tenant_id = :t "
+        "AND workspace_id = :w AND instance_host = :h AND redirect_uri = :r"
     )
     params = {"t": ctx.tenant_id, "w": ctx.workspace_id, "h": host, "r": redirect_uri}
     async with tenant_transaction(session, ctx.tenant_id, ctx.workspace_id):
         found = (await session.execute(text(lookup), params)).one_or_none()
-    if found is not None:
+    if found is not None and found.scopes == MASTODON_SCOPES:
         return found.id, found.client_id
     try:
         client_id, client_secret = await client.register_app(redirect_uri)
     except ProviderError as exc:
         raise PublishingError("instance_registration_failed", 502) from exc
+    if found is not None:
+        # The app was registered before the notification scope existed: re-register in place so
+        # the authorization request can include every scope the console needs.
+        async with tenant_transaction(session, ctx.tenant_id, ctx.workspace_id):
+            await deps.store.put_secret(
+                session, ctx.tenant_id, ctx.workspace_id, SECRET_PURPOSE_MASTODON_APP,
+                client_secret, secret_id=found.secret_id,
+            )  # fmt: skip
+            await session.execute(
+                text(
+                    "UPDATE mastodon_apps SET client_id = :c, scopes = :sc WHERE id = :id "
+                    "AND tenant_id = :t AND workspace_id = :w"
+                ),
+                {
+                    "c": client_id, "sc": MASTODON_SCOPES, "id": found.id,
+                    "t": ctx.tenant_id, "w": ctx.workspace_id,
+                },
+            )  # fmt: skip
+        return found.id, client_id
     async with tenant_transaction(session, ctx.tenant_id, ctx.workspace_id):
         secret_id = await deps.store.put_secret(
             session, ctx.tenant_id, ctx.workspace_id, SECRET_PURPOSE_MASTODON_APP, client_secret
@@ -516,6 +544,11 @@ async def delete_channel(
             ),
             {"t": tenant_id, "c": channel_id},
         )
+        # Third-party text is kept only while the account stays connected.
+        await session.execute(
+            text("DELETE FROM social_engagements WHERE tenant_id = :t AND channel_id = :c"),
+            {"t": tenant_id, "c": channel_id},
+        )
         await session.execute(
             text(
                 "UPDATE channel_connections SET status = 'disabled', secret_id = NULL, "
@@ -675,12 +708,25 @@ async def create_publication(
 
     publication_id = uuid4()
     async with tenant_transaction(session, tenant_id, workspace_id):
+        reply_ref = (
+            await session.execute(
+                text(
+                    "SELECT provider_ref FROM social_engagements WHERE tenant_id = :t "
+                    "AND workspace_id = :w AND channel_id = :c AND reply_content_id = :a "
+                    "ORDER BY created_at DESC LIMIT 1"
+                ),
+                {"t": tenant_id, "w": workspace_id, "c": channel_id, "a": content_id},
+            )
+        ).scalar_one_or_none()
+        if reply_ref is not None and not isinstance(reply_ref, dict):
+            reply_ref = json.loads(reply_ref)
         row = (
             await session.execute(
                 text(
                     "INSERT INTO publications (id, tenant_id, workspace_id, content_asset_id, "
                     "content_version_id, channel_connection_id, scheduled_at, created_by, "
-                    "idempotency_key) VALUES (:id, :t, :w, :a, :v, :c, :at, :u, :k) "
+                    "idempotency_key, reply_to) VALUES (:id, :t, :w, :a, :v, :c, :at, :u, :k, "
+                    "CAST(:rt AS jsonb)) "
                     "ON CONFLICT (channel_connection_id, content_version_id) DO NOTHING "
                     "RETURNING id, schedule_seq"
                 ),
@@ -694,6 +740,7 @@ async def create_publication(
                     "at": when,
                     "u": ctx.user_id,
                     "k": idempotency_key,
+                    "rt": json.dumps(reply_ref) if reply_ref else None,
                 },
             )
         ).one_or_none()

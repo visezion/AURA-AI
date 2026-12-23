@@ -153,7 +153,32 @@ export type ContentDetail = {
 export type AgentRun = { id: string; agent_key: string; status: "queued" | "running" | "succeeded" | "failed" | "blocked" | "cancelled"; error_code: string | null; asset_ids: string[]; started_at: string | null; finished_at: string | null };
 
 export type ChannelProvider = { key: string; auth: "oauth" | "app_password" };
-export type ChannelConnection = { id: string; provider: string; display_name: string | null; account_handle: string | null; status: "active" | "needs_reauth" | "disabled"; created_at: string; version: number };
+export type ChannelConnection = { id: string; provider: string; display_name: string | null; account_handle: string | null; status: "active" | "needs_reauth" | "disabled"; created_at: string; version: number; last_synced_at?: string | null; sync_error?: string | null };
+
+export type EngagementKind = "mention" | "reply" | "quote" | "like" | "repost" | "follow";
+export type EngagementStatus = "new" | "handled" | "archived";
+/** Third-party text: display as plain text only. */
+export type Engagement = {
+  id: string;
+  channel_id: string;
+  provider: string;
+  channel_handle: string | null;
+  publication_id: string | null;
+  kind: EngagementKind;
+  author_handle: string;
+  author_display_name: string;
+  author_url: string | null;
+  text: string;
+  url: string | null;
+  created_at_remote: string;
+  fetched_at: string;
+  status: EngagementStatus;
+  handled_at: string | null;
+  reply_content_id: string | null;
+  version: number;
+};
+export type ReplyDraft = { content_id: string; created: boolean; engagement: Engagement };
+export type SocialSummary = { engagement_new: number; posts_7d: number; scheduled: number; failed_7d: number };
 
 export type PublicationStatus = "scheduled" | "publishing" | "published" | "failed" | "cancelled" | "blocked";
 export type Publication = {
@@ -166,4 +191,5 @@ export type Publication = {
   error_code: string | null;
   published_at: string | null;
   metrics: { likes: number; reposts: number; replies: number; collected_at: string } | null;
+  is_reply?: boolean;
 };

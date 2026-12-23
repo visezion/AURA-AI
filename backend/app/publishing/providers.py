@@ -22,8 +22,15 @@ from app.publishing.text import (
     grapheme_length,
     link_facets,
 )
+from app.publishing.untrusted import (
+    MAX_HANDLE,
+    MAX_NAME,
+    safe_https_url,
+    sanitize_inline,
+    sanitize_remote_text,
+)
 
-MASTODON_SCOPES = "read:accounts read:statuses write:statuses write:media"
+MASTODON_SCOPES = "read:accounts read:statuses read:notifications write:statuses write:media"
 USER_AGENT = "AURA-AI/1.0 (+self-hosted marketing OS)"
 MAX_RETRY_AFTER = 3600
 DEFAULT_RETRY_AFTER = 60
@@ -387,3 +394,241 @@ class BlueskyChannel:
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError("permanent", "metrics_unavailable") from exc
         return metrics, {"provider": "bluesky", "endpoint": f"GET {endpoint}"}
+
+
+# ------------------------------------------------------------------ engagement (read side)
+
+PAGE_SIZE = 40
+MASTODON_NOTIFICATION_TYPES = {
+    "mention": "mention",
+    "favourite": "like",
+    "reblog": "repost",
+    "follow": "follow",
+}
+BLUESKY_REASONS = {
+    "mention": "mention",
+    "reply": "reply",
+    "quote": "quote",
+    "like": "like",
+    "repost": "repost",
+    "follow": "follow",
+}
+
+
+@dataclass(frozen=True)
+class RemoteEngagement:
+    """One notification, already sanitised. ``text`` is untrusted data (display only)."""
+
+    external_id: str
+    kind: str
+    author_handle: str
+    author_display_name: str
+    author_url: str | None
+    text: str
+    url: str | None
+    created_at: datetime
+    target_id: str | None  # remote id/uri of our post this refers to (for publication linking)
+    ref: dict[str, str]  # provider reference used to reply (never user-controlled text)
+
+
+def _remote_time(value: object) -> datetime:
+    if isinstance(value, str):
+        try:
+            when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return when if when.tzinfo else when.replace(tzinfo=UTC)
+        except ValueError:
+            pass
+    raise ValueError("bad_timestamp")
+
+
+def _short(value: object, limit: int = 300) -> str | None:
+    return value if isinstance(value, str) and 0 < len(value) <= limit else None
+
+
+def parse_mastodon_notification(item: object, origin_host: str) -> RemoteEngagement | None:
+    """Map one ``/api/v1/notifications`` entry; None for unsupported or malformed entries."""
+    if not isinstance(item, dict):
+        return None
+    kind = MASTODON_NOTIFICATION_TYPES.get(str(item.get("type")))
+    ident = _short(str(item.get("id", "")), 100)
+    account = item.get("account")
+    if kind is None or ident is None or not isinstance(account, dict):
+        return None
+    try:
+        created = _remote_time(item.get("created_at"))
+    except ValueError:
+        return None
+    acct = sanitize_inline(account.get("acct"), MAX_HANDLE)
+    if not acct:
+        return None
+    handle = f"@{acct}" if "@" in acct else f"@{acct}@{origin_host}"
+    status = item.get("status") if isinstance(item.get("status"), dict) else {}
+    status_id = _short(str(status.get("id", "")), 100)
+    ref: dict[str, str] = {}
+    text = ""
+    target: str | None = None
+    if kind == "mention":
+        text = sanitize_remote_text(status.get("content"))
+        if status_id:
+            ref = {"id": status_id}
+        target = _short(str(status.get("in_reply_to_id") or ""), 100)
+    elif status_id:
+        target = status_id
+    return RemoteEngagement(
+        external_id=ident,
+        kind=kind,
+        author_handle=handle,
+        author_display_name=sanitize_inline(account.get("display_name"), MAX_NAME) or acct,
+        author_url=safe_https_url(account.get("url")),
+        text=text,
+        url=safe_https_url(status.get("url")) if kind == "mention" else None,
+        created_at=created,
+        target_id=target,
+        ref=ref,
+    )
+
+
+def _bsky_post_url(uri: str, handle: str) -> str | None:
+    if not uri.startswith("at://") or "/app.bsky.feed.post/" not in uri:
+        return None
+    return safe_https_url(f"https://bsky.app/profile/{handle}/post/{uri.rsplit('/', 1)[-1]}")
+
+
+def parse_bluesky_notification(item: object) -> RemoteEngagement | None:
+    if not isinstance(item, dict):
+        return None
+    kind = BLUESKY_REASONS.get(str(item.get("reason")))
+    uri, cid = _short(item.get("uri"), 500), _short(item.get("cid"), 200)
+    author = item.get("author")
+    if kind is None or uri is None or not isinstance(author, dict):
+        return None
+    try:
+        created = _remote_time(item.get("indexedAt") or (item.get("record") or {}).get("createdAt"))
+    except (ValueError, AttributeError):
+        return None
+    handle = sanitize_inline(author.get("handle"), MAX_HANDLE)
+    if not handle:
+        return None
+    record = item.get("record") if isinstance(item.get("record"), dict) else {}
+    ref: dict[str, str] = {}
+    text = ""
+    url = None
+    target = _short(item.get("reasonSubject"), 500)
+    if kind in ("mention", "reply", "quote"):
+        text = sanitize_remote_text(record.get("text"))
+        url = _bsky_post_url(uri, handle)
+        if cid and uri.startswith("at://"):
+            ref = {"uri": uri, "cid": cid}
+            reply = record.get("reply") if isinstance(record.get("reply"), dict) else {}
+            root = reply.get("root") if isinstance(reply.get("root"), dict) else {}
+            root_uri, root_cid = _short(root.get("uri"), 500), _short(root.get("cid"), 200)
+            ref["root_uri"], ref["root_cid"] = (
+                (root_uri, root_cid)
+                if root_uri and root_cid
+                else (
+                    uri,
+                    cid,
+                )
+            )
+    return RemoteEngagement(
+        external_id=uri,
+        kind=kind,
+        author_handle=handle if handle.startswith("@") else f"@{handle}",
+        author_display_name=sanitize_inline(author.get("displayName"), MAX_NAME) or handle,
+        author_url=safe_https_url(f"https://bsky.app/profile/{handle}"),
+        text=text,
+        url=url,
+        created_at=created,
+        target_id=target,
+        ref=ref,
+    )
+
+
+def _numeric(value: str) -> int:
+    return int(value) if value.isdigit() else -1
+
+
+async def fetch_mastodon_engagement(
+    channel: MastodonChannel, cursor: str | None, origin_host: str, max_pages: int
+) -> tuple[list[RemoteEngagement], str | None]:
+    """Newest-first notifications since ``cursor`` (a notification id); returns the new cursor."""
+    found: list[RemoteEngagement] = []
+    seen_cursor = cursor
+    page_cursor = cursor
+    for _ in range(max(1, max_pages)):
+        params: list[tuple[str, str]] = [("limit", str(PAGE_SIZE))]
+        params += [("types[]", name) for name in MASTODON_NOTIFICATION_TYPES]
+        if page_cursor:
+            params.append(("min_id", page_cursor))
+        response = await _send(
+            channel.client.http,
+            "GET",
+            f"{channel.client.origin}/api/v1/notifications",
+            params=params,
+            headers={"Authorization": f"Bearer {channel.token}"},
+        )
+        if response.status_code == 403:
+            raise ProviderError("permanent", "missing_scope")
+        classify(response)
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise ProviderError("transient", "provider_bad_response") from exc
+        if not isinstance(body, list):
+            raise ProviderError("transient", "provider_bad_response")
+        ids = [str(i.get("id", "")) for i in body if isinstance(i, dict)]
+        numeric = [_numeric(i) for i in ids if _numeric(i) >= 0]
+        for entry in body:
+            parsed = parse_mastodon_notification(entry, origin_host)
+            if parsed is not None:
+                found.append(parsed)
+        if not numeric:
+            break
+        highest = str(max(numeric))
+        if seen_cursor is None or _numeric(highest) > _numeric(seen_cursor):
+            seen_cursor = highest
+        if len(body) < PAGE_SIZE or not page_cursor:
+            break  # first sync only takes the newest page; later syncs stop when caught up
+        page_cursor = highest
+    return found, seen_cursor
+
+
+async def fetch_bluesky_engagement(
+    channel: BlueskyChannel, cursor: str | None, max_pages: int
+) -> tuple[list[RemoteEngagement], str | None]:
+    """Newest-first notifications; stops at the ``cursor`` (newest ``indexedAt`` already seen)."""
+    found: list[RemoteEngagement] = []
+    newest = cursor
+    page: str | None = None
+    for _ in range(max(1, max_pages)):
+        params = {"limit": str(PAGE_SIZE)}
+        if page:
+            params["cursor"] = page
+        response = await _send(
+            channel.client.http,
+            "GET",
+            f"{channel.client.service}/xrpc/app.bsky.notification.listNotifications",
+            params=params,
+            headers={"Authorization": f"Bearer {channel.access_jwt}"},
+        )
+        classify(response, auth_errors=frozenset({"ExpiredToken", "InvalidToken"}))
+        body = _json(response)
+        items = body.get("notifications")
+        if not isinstance(items, list):
+            raise ProviderError("transient", "provider_bad_response")
+        caught_up = False
+        for entry in items:
+            parsed = parse_bluesky_notification(entry)
+            if parsed is None:
+                continue
+            stamp = parsed.created_at.isoformat()
+            if cursor and stamp <= cursor:
+                caught_up = True
+                continue
+            found.append(parsed)
+            if newest is None or stamp > newest:
+                newest = stamp
+        page = body.get("cursor") if isinstance(body.get("cursor"), str) else None
+        if caught_up or not page or not cursor or len(items) < PAGE_SIZE:
+            break  # first sync only takes the newest page
+    return found, newest

@@ -14,6 +14,7 @@ from app.knowledge.safefetch import build_guarded_client
 from app.models import StopCapability
 from app.publishing.executor import collect_metrics, execute_publication
 from app.publishing.service import PublishingDeps
+from app.publishing.social_sync import execute_sync
 
 
 @asynccontextmanager
@@ -48,3 +49,9 @@ async def publish_execute(context: JobContext) -> None:
 async def publish_collect_metrics(context: JobContext) -> None:
     async with open_deps(context) as deps:
         await collect_metrics(deps, context)
+
+
+@register_handler("social.sync", capability=StopCapability.PUBLISHING)
+async def social_sync(context: JobContext) -> None:
+    async with open_deps(context) as deps:
+        await execute_sync(deps, context)
