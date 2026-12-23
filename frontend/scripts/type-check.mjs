@@ -56,6 +56,17 @@ const TYPE_MAP = [
   ["src/features/oversight/api.ts", "HealthPoint", "HealthHistoryPoint", "response"],
   ["src/features/oversight/api.ts", "HealthProviderEntry", "HealthProvider", "response"],
   ["src/features/oversight/api.ts", "WorkspaceHealth", "WorkspaceHealthView", "response"],
+  ["src/features/oversight/performanceApi.ts", "AgentPerformance", "AgentPerformance", "response"],
+  ["src/features/oversight/performanceApi.ts", "AgentScorecard", "AgentScorecard", "response"],
+  ["src/features/oversight/performanceApi.ts", "ConsumptionMetrics", "ConsumptionMetrics", "response"],
+  ["src/features/oversight/performanceApi.ts", "ModelMixEntry", "ModelMixEntry", "response"],
+  ["src/features/oversight/performanceApi.ts", "QaMetrics", "QaMetrics", "response"],
+  ["src/features/oversight/performanceApi.ts", "HumanMetrics", "HumanMetrics", "response"],
+  ["src/features/oversight/performanceApi.ts", "DownstreamMetrics", "DownstreamMetrics", "response"],
+  ["src/features/oversight/performanceApi.ts", "Trend", "Trend", "response"],
+  ["src/features/oversight/performanceApi.ts", "RateTrend", "RateTrend", "response"],
+  ["src/features/oversight/performanceApi.ts", "Suggestion", "Suggestion", "response"],
+  ["src/features/oversight/performanceApi.ts", "TopCount", "TopCount", "response"],
   ["src/features/admin/api.ts", "TenantSummary", "TenantSummary", "response"],
   ["src/features/admin/api.ts", "UserSummary", "UserSummary", "response"],
   ["src/features/admin/api.ts", "Flag", "FlagView", "response"],
@@ -151,3 +162,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   console.log(`Type/shape contract check OK: ${count} types compared with backend schemas.`);
 }
+

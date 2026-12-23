@@ -6,6 +6,7 @@ Status date: 2026-12-23
 
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
+| AURA-PERF | Agent performance scorecards and advisory suggestions | Testing | AURA-022 | `AGENT_PERFORMANCE.md`; read-only, no migration; suggestion dismissal not built |
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
 | AURA-018 | Complete tenant/workspace/product lifecycle APIs and operator UI | Testing | AURA-007, AURA-017 | APIs, profile, export and console merged 2026-12-23; PostgreSQL lifecycle tests await first CI run |
 | AURA-017 | Secure browser OIDC login/session lifecycle | Testing | AURA-013, AURA-016 | Hardened sessions and security events merged; `e2e-identity` job awaits first CI run |

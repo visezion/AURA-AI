@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import IdempotencyKey, Identity
 from app.core.database import get_database_session
 from app.core.pagination import set_next_cursor
-from app.ops import audit, health, runs
+from app.ops import audit, health, performance, runs
 from app.ops.common import guard
 
 router = APIRouter(prefix="/tenants/{tenant_id}/workspaces/{workspace_id}", tags=["oversight"])
@@ -163,3 +163,17 @@ async def get_workspace_health(
     tenant_id: UUID, workspace_id: UUID, identity: Identity, session: SessionDep
 ):
     return await guard(health.workspace_health(session, identity, tenant_id, workspace_id))
+
+
+@router.get("/agent-performance", response_model=performance.AgentPerformance)
+async def agent_performance(
+    tenant_id: UUID,
+    workspace_id: UUID,
+    identity: Identity,
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=90)] = 30,
+    product_id: UUID | None = None,
+):
+    return await guard(
+        performance.agent_performance(session, identity, tenant_id, workspace_id, days, product_id)
+    )

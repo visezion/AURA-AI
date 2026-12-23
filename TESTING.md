@@ -149,3 +149,13 @@ An AI provider route additionally requires live verification against an authoriz
 ### Local live tests without Docker
 
 On a Windows host without Docker, extract the official EnterpriseDB PostgreSQL 18 Windows x64 binaries zip, run `initdb -U aura` (password `aura-test-admin`), create database `aura_test`, and create a Python 3.14 venv (the CI version; 3.15 has no asyncpg wheel and 3.13 lacks deferred annotations) with `backend/requirements-dev.txt`. Then run `powershell -File scripts/dev/run-live-tests.ps1 [pytest args]`. The script starts PostgreSQL if needed, sets `AURA_TEST_ADMIN_DATABASE_URL` and `AURA_TEST_APP_DATABASE_URL`, and runs `pytest -q` in `backend/`. Paths default to `C:\claude-tmp\aura-pg\...` and `D:\AURA AI\.venv314`; override with `AURA_PG_HOME`, `AURA_PG_DATA`, `AURA_PG_LOG`, `AURA_PYTHON`. The script sets `AURA_RATE_LIMIT_ENABLED=false` because the middleware blocks the Windows event loop when Valkey is absent. Valkey, Keycloak, e2e and Ollama tests still skip without those services.
+
+### Agent performance (2026-12-23)
+
+| Command | Result |
+|---|---|
+| `python -m pytest -q tests/test_agent_performance.py` (backend/, `.venv`) | 13 passed |
+| live: `AURA_TEST_ADMIN_DATABASE_URL`/`AURA_TEST_APP_DATABASE_URL` on a scratch DB `aura_test_perf`, `AURA_RATE_LIMIT_ENABLED=false`, `.venv314 -m pytest -q tests/integration/test_postgres_agent_performance.py` | 3 passed (metrics, clicks via tracked link, cross-tenant denial and roles) |
+| `npx vitest run src/test/aiWorkforce.test.tsx`; `npm run check`; `npm run build` (frontend/) | 4 passed; contract/type checks OK; build OK |
+| `ruff check .` and `ruff format --check .` (backend/) | clean |
+Full suites: backend `.venv` 502 passed, 169 skipped (no database); backend live `.venv314` on `aura_test_perf` 666 passed, 5 skipped (Valkey/Keycloak/Ollama/e2e), 9m03s; frontend Vitest 101 passed. The scorecards were verified on seeded rows only; no real agent history was reviewed.

@@ -2,6 +2,11 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — agent performance scorecards
+
+### Added
+- Per-agent scorecards for the AI workforce: `GET /tenants/{t}/workspaces/{w}/agent-performance?days=&product_id=` (viewer and above) and Settings > AI workforce. Completion, failure and blocked rates, run time median/p90, steps, tokens, cost (with estimate flag), model mix, content QA outcomes, human approvals, published assets and tracked clicks, each "Not recorded" when the data is not recorded, with a previous-period trend and deterministic advisory suggestions that never change policy, credentials, billing, routing or prompts. No migration. See `AGENT_PERFORMANCE.md`.
+
 ## 2026-12-23 — zero-click local AI, working local brain
 
 ### Added

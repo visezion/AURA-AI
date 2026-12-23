@@ -15,6 +15,7 @@ const TABS: { to: string; label: string; show?: (role: string) => boolean }[] = 
   { to: "/settings/access-tokens", label: "Access tokens" },
   { to: "/settings/emergency", label: "Emergency stop" },
   { to: "/settings/activity", label: "Activity", show: canSeeAudit },
+  { to: "/settings/ai-workforce", label: "AI workforce" },
   { to: "/settings/system", label: "System", show: canSeeHealth },
 ];
 
@@ -30,3 +31,5 @@ export function SettingsLayout() {
     </>
   );
 }
+
+
