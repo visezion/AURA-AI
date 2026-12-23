@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import write_audit_event
 from app.core.authentication import IdentityPrincipal
 from app.core.authorization import AuthorizationContext, Permission, authorize_membership
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.core.tenancy import RUNTIME_DATABASE_ROLE, tenant_transaction
 from app.email.compose import Sender
 from app.email.errors import EmailError
@@ -168,7 +168,14 @@ async def load_delivery(
         )
     return Delivery(
         Sender(row.sender_name, row.sender_email, row.reply_to, row.postal_address),
-        SmtpConfig(row.smtp_host, row.smtp_port, row.smtp_security, row.smtp_username, password),
+        SmtpConfig(
+            row.smtp_host,
+            row.smtp_port,
+            row.smtp_security,
+            row.smtp_username,
+            password,
+            allow_private=get_settings().ai_private_hosts_allowed,
+        ),
         row.tracking_enabled,
     )
 
