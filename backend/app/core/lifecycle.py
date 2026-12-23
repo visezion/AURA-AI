@@ -291,13 +291,15 @@ async def create_organization(
                 text(
                     "INSERT INTO subscriptions (id, tenant_id, plan_version_id, status, "
                     "current_period_start, current_period_end) VALUES (:id, :tenant_id, "
-                    ":plan_version_id, 'active', now(), now() + make_interval(days => :days))"
+                    ":plan_version_id, CAST(:status AS subscription_status), now(), "
+                    "now() + make_interval(days => :days))"
                 ),
                 {
                     "id": uuid4(),
                     "tenant_id": tenant_id,
                     "plan_version_id": plan_version_id,
-                    "days": DEFAULT_SUBSCRIPTION_DAYS,
+                    "status": "trial" if settings.trial_days > 0 else "active",
+                    "days": settings.trial_days or DEFAULT_SUBSCRIPTION_DAYS,
                 },
             )
             for entitlement_key in (WORKSPACE_ENTITLEMENT, MEMBER_ENTITLEMENT):

@@ -5,6 +5,7 @@ The CLI needs a privileged database role (the migration/admin URL), never the ru
 
 import argparse
 import asyncio
+import json
 import os
 import sys
 from uuid import uuid4
@@ -87,12 +88,146 @@ async def bootstrap_plan(database_url: str, code: str = COMMUNITY_PLAN_CODE) -> 
     return created
 
 
+PLATFORM_ROLES = ("super_admin", "support", "readonly")
+
+
+async def _cli_audit(connection, action: str, user_id, role: str) -> None:
+    await connection.execute(
+        text(
+            "INSERT INTO platform_audit_events (id, actor_user_id, actor_role, action, "
+            "resource_type, resource_id, detail, idempotency_key) VALUES (:id, NULL, 'operator', "
+            ":action, 'platform_admin', :resource, CAST(:detail AS jsonb), :key)"
+        ),
+        {
+            "id": uuid4(),
+            "action": action,
+            "resource": str(user_id),
+            "detail": json.dumps({"role": role}),
+            "key": str(uuid4()),
+        },
+    )
+
+
+async def grant_platform_admin(database_url: str, email: str, role: str) -> bool:
+    """Grant or change a platform role for an existing user; returns True when changed."""
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as connection:
+            user = (
+                await connection.execute(
+                    text("SELECT id FROM platform_users WHERE email_normalized = :email"),
+                    {"email": email.strip().lower()},
+                )
+            ).scalar_one_or_none()
+            if user is None:
+                raise SystemExit("no such user; the person must sign in once first")
+            result = await connection.execute(
+                text(
+                    "INSERT INTO platform_admins (id, user_id, role) VALUES (:id, :user, :role) "
+                    "ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role, updated_at = now() "
+                    "WHERE platform_admins.role <> EXCLUDED.role"
+                ),
+                {"id": uuid4(), "user": user, "role": role},
+            )
+            changed = result.rowcount > 0
+            if changed:
+                await _cli_audit(connection, "platform_admin.grant", user, role)
+    finally:
+        await engine.dispose()
+    return changed
+
+
+async def revoke_platform_admin(database_url: str, email: str) -> bool:
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as connection:
+            row = (
+                await connection.execute(
+                    text(
+                        "DELETE FROM platform_admins WHERE user_id = (SELECT id FROM "
+                        "platform_users WHERE email_normalized = :email) RETURNING user_id"
+                    ),
+                    {"email": email.strip().lower()},
+                )
+            ).one_or_none()
+            if row is not None:
+                await _cli_audit(connection, "platform_admin.revoke", row.user_id, "none")
+    finally:
+        await engine.dispose()
+    return row is not None
+
+
+async def set_billing_price(
+    database_url: str, plan_code: str, provider: str, price_id: str, interval: str
+) -> None:
+    """Map the active version of a plan to a provider price id (platform-scoped catalog)."""
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as connection:
+            version = (
+                await connection.execute(
+                    text(
+                        "SELECT pv.id FROM plans p JOIN plan_versions pv ON pv.plan_id = p.id "
+                        "WHERE p.code = :code AND pv.status = 'active' "
+                        "ORDER BY pv.version DESC LIMIT 1"
+                    ),
+                    {"code": plan_code},
+                )
+            ).scalar_one_or_none()
+            if version is None:
+                raise SystemExit("no active version for that plan code")
+            await connection.execute(
+                text(
+                    "INSERT INTO billing_prices (id, plan_version_id, provider, provider_price_id, "
+                    "billing_interval) VALUES (:id, :version, :provider, :price, :interval) "
+                    "ON CONFLICT (plan_version_id, provider, billing_interval) DO UPDATE SET "
+                    "provider_price_id = EXCLUDED.provider_price_id, active = true, "
+                    "updated_at = now()"
+                ),
+                {
+                    "id": uuid4(),
+                    "version": version,
+                    "provider": provider,
+                    "price": price_id,
+                    "interval": interval,
+                },
+            )
+    finally:
+        await engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("bootstrap-plan", help="Seed the default 'community' plan (idempotent).")
-    parser.parse_args(argv)
+    admin = commands.add_parser("platform-admin", help="Manage platform administrators.")
+    admin_commands = admin.add_subparsers(dest="action", required=True)
+    grant = admin_commands.add_parser("grant", help="Grant or change a platform role.")
+    grant.add_argument("email")
+    grant.add_argument("--role", choices=PLATFORM_ROLES, default="readonly")
+    revoke = admin_commands.add_parser("revoke", help="Remove a platform role.")
+    revoke.add_argument("email")
+    price = commands.add_parser("billing-price", help="Map a plan's active version to a price id.")
+    price.add_argument("plan_code")
+    price.add_argument("price_id")
+    price.add_argument("--provider", choices=("stripe", "paddle"), default="stripe")
+    price.add_argument("--interval", choices=("month", "year"), default="month")
+    args = parser.parse_args(argv)
     url = os.getenv("AURA_MIGRATION_DATABASE_URL") or get_settings().database_url
+    if args.command == "platform-admin":
+        if args.action == "grant":
+            changed = asyncio.run(grant_platform_admin(url, args.email, args.role))
+            sys.stdout.write("platform role set\n" if changed else "no change\n")
+        else:
+            removed = asyncio.run(revoke_platform_admin(url, args.email))
+            sys.stdout.write("platform role removed\n" if removed else "no platform role found\n")
+        return 0
+    if args.command == "billing-price":
+        asyncio.run(
+            set_billing_price(url, args.plan_code, args.provider, args.price_id, args.interval)
+        )
+        sys.stdout.write("billing price mapped\n")
+        return 0
     created = asyncio.run(bootstrap_plan(url))
     sys.stdout.write("community plan created\n" if created else "community plan already present\n")
     return 0

@@ -1,5 +1,6 @@
 """Job handler registrations. Domain features register their handlers by importing here."""
 
+import app.billing.processor  # noqa: F401 - registers billing.process_event
 from app.core.jobs import JobContext, register_handler
 
 
