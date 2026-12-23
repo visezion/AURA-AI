@@ -25,7 +25,7 @@ Status date: 2026-12-23
 | AURA-029 | Console screens for Rounds 1–2 and admin console | Testing | AURA-021..028 | All screens merged; OpenAPI route + type contract check (151 calls, 49 types) passes in `npm run check` |
 | AURA-030 | Self-hosted LAN deployment (Keycloak, Ollama, Caddy `tls internal`, `scripts/ops/deploy-selfhost.sh`) | Testing | AURA-019 | Written and statically validated; never executed on Docker — blocked on SSH to target server |
 | AURA-031 | Real-model end-to-end AI pipeline verification | Testing | AURA-010, AURA-022, AURA-024 | Passes against a strict fake Ollama + live PostgreSQL; `test_ai_pipeline_live.py` awaits a real Ollama model |
-| AURA-032 | Pre-production security review and remediation | In progress | all | 12 findings fixed with regression tests; remaining 6 being fixed |
+| AURA-032 | Pre-production security review and remediation | Testing | all | 18 findings fixed with regression tests (migration 0019); live suite 463 passed; `p_admin` trust in admin SQL functions remains a documented design limit |
 
 ## Pending
 

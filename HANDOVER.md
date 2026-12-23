@@ -20,7 +20,7 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 ## Current focus (2026-12-23, latest)
 
-All Round 1–2 modules, console screens, security review, AI pipeline verification and self-hosted deployment bundle are merged on `main`. Local evidence: live suite 458 passed / 5 skipped; unit 348 passed; console check, contract check, 35 tests and build pass. Next: deploy with `AURA_DOMAIN=<host> scripts/ops/deploy-selfhost.sh` on a Docker host (target 172.16.43.128 was unreachable on SSH port 22), then run `test_ai_pipeline_live.py` and the Keycloak/e2e tests on the server, and record results. Remaining security items are listed in `SECURITY.md`.
+All Round 1–2 modules, console screens, security review, AI pipeline verification and self-hosted deployment bundle are merged on `main`. Local evidence: live suite 463 passed / 5 skipped (head `20261227_0019`); unit 348 passed; console check, contract check, 35 tests and build pass. Next: deploy with `AURA_DOMAIN=<host> scripts/ops/deploy-selfhost.sh` on a Docker host (target 172.16.43.128 was unreachable on SSH port 22), then run `test_ai_pipeline_live.py` and the Keycloak/e2e tests on the server, and record results. Remaining security items are listed in `SECURITY.md`.
 
 ## Earlier focus (2026-12-23, later)
 

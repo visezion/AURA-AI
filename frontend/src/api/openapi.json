@@ -8184,6 +8184,40 @@
        ],
        "title": "Error"
       }
+     },
+     {
+      "in": "cookie",
+      "name": "__Host-aura_oauth_bind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "  Host-Aura Oauth Bind"
+      }
+     },
+     {
+      "in": "cookie",
+      "name": "aura_oauth_bind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Aura Oauth Bind"
+      }
      }
     ],
     "responses": {
@@ -8534,6 +8568,22 @@
         }
        ],
        "title": "X-Aura-Signature"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Aura-Timestamp",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Aura-Timestamp"
       }
      }
     ],

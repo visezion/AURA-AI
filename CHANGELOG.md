@@ -13,6 +13,7 @@ All notable project changes are recorded here. The project has not yet published
 - Agents crashed on any retrieved knowledge chunk (string sanitizer); Ollama `num_ctx` now sent; Content Agent output budget fits small local context windows.
 - Security: connect-time SSRF pinning for Mastodon/Bluesky/AI providers/SMTP/embedding, NAT64 guard bypass, SaaS credential-ref confinement, request body limit, invitation binding to verified email, unverified-email squatting, upload authorization order, public email throttling, Stripe signature 500.
 - Console contract mismatches (provider health, error codes, idempotency-key rotation, invitation/emergency-stop shapes, content/campaign/product/email edge cases).
+- Security round 2 (migration `20261227_0019`): Mastodon OAuth state bound to the initiating browser, presigned upload checksum and short TTL, reactivation restores only platform-suspended workspaces, per-IP `/l/` throttle, timestamped replay-proof email webhook signatures (breaking for webhook senders: sign `timestamp.body`), SearXNG connect-time pinning.
 - Deterministic `subscription_events` order; campaign end date and audience notes can be cleared.
 
 ## 2026-12-23 — Rounds 1–2 (knowledge → billing)

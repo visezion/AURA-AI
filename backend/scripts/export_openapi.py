@@ -3,6 +3,7 @@
 Usage (from backend/): python scripts/export_openapi.py [output_path]
 Default output: ../frontend/src/api/openapi.json
 """
+
 from __future__ import annotations
 
 import json
