@@ -260,7 +260,10 @@ async def rotate_webhook(
     return {
         "webhook_path": f"/api/v1/public/email/events/{token}",
         "signing_secret": secret,
-        "signature_header": "X-Aura-Signature: sha256=<hex HMAC-SHA256 of the raw body>",
+        "signature_header": (
+            "X-Aura-Signature: sha256=<hex HMAC-SHA256 of '<X-Aura-Timestamp>.' + raw body>; "
+            "X-Aura-Timestamp: <unix seconds, within 5 minutes of server time>"
+        ),
     }
 
 

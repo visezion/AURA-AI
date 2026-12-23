@@ -6,15 +6,16 @@ from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import IdempotencyKey, Identity
 from app.core.authorization import AuthorizationDeniedError
+from app.core.browser_session import cookie_secure
 from app.core.cache import get_cache
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.core.secrets import SecretStore, SecretStoreError
 from app.knowledge.safefetch import build_guarded_client
@@ -77,6 +78,24 @@ class PublicationCreate(BaseModel):
     scheduled_at: datetime | None = None
 
 
+BINDER_COOKIE = "aura_oauth_bind"
+HOST_BINDER_COOKIE = "__Host-aura_oauth_bind"
+
+
+def _binder_name(settings: Settings) -> str:
+    return HOST_BINDER_COOKIE if settings.environment == "production" else BINDER_COOKIE
+
+
+def _clear_binder(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        _binder_name(settings),
+        path="/",
+        httponly=True,
+        secure=cookie_secure(settings),
+        samesite="lax",
+    )
+
+
 @router.get("/channels/providers", response_model=list[ProviderInfo])
 async def list_providers() -> list[dict[str, str]]:
     return service.PROVIDERS
@@ -89,19 +108,26 @@ async def mastodon_callback(
     state: Annotated[str, Query(min_length=1, max_length=200)],
     code: Annotated[str | None, Query(max_length=2048)] = None,
     error: Annotated[str | None, Query(max_length=100)] = None,
+    binder_host: Annotated[str | None, Cookie(alias=HOST_BINDER_COOKIE, max_length=200)] = None,
+    binder_plain: Annotated[str | None, Cookie(alias=BINDER_COOKIE, max_length=200)] = None,
 ) -> RedirectResponse:
     base = f"{deps.settings.console_url.rstrip('/')}/settings/channels"
     if error or not code:
         return RedirectResponse(f"{base}?{urlencode({'error': 'access_denied'})}", status_code=302)
+    binder = binder_host if deps.settings.environment == "production" else binder_plain
     try:
-        await service.complete_mastodon_connect(session, deps, code, state)
+        await service.complete_mastodon_connect(session, deps, code, state, binder)
     except AuthorizationDeniedError:
         return RedirectResponse(f"{base}?error=access_denied", status_code=302)
     except PublishingError as exc:
-        return RedirectResponse(f"{base}?{urlencode({'error': exc.code})}", status_code=302)
+        resp = RedirectResponse(f"{base}?{urlencode({'error': exc.code})}", status_code=302)
+        _clear_binder(resp, deps.settings)
+        return resp
     except SecretStoreError:
         return RedirectResponse(f"{base}?error=secret_store_unavailable", status_code=302)
-    return RedirectResponse(f"{base}?connected=mastodon", status_code=302)
+    resp = RedirectResponse(f"{base}?connected=mastodon", status_code=302)
+    _clear_binder(resp, deps.settings)
+    return resp
 
 
 @router.post(WORKSPACE + "/channels/mastodon/connect", response_model=MastodonConnectResponse)
@@ -113,11 +139,21 @@ async def mastodon_connect(
     session: SessionDep,
     deps: DepsDep,
     idempotency_key: IdempotencyKey,
+    response: Response,
 ) -> MastodonConnectResponse:
-    url = await _guard(
+    url, binder = await _guard(
         service.start_mastodon_connect(
             session, deps, identity, tenant_id, workspace_id, payload.instance_url, idempotency_key
         )
+    )
+    response.set_cookie(
+        _binder_name(deps.settings),
+        binder,
+        max_age=service.OAUTH_STATE_TTL,
+        httponly=True,
+        secure=cookie_secure(deps.settings),
+        samesite="lax",  # sent on the top-level GET redirect back from the instance
+        path="/",
     )
     return MastodonConnectResponse(authorize_url=url)
 

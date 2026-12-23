@@ -337,6 +337,17 @@ async def test_admin_role_hierarchy_and_audited_idempotent_mutations(env: Env) -
         )
         assert denied.status_code == 403
 
+        # A workspace suspended for another reason must survive platform suspend/reactivate.
+        manual_ws = uuid4()
+        async with env.admin.begin() as c:
+            await c.execute(
+                text(
+                    "INSERT INTO workspaces (id, tenant_id, slug, name, status) "
+                    "VALUES (:w, :t, 'manual-hold', 'Manual hold', 'suspended')"
+                ),
+                {"w": manual_ws, "t": env.tenant_a},
+            )
+
         env.current["identity"] = env.identities["support"]
         key = idem()
         suspend = await http.post(
@@ -364,6 +375,21 @@ async def test_admin_role_hierarchy_and_audited_idempotent_mutations(env: Env) -
                 f"/api/v1/admin/tenants/{env.tenant_a}/reactivate", json=body, headers=idem()
             )
         ).json()["applied"]
+        async with env.admin.connect() as c:
+            states = {
+                row[0]: (row[1], row[2])
+                for row in (
+                    await c.execute(
+                        text(
+                            "SELECT id, status::text, suspended_by FROM workspaces "
+                            "WHERE tenant_id = :t"
+                        ),
+                        {"t": env.tenant_a},
+                    )
+                ).all()
+            }
+        assert states[env.workspace_a] == ("active", None)  # platform-suspended -> restored
+        assert states[manual_ws] == ("suspended", None)  # not suspended by the platform -> kept
         override = await http.put(
             f"/api/v1/admin/tenants/{env.tenant_a}/plan",
             json={**body, "plan_code": env.plan_code},

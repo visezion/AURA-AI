@@ -136,6 +136,35 @@ def test_build_search_provider_is_disabled_by_default_and_fails_closed() -> None
     assert isinstance(build_search_provider(ok), SearxngProvider)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("resolved", "private_allowed"),
+    [
+        ("10.0.0.5", False),  # public name rebinding to a private address
+        ("127.0.0.1", False),
+        ("169.254.169.254", True),  # metadata is refused even when private hosts are allowed
+        ("0.0.0.0", True),  # noqa: S104 - asserting the unspecified address is refused
+    ],
+)
+async def test_searxng_default_client_pins_and_validates_resolved_addresses(
+    resolved: str, private_allowed: bool
+) -> None:
+    async def resolver(host: str, port: int) -> list[str]:
+        return [resolved]
+
+    settings = _settings(
+        research_search_provider="searxng",
+        research_searxng_url="https://search.example.com",
+        deployment_model="self_hosted" if private_allowed else "cloud_saas",
+    )
+    assert settings.research_private_search_allowed is private_allowed
+    provider = build_search_provider(settings, resolver=resolver)
+    assert isinstance(provider, SearxngProvider)
+    with pytest.raises(SearchError) as err:
+        await provider.search("anything", limit=3)
+    assert err.value.code == "search_unavailable"  # refused at connect, nothing was sent
+
+
 # ----------------------------------------------------------------- evidence-linked results
 def _evidence() -> list[Evidence]:
     return [

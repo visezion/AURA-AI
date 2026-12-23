@@ -40,10 +40,11 @@ from app.core.malware import ScanVerdict
 from app.core.objects import (
     ObjectError,
     get_servable_object,
+    presign_download,
     register_object,
     upload_object_bytes,
 )
-from app.core.storage import LocalFilesystemStorage
+from app.core.storage import LocalFilesystemStorage, PresignedRequest
 from app.core.tenancy import tenant_transaction
 from app.models import ScanStatus, StopCapability
 
@@ -487,6 +488,66 @@ class StaticScanner:
         return ScanVerdict(
             self.status, "Test.Signature" if self.status is ScanStatus.INFECTED else None
         )
+
+
+class _PresigningStorage(LocalFilesystemStorage):
+    """Local bytes plus a fake presigner, to exercise the download-verification path."""
+
+    async def presign_get(self, key: str, ttl_seconds: int) -> PresignedRequest:
+        return PresignedRequest(f"https://store.invalid/{key}", "GET", {}, ttl_seconds)
+
+
+@pytest.mark.asyncio
+async def test_presigned_object_replacement_is_never_served(
+    platform: Platform, tmp_path: Path
+) -> None:
+    import hashlib
+
+    settings = Settings(storage_local_root=str(tmp_path), storage_max_object_bytes=100)
+    assert settings.storage_presign_put_ttl_seconds < settings.storage_presign_ttl_seconds
+    storage = _PresigningStorage(tmp_path)
+    payload = b"hello object"
+    ident = (platform.admin_identity, platform.tenant_a, platform.workspace_a)
+
+    async def register(key: str, session: AsyncSession, **extra):
+        return await register_object(
+            session, *ident, settings=settings, storage=storage, content_type="text/plain",
+            size_bytes=len(payload), display_name=None, idempotency_key=key, **extra,
+        )  # fmt: skip
+
+    async with AsyncSession(platform.engine) as session:
+        with pytest.raises(ObjectError, match="invalid_checksum"):
+            await register("sha-bad", session, expected_sha256="nothex")
+        # Declared checksum that does not match the uploaded bytes is refused and bytes removed.
+        wrong = await register("sha-wrong", session, expected_sha256="0" * 64)
+        with pytest.raises(ObjectError, match="checksum_mismatch"):
+            await upload_object_bytes(
+                session, *ident, wrong.id, payload, settings=settings, storage=storage,
+                scanner=StaticScanner(ScanStatus.CLEAN),
+            )  # fmt: skip
+        assert not await storage.exists(wrong.object_key)
+        with pytest.raises(ObjectError, match="object_not_servable"):
+            await presign_download(
+                session, *ident, wrong.id, settings=settings, storage=storage
+            )  # fmt: skip
+
+        good = await register(
+            "sha-good", session, expected_sha256=hashlib.sha256(payload).hexdigest()
+        )
+        await upload_object_bytes(
+            session, *ident, good.id, payload, settings=settings, storage=storage,
+            scanner=StaticScanner(ScanStatus.CLEAN),
+        )  # fmt: skip
+        ok = await presign_download(session, *ident, good.id, settings=settings, storage=storage)
+        assert ok.method == "GET"
+
+        # An overwrite through a still-valid presigned PUT after the scan is detected on download.
+        await storage.put(good.object_key, b"HELLO OBJECT", "text/plain")
+        with pytest.raises(ObjectError, match="checksum_mismatch"):
+            await presign_download(session, *ident, good.id, settings=settings, storage=storage)
+        await storage.put(good.object_key, payload + b"!", "text/plain")  # size change as well
+        with pytest.raises(ObjectError, match="checksum_mismatch"):
+            await presign_download(session, *ident, good.id, settings=settings, storage=storage)
 
 
 @pytest.mark.asyncio

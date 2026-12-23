@@ -8,6 +8,7 @@ state. Tokens are signed, expiring and stored only as hashes.
 import hashlib
 import hmac
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID, uuid4
@@ -16,7 +17,7 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.cache import get_cache
+from app.core.cache import get_cache, platform_key
 from app.core.config import Settings
 from app.core.jobs import Publisher, enqueue_job
 from app.core.ratelimit import consume
@@ -323,23 +324,66 @@ async def unsubscribe(
 
 
 # ------------------------------------------------------------------------------- webhooks
+WEBHOOK_TOLERANCE_SECONDS = 300
+WEBHOOK_REPLAY_TTL_SECONDS = 2 * WEBHOOK_TOLERANCE_SECONDS
+
+
 class WebhookVerifier(Protocol):
     """Port: verify that a webhook body really came from the provider.
 
-    The bundled implementation checks an HMAC-SHA256 of the raw body keyed with the per-
-    workspace signing secret. Provider-specific schemes (SNS certificates, Mailgun timestamps,
-    ...) implement this protocol and are selected by deployment configuration.
+    The bundled implementation checks an HMAC-SHA256 over ``"<unix-timestamp>." + raw body``
+    keyed with the per-workspace signing secret, and rejects timestamps more than five minutes
+    from the server clock. Provider-specific schemes (SNS certificates, Mailgun, ...) implement
+    this protocol and are selected by deployment configuration.
     """
 
-    def verify(self, secret: str, body: bytes, signature: str | None) -> bool: ...
+    def verify(
+        self,
+        secret: str,
+        body: bytes,
+        signature: str | None,
+        timestamp: str | None,
+        now: float | None = None,
+    ) -> bool: ...
 
 
 class HmacSha256Verifier:
-    def verify(self, secret: str, body: bytes, signature: str | None) -> bool:
+    def verify(
+        self,
+        secret: str,
+        body: bytes,
+        signature: str | None,
+        timestamp: str | None,
+        now: float | None = None,
+    ) -> bool:
         if not signature or not signature.startswith("sha256="):
             return False
-        expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+        if (
+            not timestamp
+            or not timestamp.isascii()
+            or not timestamp.isdigit()
+            or len(timestamp) > 12
+        ):
+            return False
+        current = time.time() if now is None else now
+        if abs(current - int(timestamp)) > WEBHOOK_TOLERANCE_SECONDS:
+            return False
+        signed = timestamp.encode() + b"." + body
+        expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
         return hmac.compare_digest(expected, signature[len("sha256=") :].strip().lower())
+
+
+async def _claim_webhook_delivery(
+    settings: Settings, webhook_digest: str, signature: str, store: Any = None
+) -> bool:
+    """Record a verified delivery once; False means it is a replay. Fails closed (503)."""
+    replay_digest = hashlib.sha256(signature.encode()).hexdigest()
+    key = platform_key("email-webhook-replay", f"{webhook_digest[:32]}-{replay_digest[:32]}")
+    try:
+        stored = await (store or get_cache()).set(key, "1", ex=WEBHOOK_REPLAY_TTL_SECONDS, nx=True)
+    except Exception as exc:
+        raise EmailError("webhook_replay_store_unavailable", 503) from exc
+    return bool(stored)
 
 
 async def ingest_webhook(
@@ -348,7 +392,9 @@ async def ingest_webhook(
     webhook_token: str,
     body: bytes,
     signature: str | None,
+    timestamp: str | None = None,
     verifier: WebhookVerifier | None = None,
+    replay_store: Any = None,
 ) -> dict[str, int]:
     """Verify, then record delivery/bounce/complaint events. Failures are uniform 404/401."""
     keys = email_keys(settings)
@@ -362,8 +408,13 @@ async def ingest_webhook(
         raise not_found()
     t, w = row.tenant_id, row.workspace_id
     secret = keys.unseal(row.webhook_secret_sealed, seal_aad(t, w, "webhook_secret"))
-    if not (verifier or HmacSha256Verifier()).verify(secret, body, signature):
+    if not (verifier or HmacSha256Verifier()).verify(secret, body, signature, timestamp):
         raise EmailError("invalid_signature", 401)
+    # Only a delivery with a valid signature can claim a replay slot (no cache-fill by guessing).
+    if not await _claim_webhook_delivery(
+        settings, token_digest(webhook_token), signature or "", replay_store
+    ):
+        raise EmailError("replayed_delivery", 409)
     try:
         batch = schemas.WebhookBatch.model_validate_json(body)
     except ValidationError as exc:

@@ -2,6 +2,7 @@
 # ruff: noqa: S608 - interpolated fragments are module constants; values are bound parameters
 
 import hashlib
+import hmac
 import json
 import logging
 import secrets as stdlib_secrets
@@ -263,7 +264,8 @@ async def start_mastodon_connect(
     workspace_id: UUID,
     instance_url: str,
     idempotency_key: str,
-) -> str:
+) -> tuple[str, str]:
+    """Return (authorize_url, browser_binder). The binder must be set as an HttpOnly cookie."""
     ctx = await authorize_membership(
         session, identity, tenant_id, workspace_id, Permission.CHANNEL_MANAGE
     )
@@ -274,6 +276,7 @@ async def start_mastodon_connect(
         session, deps, ctx, client, host, redirect_uri, idempotency_key
     )
     state = stdlib_secrets.token_urlsafe(32)
+    binder = stdlib_secrets.token_urlsafe(32)
     verifier, challenge = pkce_pair()
     value = json.dumps(
         {
@@ -288,6 +291,7 @@ async def start_mastodon_connect(
             "app_id": str(app_id),
             "verifier": verifier,
             "idempotency_key": idempotency_key,
+            "binder_hash": _digest(binder),
         }
     )
     try:
@@ -296,7 +300,7 @@ async def start_mastodon_connect(
         raise PublishingError("oauth_state_unavailable", 503) from exc
     if not stored:
         raise PublishingError("oauth_state_unavailable", 503)
-    return client.authorize_url(client_id, redirect_uri, state, challenge)
+    return client.authorize_url(client_id, redirect_uri, state, challenge), binder
 
 
 async def _get_or_register_app(
@@ -354,7 +358,7 @@ async def _get_or_register_app(
 
 
 async def complete_mastodon_connect(
-    session: AsyncSession, deps: PublishingDeps, code: str, state: str
+    session: AsyncSession, deps: PublishingDeps, code: str, state: str, binder: str | None
 ) -> ChannelView:
     try:
         raw = await deps.redis.getdel(state_key(state))
@@ -363,6 +367,14 @@ async def complete_mastodon_connect(
     if not raw:
         raise PublishingError("invalid_state", 400)
     pending = json.loads(raw)
+    # Login-CSRF defence: the callback must come from the browser that started the flow.
+    expected = pending.get("binder_hash")
+    if (
+        not binder
+        or not isinstance(expected, str)
+        or not hmac.compare_digest(_digest(binder), expected)
+    ):
+        raise PublishingError("invalid_state", 400)
     tenant_id, workspace_id = UUID(pending["tenant_id"]), UUID(pending["workspace_id"])
     identity = IdentityPrincipal(
         subject=pending["subject"], issuer=pending["issuer"], audience=pending["audience"]

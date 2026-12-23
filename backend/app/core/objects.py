@@ -7,6 +7,8 @@ error, unknown) is refused, so a scanner outage fails closed. Bytes are metered 
 """
 
 import hashlib
+import hmac
+import re
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
@@ -35,9 +37,10 @@ from app.core.tenancy import tenant_transaction
 from app.models import ScanStatus
 
 STORAGE_ENTITLEMENT = "storage.bytes"
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _COLUMNS = (
     "id, tenant_id, workspace_id, object_key, display_name, content_type, size_bytes, "
-    "sha256, scan_status, uploaded_at"
+    "sha256, scan_status, uploaded_at, expected_sha256"
 )
 
 
@@ -117,6 +120,7 @@ async def register_object(
     display_name: str | None,
     idempotency_key: str,
     presign_upload: bool = False,
+    expected_sha256: str | None = None,
 ) -> RegisteredObject:
     """Validate, reserve quota and create the pending row (idempotent per tenant key)."""
     auth = await authorize_membership(
@@ -127,6 +131,10 @@ async def register_object(
         raise ObjectError("content_type_not_allowed")
     if not 0 < size_bytes <= settings.storage_max_object_bytes:
         raise ObjectError("object_size_not_allowed")
+    if expected_sha256 is not None:
+        expected_sha256 = expected_sha256.strip().lower()
+        if not _SHA256.fullmatch(expected_sha256):
+            raise ObjectError("invalid_checksum")
 
     existing = await _find(
         session, tenant_id, workspace_id, "idempotency_key = :key", key=idempotency_key
@@ -149,15 +157,17 @@ async def register_object(
             await session.execute(
                 text(
                     "INSERT INTO stored_objects (id, tenant_id, workspace_id, object_key, "
-                    "display_name, content_type, size_bytes, idempotency_key, created_by) "
+                    "display_name, content_type, size_bytes, idempotency_key, created_by, "
+                    "expected_sha256) "
                     "VALUES (:id, :tenant_id, :workspace_id, :key, :name, :content_type, "
-                    ":size, :idempotency_key, :user_id)"
+                    ":size, :idempotency_key, :user_id, :expected)"
                 ),
                 {
                     "id": object_id, "tenant_id": tenant_id, "workspace_id": workspace_id,
                     "key": key, "name": _display_name(display_name),
                     "content_type": content_type, "size": size_bytes,
                     "idempotency_key": idempotency_key, "user_id": auth.user_id,
+                    "expected": expected_sha256,
                 },
             )  # fmt: skip
             await write_audit_event(
@@ -173,8 +183,9 @@ async def register_object(
     if presign_upload:
         try:
             upload = await storage.presign_put(
-                key, settings.storage_presign_ttl_seconds, content_type, size_bytes
-            )
+                key, settings.storage_presign_put_ttl_seconds, content_type, size_bytes,
+                expected_sha256,
+            )  # fmt: skip
         except PresignUnsupportedError:
             upload = None
     return RegisteredObject(object_id, key, content_type, size_bytes, "pending", upload, False)
@@ -237,6 +248,9 @@ async def complete_upload(
         await storage.delete(key)
         raise ObjectError("size_mismatch")
     digest = hashlib.sha256(data).hexdigest()
+    if row.expected_sha256 and not hmac.compare_digest(digest, row.expected_sha256):
+        await storage.delete(key)
+        raise ObjectError("checksum_mismatch")
 
     idempotency_key = await _idempotency_key(session, tenant_id, workspace_id, object_id)
     reservation = await reserve_quota(
@@ -248,6 +262,13 @@ async def complete_upload(
     verdict = await scanner.scan(data)
     if verdict.status is ScanStatus.INFECTED:
         await storage.delete(key)
+    elif verdict.status is ScanStatus.CLEAN:
+        # A presigned PUT may have replaced the bytes while they were being scanned: never
+        # promote bytes that are not the bytes that were scanned.
+        after = await storage.get(key, max_bytes=settings.storage_max_object_bytes)
+        if hashlib.sha256(after).hexdigest() != digest:
+            await storage.delete(key)
+            raise ObjectError("checksum_mismatch")
     async with tenant_transaction(session, tenant_id, workspace_id):
         updated = (
             await session.execute(
@@ -304,6 +325,12 @@ async def presign_download(
 ) -> PresignedRequest:
     record = await get_servable_object(session, identity, tenant_id, workspace_id, object_id)
     key = validate_object_key(record.object_key, tenant_id, workspace_id)
+    # Presigned PUT URLs cannot be revoked, so the bytes must still be the scanned bytes.
+    data = await storage.get(key, max_bytes=settings.storage_max_object_bytes)
+    if len(data) != record.size_bytes or not hmac.compare_digest(
+        hashlib.sha256(data).hexdigest(), record.sha256 or ""
+    ):
+        raise ObjectError("checksum_mismatch")
     return await storage.presign_get(key, settings.storage_presign_ttl_seconds)
 
 

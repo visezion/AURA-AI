@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sys
+import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -483,21 +484,55 @@ async def test_import_requires_attestation_quota_and_webhook(env: Env) -> None:
     path_token = hook["webhook_path"].rsplit("/", 1)[1]
     provider_id = str(env.fake.sent[0]["Message-ID"]).strip("<>")
     body = json.dumps({"events": [{"type": "bounce", "provider_message_id": provider_id}]}).encode()
+    replay_store = _ReplayStore()
+    stamp = str(int(time.time()))
     async with env.sessions() as s:
         with pytest.raises(EmailError) as bad:
-            await public.ingest_webhook(s, SETTINGS, path_token, body, "sha256=00")
+            await public.ingest_webhook(
+                s, SETTINGS, path_token, body, "sha256=00", stamp, replay_store=replay_store
+            )
     assert bad.value.status_code == 401
+    secret = hook["signing_secret"].encode()
     signature = (
-        "sha256=" + hmac.new(hook["signing_secret"].encode(), body, hashlib.sha256).hexdigest()
+        "sha256=" + hmac.new(secret, stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
     )
     async with env.sessions() as s:
-        assert (await public.ingest_webhook(s, SETTINGS, path_token, body, signature))[
-            "recorded"
-        ] == 1
+        result = await public.ingest_webhook(
+            s, SETTINGS, path_token, body, signature, stamp, replay_store=replay_store
+        )
+    assert result["recorded"] == 1
+    # Replay of the identical signed delivery is rejected; a stale timestamp is rejected.
+    async with env.sessions() as s:
+        with pytest.raises(EmailError) as replay:
+            await public.ingest_webhook(
+                s, SETTINGS, path_token, body, signature, stamp, replay_store=replay_store
+            )
+    assert replay.value.status_code == 409
+    stale = str(int(time.time()) - 3600)
+    stale_sig = (
+        "sha256=" + hmac.new(secret, stale.encode() + b"." + body, hashlib.sha256).hexdigest()
+    )
+    async with env.sessions() as s:
+        with pytest.raises(EmailError) as old:
+            await public.ingest_webhook(
+                s, SETTINGS, path_token, body, stale_sig, stale, replay_store=replay_store
+            )
+    assert old.value.status_code == 401
     async with env.sessions() as s:
         async with tenant_transaction(s, env.ta, env.wa):
             reasons = (await s.execute(text("SELECT reason FROM suppressions"))).scalars().all()
     assert reasons == ["bounced"]
+
+
+class _ReplayStore:
+    def __init__(self) -> None:
+        self.keys: set[str] = set()
+
+    async def set(self, key: str, value: str, ex: int, nx: bool) -> bool | None:
+        if key in self.keys:
+            return None
+        self.keys.add(key)
+        return True
 
 
 async def test_leads_require_consent(env: Env) -> None:

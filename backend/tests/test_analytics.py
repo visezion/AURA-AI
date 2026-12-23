@@ -1,4 +1,5 @@
 # ruff: noqa: E501, S105, S106, S608
+import dataclasses
 import json
 from uuid import uuid4
 
@@ -244,6 +245,7 @@ def test_public_routes(env, monkeypatch):
 
 def test_redirect_route(env, monkeypatch):
     deps, _, _ = env
+    deps = dataclasses.replace(deps, settings=Settings(_env_file=None, rate_limit_enabled=True))
     clicks: list = []
     target = collector.LinkTarget(
         uuid4(), uuid4(), uuid4(), "https://dest.test/x", {"utm_source": "bluesky"}, "abcdef12"
@@ -266,6 +268,19 @@ def test_redirect_route(env, monkeypatch):
     assert client.head("/l/abcdef12").status_code == 302 and len(clicks) == 1
     assert client.get("/l/unknown99").status_code == 404
     assert client.get("/l/!!").status_code == 404
+
+    # Per-IP throttle: exhausted bucket -> 429 with Retry-After and no click recorded.
+    deps.redis.allow = False
+    clicks.clear()
+    limited = client.get("/l/abcdef12")
+    assert limited.status_code == 429 and limited.headers["retry-after"] == "3" and not clicks
+
+    # Valkey outage fails open for the safe-method redirect (same policy as the read API).
+    async def down(*_a):
+        raise OSError("down")
+
+    deps.redis.eval = down
+    assert client.get("/l/abcdef12").status_code == 302
 
 
 def test_insights_thresholds_and_numbers():

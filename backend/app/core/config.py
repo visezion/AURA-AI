@@ -94,6 +94,9 @@ class Settings(BaseSettings):
         ]
     )
     storage_presign_ttl_seconds: int = Field(default=300, ge=10, le=900)
+    # Upload (PUT) URLs are short-lived: a presigned PUT cannot be revoked, so the window in
+    # which stored bytes could be replaced must stay small. Downloads re-verify the checksum.
+    storage_presign_put_ttl_seconds: int = Field(default=60, ge=10, le=300)
     # --- knowledge ingestion (docs/KNOWLEDGE.md) ---
     knowledge_fetch_max_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=25 * 1024 * 1024)
     knowledge_fetch_timeout_seconds: float = Field(default=15.0, gt=0, le=120)

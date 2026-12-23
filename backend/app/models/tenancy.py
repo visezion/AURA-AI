@@ -103,6 +103,9 @@ class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     version: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1, server_default="1")
     idempotency_key: Mapped[str | None] = mapped_column(String(160))
+    # Who suspended the workspace ("platform" = platform operator tenant suspension). Tenant
+    # reactivation only restores workspaces the platform suspended.
+    suspended_by: Mapped[str | None] = mapped_column(String(20))
 
 
 class Membership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
