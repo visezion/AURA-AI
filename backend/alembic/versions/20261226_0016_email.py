@@ -376,6 +376,12 @@ def upgrade() -> None:
     # Erasure deletes the contact row; dependent rows follow through FK cascades, which run
     # with the owner's privileges, so the runtime role needs no DELETE on them.
     op.execute('GRANT DELETE ON "contacts" TO aura_runtime')
+    # An import row is written before its contacts are processed, so only the result counters
+    # may be updated afterwards; the attestation columns stay immutable.
+    op.execute(
+        'GRANT UPDATE ("total", "imported", "duplicates", "invalid", "suppressed") '
+        'ON "email_imports" TO aura_runtime'
+    )
 
     # Public endpoints resolve an unauthenticated token to its tenant through these
     # SECURITY DEFINER lookups; they return identifiers and configuration, never PII.

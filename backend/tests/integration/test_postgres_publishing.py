@@ -84,6 +84,11 @@ class FakeValkey:
         return self.ttls.get(key, -2) if key in self.data else -2
 
 
+# Shared across tests: rewrap_all rotates every row in the database, including rows that earlier
+# tests left behind, so all tests must wrap with the same key set.
+TEST_KEYS = {"k1": b"\x01" * 32, "k2": b"\x02" * 32}  # fixed: test DBs outlive a single run
+
+
 class FakeContent:
     def __init__(self) -> None:
         self.items: dict[UUID, PublishableContent] = {}
@@ -100,10 +105,30 @@ class FakeContent:
             raise ContentNotPublishableError
         return self.items[asset_id]
 
-    async def mark_scheduled(self, session, tenant_id, workspace_id, asset_id, version_id):
+    async def mark_scheduled(
+        self,
+        session,
+        tenant_id,
+        workspace_id,
+        asset_id,
+        version_id,
+        *,
+        actor_user_id,
+        idempotency_key,
+    ):
         self.scheduled.append(asset_id)
 
-    async def mark_published(self, session, tenant_id, workspace_id, asset_id, version_id):
+    async def mark_published(
+        self,
+        session,
+        tenant_id,
+        workspace_id,
+        asset_id,
+        version_id,
+        *,
+        actor_user_id,
+        idempotency_key,
+    ):
         self.published.append(asset_id)
 
 
@@ -116,7 +141,8 @@ class Bsky:
     counter: int = 0
 
     def handler(self, request: httpx.Request) -> httpx.Response:
-        name = request.url.path.rsplit("/", 1)[-1]
+        # XRPC methods are NSIDs such as com.atproto.server.createSession.
+        name = request.url.path.rsplit("/", 1)[-1].rsplit(".", 1)[-1]
         body = json.loads(request.content) if request.content else {}
         self.calls.append((name, body))
         if name in self.status:
@@ -301,7 +327,7 @@ def make_deps(world: World, bsky: Bsky, content: FakeContent, **settings: object
         hints.append((args, kwargs))
 
     deps = PublishingDeps(
-        store=SecretStore(LocalKeyWrapper({"k1": os.urandom(32), "k2": os.urandom(32)}, "k1")),
+        store=SecretStore(LocalKeyWrapper(TEST_KEYS, "k1")),
         http=httpx.AsyncClient(transport=httpx.MockTransport(bsky.handler)),
         redis=FakeValkey(),  # type: ignore[arg-type]
         settings=Settings(_env_file=None, **settings),
@@ -407,12 +433,12 @@ async def test_bluesky_connect_stores_no_app_password_and_enforces_roles(world: 
 
     dump = await row(
         world,
-        "SELECT to_jsonb(c)::text AS t FROM channel_connections c UNION ALL "
+        "SELECT to_jsonb(c)::text AS j FROM channel_connections c UNION ALL "
         "SELECT to_jsonb(e)::text FROM encrypted_secrets e UNION ALL "
         "SELECT to_jsonb(a)::text FROM audit_events a",
     )
-    assert APP_PASSWORD not in "".join(r.t for r in dump)
-    assert "refresh-" not in "".join(r.t for r in dump)  # token only inside ciphertext
+    assert APP_PASSWORD not in "".join(r.j for r in dump)
+    assert "refresh-" not in "".join(r.j for r in dump)  # token only inside ciphertext
     assert await row(world, "SELECT 1 FROM audit_events WHERE action = 'channel.bluesky.connected'")
 
     async with world.sessions() as s:
@@ -815,12 +841,20 @@ async def test_metrics_sweeper_returns_identifiers_for_published_only(world: Wor
     asset = uuid4()
     content.add(asset, "sweep")
     pub = await schedule(world, deps, channel.id, asset)
-    count = await service.sweep_metric_collections(world.sessions, deps)
-    assert count == 0  # not yet published
+    # The sweeper is global and the database is shared with other tests, so assert on our own
+    # publication's jobs rather than on the swept total.
+    sql = "SELECT payload FROM jobs WHERE type = 'publish.collect_metrics'"
+
+    async def mine() -> int:
+        return sum(1 for j in await row(world, sql) if j.payload["publication_id"] == str(pub.id))
+
+    await service.sweep_metric_collections(world.sessions, deps)
+    assert await mine() == 0  # not yet published
     await executor.execute_publication(deps, job_context(world, pub.id))
     count = await service.sweep_metric_collections(world.sessions, deps)
     assert count >= 1
-    jobs = await row(world, "SELECT payload FROM jobs WHERE type = 'publish.collect_metrics'")
-    assert any(j.payload["publication_id"] == str(pub.id) for j in jobs)
+    assert await mine() >= 1
     await executor.collect_metrics(deps, job_context(world, pub.id, "publish.collect_metrics"))
-    assert await service.sweep_metric_collections(world.sessions, deps) == 0  # collected recently
+    before = await mine()
+    await service.sweep_metric_collections(world.sessions, deps)
+    assert await mine() == before  # collected recently: no new job

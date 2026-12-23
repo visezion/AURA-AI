@@ -165,6 +165,13 @@ async def env() -> AsyncIterator[Env]:
             ),
             {"id": version, "p": plan},
         )
+        # Other live tests clear entitlement_definitions, so do not rely on the migration seed.
+        await c.execute(
+            text(
+                "INSERT INTO entitlement_definitions (key, unit, description) "
+                "VALUES ('emails.monthly', 'email', 'Emails') ON CONFLICT DO NOTHING"
+            )
+        )
         await c.execute(
             text(
                 "INSERT INTO plan_entitlements (plan_version_id, entitlement_key, enabled, "

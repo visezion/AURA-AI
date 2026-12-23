@@ -245,10 +245,16 @@ async def _set_campaign(
             await session.execute(
                 text(
                     "UPDATE email_campaigns SET status = :s, last_error_code = :c, "
-                    "finished_at = CASE WHEN :s IN ('sent', 'failed') THEN now() ELSE finished_at END, "
+                    "finished_at = CASE WHEN CAST(:done AS boolean) THEN now() ELSE finished_at END, "
                     "updated_at = now() WHERE id = :id AND tenant_id = :t AND status IN ('scheduled', 'sending')"
                 ),
-                {"s": status, "c": code, "id": campaign_id, "t": t},
+                {
+                    "s": status,
+                    "done": status in ("sent", "failed"),
+                    "c": code,
+                    "id": campaign_id,
+                    "t": t,
+                },
             )
 
 
@@ -429,10 +435,18 @@ async def _mark(
                 text(
                     "UPDATE email_messages SET status = :s, skip_reason = :r, error_code = :c, "
                     "provider_message_id = COALESCE(:p, provider_message_id), "
-                    "sent_at = CASE WHEN :s = 'sent' THEN now() ELSE sent_at END, updated_at = now() "
+                    "sent_at = CASE WHEN CAST(:is_sent AS boolean) THEN now() ELSE sent_at END, updated_at = now() "
                     "WHERE id = :id AND tenant_id = :t"
                 ),
-                {"s": status, "r": reason, "c": code, "p": provider_id, "id": message_id, "t": t},
+                {
+                    "s": status,
+                    "is_sent": status == "sent",
+                    "r": reason,
+                    "c": code,
+                    "p": provider_id,
+                    "id": message_id,
+                    "t": t,
+                },
             )
 
 
