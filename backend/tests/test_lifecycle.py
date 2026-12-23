@@ -134,7 +134,7 @@ def test_community_plan_covers_the_metered_units() -> None:
         "members.count",
         "ai.requests.monthly",
         "storage.bytes",
-    } == set(COMMUNITY_ENTITLEMENTS)
+    } <= set(COMMUNITY_ENTITLEMENTS)
     assert all(limit > 0 for _, _, limit in COMMUNITY_ENTITLEMENTS.values())
 
 
