@@ -84,6 +84,10 @@ class OllamaConnector(HttpConnectorBase):
                 "num_predict": call.max_output_tokens,
             },
         }
+        if call.context_tokens:
+            # Ollama silently truncates prompts beyond its own default window (often 2048),
+            # which would drop the system prompt; use the window the router validated.
+            body["options"]["num_ctx"] = call.context_tokens
         if call.json_output:
             body["format"] = "json"
         return body

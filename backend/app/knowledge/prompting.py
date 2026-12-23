@@ -44,6 +44,20 @@ def _clean(value: str) -> str:
     return html.escape(_INVISIBLE.sub("", value), quote=True)
 
 
+def sanitize_text(value: str, limit: int = 1500) -> str:
+    """Neutralise ONE untrusted string for a nonce-delimited prompt block (str -> str).
+
+    Invisible and bidirectional control characters are removed and the ``<<<``/``>>>`` marker
+    sequences the agent prompts use as delimiters are defanged, so the text can neither forge
+    nor close a block. Unlike ``sanitize_for_prompt`` it does not HTML-escape: agents quote
+    this text back to the user and store it as claim evidence, so it must stay readable.
+    """
+    cleaned = _INVISIBLE.sub("", value)
+    cleaned = re.sub(r"<{3,}", "<<", cleaned)
+    cleaned = re.sub(r">{3,}", ">>", cleaned)
+    return cleaned[:limit]
+
+
 def sanitize_for_prompt(
     chunks: Sequence[EvidenceLike], *, max_block_chars: int = MAX_BLOCK_CHARS
 ) -> str:

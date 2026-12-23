@@ -23,9 +23,14 @@ def fallback_sanitize(value: str, limit: int = 1500) -> str:
 
 
 def load_sanitizer():
+    """Return the knowledge module's str -> str sanitizer (``sanitize_text``).
+
+    ``sanitize_for_prompt`` takes a list of chunks and renders evidence blocks; it must never
+    be used as a per-string sanitizer (it would be handed ``str`` and crash on real chunks).
+    """
     try:
-        module = importlib.import_module("app.knowledge.retrieval")
-        helper = getattr(module, "sanitize_for_prompt", None)
+        module = importlib.import_module("app.knowledge.prompting")
+        helper = getattr(module, "sanitize_text", None)
         if callable(helper):
             return helper
     except ImportError:

@@ -27,6 +27,19 @@ FORMATS = ("post", "thread", "article", "newsletter")
 SHORT_CHANNELS = frozenset(CHANNEL_LIMITS)
 
 
+def output_budget(request: dict[str, Any]) -> int:
+    """Output-token cap sized to the request, not the profile maximum.
+
+    The router rejects a call when input + max_output exceeds the model window, and locally
+    served models commonly have a 4k window; a short social post must not reserve 3000 tokens.
+    """
+    ceiling = PROFILES["content.writer"].max_output_tokens
+    limit = channel_limit(request["channel"], request["format"])
+    if request["format"] != "post" or not limit:
+        return ceiling
+    return min(ceiling, 600 + request["count"] * (limit // 2 + 250))
+
+
 def valid_channel_format(channel: str, format: str) -> bool:  # noqa: A002
     if channel in SHORT_CHANNELS:
         return format in {"post", "thread"}
@@ -66,6 +79,13 @@ class Evidence:
     text: str
 
 
+def _one_line(value: Any, sanitize, limit: int) -> str | None:
+    """Untrusted title/URI go into a single-line marker header: no newlines, no delimiters."""
+    if not value:
+        return None
+    return " ".join(sanitize(str(value)).split())[:limit] or None
+
+
 def _evidence(chunks: list[Any], sanitize) -> list[Evidence]:
     result: list[Evidence] = []
     for chunk in chunks:
@@ -76,8 +96,8 @@ def _evidence(chunks: list[Any], sanitize) -> list[Evidence]:
         result.append(
             Evidence(
                 chunk_id,
-                getattr(chunk, "source_uri", None),
-                getattr(chunk, "title", None),
+                _one_line(getattr(chunk, "source_uri", None), sanitize, 300),
+                _one_line(getattr(chunk, "title", None), sanitize, 200),
                 sanitize(str(getattr(chunk, "text", "")))[:1000],
             )
         )
@@ -196,7 +216,8 @@ async def run_content_writer(ctx: RunContext) -> None:
         reservation_id = reservation.reservation_id
     try:
         messages = build_messages(request, profile, evidence, nonce)
-        result = await ctx.llm("content.draft", messages)
+        budget = output_budget(request)
+        result = await ctx.llm("content.draft", messages, max_output_tokens=budget)
         parsed, errors = _parse(result, request)
         if parsed is None or errors:
             repair = [
@@ -212,7 +233,7 @@ async def run_content_writer(ctx: RunContext) -> None:
                     + ". Return corrected JSON only, following the same rules.",
                 ),
             ]
-            result = await ctx.llm("content.repair", repair)
+            result = await ctx.llm("content.repair", repair, max_output_tokens=budget)
             repaired, errors = _parse(result, request)
             if repaired is None or (
                 any("at most" in e for e in errors)  # structural, not just length

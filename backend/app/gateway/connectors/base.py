@@ -42,6 +42,9 @@ class ConnectorCall:
     max_output_tokens: int
     temperature: float
     json_output: bool = False
+    # Context window the router validated this call against; connectors that run a local
+    # runtime with its own (smaller) default window must be told to use it.
+    context_tokens: int | None = None
 
 
 @dataclass(frozen=True)
