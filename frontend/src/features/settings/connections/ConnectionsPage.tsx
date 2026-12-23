@@ -162,6 +162,9 @@ function AddBrainDialog({ tenantId, preset, onClose }: { tenantId: string; prese
   const [apiKey, setApiKey] = useState("");
   const [saved, setSaved] = useState<Saved | null>(null);
   const needsKey = preset.requires_api_key;
+  const paid = preset.billing_mode !== "local_no_incremental_cost";
+  const [allowPaid, setAllowPaid] = useState(true);
+  const [cap, setCap] = useState("20");
 
   const run = useMutation({
     mutationFn: async (): Promise<Saved> => {
@@ -171,6 +174,20 @@ function AddBrainDialog({ tenantId, preset, onClose }: { tenantId: string; prese
       };
       const probe = await api<ProbeResult>("POST", tenantPath(tenantId, "/ai/providers/probe"), { body: common, idempotencyKey: crypto.randomUUID() });
       if (!probe.healthy) throw new Error(probe.detail || "The provider did not accept this key.");
+      // A paid brain is only used once strict zero-cost mode is off; do it here with a monthly cap.
+      if (paid && allowPaid) {
+        const current = await api<AiPolicy>("GET", tenantPath(tenantId, "/ai-policy"));
+        const limit = Number(cap);
+        if (current.zero_cost_mode || (limit > 0 && Number(current.monthly_spend_cap_usd ?? 0) !== limit)) {
+          await api("PUT", tenantPath(tenantId, "/ai-policy"), {
+            body: {
+              zero_cost_mode: false, allowed_classifications: current.allowed_classifications, redact_emails: current.redact_emails,
+              expected_version: current.version, monthly_spend_cap_usd: limit > 0 ? limit.toFixed(2) : null,
+            },
+            idempotencyKey: crypto.randomUUID(),
+          });
+        }
+      }
       const models = cleanModels(preset.models.map(toModelSpec));
       const created = await api<ProviderConfig>("POST", tenantPath(tenantId, "/ai/providers"), {
         body: { ...common, credential_ref: null, models, enabled: true }, idempotencyKey: crypto.randomUUID(),
@@ -191,7 +208,7 @@ function AddBrainDialog({ tenantId, preset, onClose }: { tenantId: string; prese
         }
       }
       const policy = await api<AiPolicy>("GET", tenantPath(tenantId, "/ai-policy")).catch(() => null);
-      return { name: created.display_name, assigned, paid: preset.billing_mode !== "local_no_incremental_cost", zeroCost: policy?.zero_cost_mode === true };
+      return { name: created.display_name, assigned, paid, zeroCost: policy?.zero_cost_mode === true };
     },
     onSuccess: (s) => {
       setApiKey("");
@@ -217,7 +234,14 @@ function AddBrainDialog({ tenantId, preset, onClose }: { tenantId: string; prese
           <p className="muted">{preset.description}</p>
           {needsKey && <TextField label={`${preset.display_name} API key`} type="password" autoComplete="off" spellCheck={false} required value={apiKey} placeholder={preset.key_hint || undefined} onChange={(e) => setApiKey(e.target.value)} hint="Encrypted at rest. Never shown again." />}
           {!needsKey && <p className="small muted">Ollama must be running and reachable at {preset.base_url}.</p>}
-          {preset.billing_mode !== "local_no_incremental_cost" && <Badge tone="warning">paid API, billed by the provider</Badge>}
+          {paid && (
+            <fieldset>
+              <legend>Cost</legend>
+              <label className="check"><input type="checkbox" checked={allowPaid} onChange={(e) => setAllowPaid(e.target.checked)} /> <span>Let AURA use this paid API (billed by {preset.display_name})</span></label>
+              {allowPaid && <TextField label="Monthly limit (USD)" type="number" min={1} step={1} inputMode="numeric" value={cap} onChange={(e) => setCap(e.target.value)} hint="AURA stops using paid AI for the rest of the month at this amount." />}
+              {!allowPaid && <p className="hint">The key is saved but not used while zero-cost mode is on.</p>}
+            </fieldset>
+          )}
           {run.isError && <Notice tone="danger">{run.error instanceof Error && !("status" in run.error) ? run.error.message : aiErrorMessage(run.error)}</Notice>}
         </form>
       )}

@@ -113,10 +113,12 @@ describe("Connections page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add Claude API key" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText(/API key/), "sk-ant-secret");
+    await userEvent.click(within(dialog).getByLabelText(/Let AURA use this paid API/));
     await userEvent.click(within(dialog).getByRole("button", { name: "Test and save" }));
     expect(await within(dialog).findByText(/now the default brain for 1 agent/)).toBeInTheDocument();
     const order = calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.url.split("/api/v1")[1]}`);
     expect(order.slice(0, 2)).toEqual(["POST /tenants/t1/ai/providers/probe", "POST /tenants/t1/ai/providers"]);
+    expect(calls.some((c) => c.method === "PUT" && c.url.endsWith("/ai-policy"))).toBe(false);
     const create = calls.find((c) => c.method === "POST" && c.url.endsWith("/ai/providers"))!;
     expect(create.body).toMatchObject({ preset_key: "anthropic", api_key: "sk-ant-secret", enabled: true, credential_ref: null });
     expect((create.body!.models as { id: string }[]).map((m) => m.id)).toEqual(["anthropic-model"]);
@@ -126,6 +128,24 @@ describe("Connections page", () => {
     expect(routes[0].body).toMatchObject({ provider_config_id: "prov1", model: "anthropic-model", expected_version: 0 });
     expect(within(dialog).getByText(/zero-additional-cost mode is on/)).toBeInTheDocument();
     expect(screen.queryByDisplayValue("sk-ant-secret")).toBeNull();
+  });
+
+  it("by default allows the paid brain with a monthly limit before saving it", async () => {
+    const calls = mockApi({ zeroCost: true });
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add Claude API key" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Add Claude API key" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(/API key/), "sk-ant-secret");
+    const limit = within(dialog).getByLabelText(/Monthly limit/);
+    await userEvent.clear(limit);
+    await userEvent.type(limit, "35");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Test and save" }));
+    expect(await within(dialog).findByText(/connected and tested/)).toBeInTheDocument();
+    const order = calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.url.split("/api/v1")[1]}`);
+    expect(order.slice(0, 3)).toEqual(["POST /tenants/t1/ai/providers/probe", "PUT /tenants/t1/ai-policy", "POST /tenants/t1/ai/providers"]);
+    const policy = calls.find((c) => c.method === "PUT" && c.url.endsWith("/ai-policy"))!;
+    expect(policy.body).toMatchObject({ zero_cost_mode: false, monthly_spend_cap_usd: "35.00", expected_version: 1 });
   });
 
   it("uses the openai preset for the OpenAI button and needs no key field for Ollama", async () => {
