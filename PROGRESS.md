@@ -39,6 +39,10 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 
 Five worktree agents delivered AURA-017 hardening, AURA-018 lifecycle, AURA-008/010 AI Gateway, platform runtime (AURA-015/019) and the operator console. Migrations were re-chained `0006 → 0007 security events → 0008 lifecycle → 0009 AI gateway → 0010 platform runtime`; offline render passes. None of the new SQL has run against PostgreSQL. Verified completion stays at 6% until CI passes.
 
+## Rounds 1–2 (2026-12-23)
+
+Knowledge, agents/content, publishing, campaigns, research, email/leads, analytics and billing/admin backends are merged; migrations chain `0006 → … → 0013 → 0015 → 0014 → 0017 → 0016 → 0018`. Unit suite: 324 passed, 112 skipped. Live PostgreSQL 18.7 now runs locally without Docker; the pre-Round-1 live suite passed (155) and Round 1–2 live failures are being fixed by two agents. Round 2 console screens are in progress. CI results remain unreadable from this host (no GitHub CLI).
+
 ## Partial or unverified work
 
 - AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.

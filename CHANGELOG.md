@@ -2,6 +2,18 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — Rounds 1–2 (knowledge → billing)
+
+### Added
+
+- Knowledge ingestion and hybrid retrieval (`20261225_0011`), agent runtime + Content Agent + QA/approvals (`0012`), encrypted secret store + Mastodon/Bluesky publishing + metrics (`0013`), campaigns + Marketing Director cycle (`20261226_0014`), research agents + SearXNG profile (`0015`), consent-based email and leads (`0016`), first-party analytics and tracked links (`0017`), billing lifecycle + platform admin (`0018`).
+- Console: Knowledge tab, Content Studio, Publishing Calendar, Channels, Analytics.
+- Local live PostgreSQL testing without Docker (`scripts/dev/run-live-tests.ps1`).
+
+### Fixed
+
+- Publishing imported the content module from the wrong path (every publish would fail closed) and omitted audited `mark_*` arguments.
+
 ## 2026-12-23 — parallel delivery (merged locally, awaiting CI)
 
 ### Added

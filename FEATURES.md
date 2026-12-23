@@ -18,7 +18,17 @@ Foundation, tenancy, identity, metering, product lifecycle, AI Gateway and platf
 | Products | Authorized workspace discovery and product listing | Verified | Identity-scoped discovery, `workspace:read`, bounded RLS list and cross-tenant denial passed in CI run `51274879584` |
 | Platform | Organization onboarding, workspaces, members, invitations and tenant export | Implemented; awaiting first CI run | 40+ lifecycle unit tests pass; cross-tenant PostgreSQL tests for every route family written, not yet run |
 | Platform | Durable tenant jobs (outbox + Celery), emergency stop, feature flags, scoped cache | Implemented; awaiting first CI run | Unit tests pass; 6 PostgreSQL tests written, not yet run; Celery not run against a real broker |
-| Knowledge | Authorized source ingestion and grounded retrieval | Planned | None |
+| Knowledge | Source ingestion (URL crawl, GitHub, text, files), SSRF guard, chunking, hybrid full-text/pgvector retrieval | Implemented; live PostgreSQL pass | 56 unit tests; live knowledge tests passed locally on PostgreSQL 18.7 (2026-12-23) |
+| Agents | Agent runtime (versioned profiles, bounded steps, tool grants, emergency stop) | Implemented; live tests in progress | 24 unit tests pass; live tests being fixed |
+| Content | Content Agent, deterministic QA (claims/evidence, banned patterns, duplicates), versions, approvals | Implemented; live tests in progress | Unit tests pass; live tests being fixed |
+| Publishing | Encrypted secret store, Mastodon OAuth + Bluesky app-password connections, scheduled publishing, metrics | Implemented; live tests in progress | 39 unit tests pass; 12 live failures being fixed |
+| Campaigns | Campaigns, plan slots, Marketing Director strategy, autonomous cycle (manual/assisted/autopilot) | Implemented; live tests in progress | 20 unit tests pass; live tests being fixed |
+| Intelligence | Market/audience/competitor/SEO research agents with sourced findings; optional SearXNG | Implemented; live tests in progress | 19 unit tests pass; live tests being fixed |
+| Email | Double opt-in, immutable suppression, RFC 8058 unsubscribe, SMTP campaigns, consented imports | Implemented; live tests in progress | 14 unit tests pass; live tests not yet run |
+| Leads | Consent-gated leads pipeline, contact export/erasure | Implemented; live tests in progress | Unit tests pass; live tests not yet run |
+| Analytics | Cookieless first-party analytics, aura.js, tracked links /l/{slug}, rollups, insights | Implemented; live tests in progress | 20 unit tests pass; live tests being fixed |
+| Billing | Stripe adapter (Paddle skeleton), webhooks, trial/grace/suspend/downgrade lifecycle | Implemented; live tests in progress | 16 unit tests pass; live tests not yet run; no live Stripe test |
+| Platform | Platform admin API (CLI-granted roles, metadata only), owner-approved support access, announcements | Implemented; live tests in progress | Unit tests pass; live tests not yet run |
 | Agents | Specialized agent orchestration and permission boundaries | Planned | None |
 | AI Gateway | Ollama, OpenAI-compatible, Anthropic and fake connectors; gated routing, retries, circuit breaker, failover | Implemented; awaiting first CI run | 38 unit tests with mocked HTTP pass; PostgreSQL and live Ollama tests written, not yet run; no queue/streaming API |
 | AI Governance | Fail-closed zero-cost mode, classification gates, redaction, `ai.requests.monthly` metering, request ledger | Implemented; awaiting first CI run | Router/spend/redaction unit tests pass; ledger isolation tests written, not yet run |

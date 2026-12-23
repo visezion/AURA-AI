@@ -18,6 +18,10 @@ The multi-provider AI Gateway is now a required architectural subsystem. No prov
 
 Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before making architectural or progress claims.
 
+## Current focus (2026-12-23, later)
+
+Rounds 1–2 merged locally. Run `scripts/dev/run-live-tests.ps1` (PostgreSQL 18.7 at C:/claude-tmp/aura-pg, Python 3.14 venv `.venv314`) for live evidence. Remaining before production: green live suite, Round 2 console, CI access, Round 3 (security review, load/restore tests, staging with TLS/monitoring, public website, onboarding wizard, MFA/social login).
+
 ## Next action
 
 AURA-020: push the locally merged `main` and run GitHub Actions. Expect first-run failures in the new PostgreSQL SQL (lifecycle, AI gateway, platform) and in the `e2e-identity` job (Playwright pin and Keycloak form selectors are unverified). Fix, then mark features Verified with run IDs. Then AURA-021 knowledge ingestion, AURA-022 Content Agent, AURA-023 Mastodon/Bluesky publishing.

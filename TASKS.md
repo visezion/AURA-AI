@@ -14,14 +14,21 @@ Status date: 2026-12-23
 | AURA-015 | Tenant-scoped object storage adapter | Testing | AURA-011, AURA-012 | Local/S3 adapters + ClamAV; no HTTP upload routes yet |
 | AURA-019 | Durable tenant jobs, emergency stop, flags, observability, rate limits, TLS and backups | Testing | AURA-012 | Unit tests pass; Compose, Celery broker, Caddy and backup scripts unexecuted |
 
+| AURA-021 | Knowledge ingestion and grounded retrieval | Testing | AURA-015, AURA-019 | Live PostgreSQL tests pass locally |
+| AURA-022 | Agent runtime, Content Agent, QA and approvals | Testing | AURA-010, AURA-021 | Live fixes in progress |
+| AURA-023 | Secret store, Mastodon/Bluesky publishing and metrics | Testing | AURA-022 | Live fixes in progress |
+| AURA-024 | Campaigns and Marketing Director autonomous cycle | Testing | AURA-022, AURA-023 | Live fixes in progress |
+| AURA-025 | Research agents (market, audience, competitor, SEO) | Testing | AURA-021 | Live fixes in progress |
+| AURA-026 | Consent-based email and leads | Testing | AURA-022 | Live tests pending |
+| AURA-027 | First-party analytics, tracked links, insights | Testing | AURA-023 | Live fixes in progress |
+| AURA-028 | Billing adapters, subscription lifecycle, platform admin | Testing | AURA-014 | Live tests pending |
+| AURA-029 | Console screens for Rounds 1–2 and admin console | In progress | AURA-021..028 | Round 1 screens merged; Round 2 in progress |
+
 ## Pending
 
 | ID | Task | Status | Dependencies |
 |---|---|---|---|
 | AURA-020 | Push merged work, fix first-run CI failures, record verification | Planned | AURA-017, AURA-018, AURA-008, AURA-019 |
-| AURA-021 | Knowledge ingestion (product docs/websites/repos) with provenance and grounded retrieval | Planned | AURA-015, AURA-019 |
-| AURA-022 | Agent runtime and first Content Agent workflow (draft → QA → approval) | Planned | AURA-010, AURA-019, AURA-021 |
-| AURA-023 | First publishing connectors (Mastodon, Bluesky) behind policy, approval and idempotency | Planned | AURA-022 |
 | AURA-009 | Validate official authentication, eligibility, usage telemetry and billing behavior for each provider route | Planned | AURA-008 |
 
 ## Completed
