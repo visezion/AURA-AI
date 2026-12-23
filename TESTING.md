@@ -1,6 +1,6 @@
 # Testing
 
-- Latest completed remote baseline: GitHub Actions run `51270758451` passed backend/PostgreSQL, live Keycloak identity, frontend and Compose jobs, including product registration and direct product-table RLS denial.
+- Latest completed remote baseline: GitHub Actions run `51272687003` passed backend/PostgreSQL, live Keycloak identity, frontend and Compose jobs after the browser session shell was added.
 
 Status date: 2026-12-23
 
@@ -21,6 +21,7 @@ Foundation code and tests now exist. Tenant isolation, OIDC verification, member
 | 2026-12-23 | Product registration static checks | Ruff check/format, `compileall`, Alembic offline render; frontend `npm.cmd run check` and `npm.cmd run build` | Pass | Revision `20261223_0005` renders; frontend build transformed 1566 modules |
 | 2026-12-23 | GitHub Actions run `51270758451` | Product migration and backend/PostgreSQL, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs; backend 42 passed, 1 skipped | Verified idempotent product creation, one usage event, one audit event, authorization denial and direct product-table RLS read/write denial |
 | 2026-12-23 | Browser session implementation | `..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider`; Ruff check/format; compileall; Alembic offline render; `npm.cmd run check` and `npm.cmd run build` | Local pass: 32 backend passed, 14 skipped; frontend build passed | State, PKCE, callback cookie and production URL tests pass; live human OIDC login and session mutation flow not tested |
+| 2026-12-23 | GitHub Actions run `51272687003` | Foundation checks after browser session commit `6ff994f` | Pass: all 4 jobs | CI passes; human browser login was not part of this workflow |
 | 2026-12-22 | GitHub Actions run `51145278902` | Expanded backend/PostgreSQL authorization, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs | Live database paths verified allowed operator access, denied ungranted membership management and denied cross-tenant membership access |
 | 2026-12-22 | Python syntax | `python -m compileall -q app tests` | Pass | Does not execute PostgreSQL driver path |
 | 2026-12-22 | Frontend types | `npm.cmd run check` | Pass | TypeScript only; no browser/accessibility test |
