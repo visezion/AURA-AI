@@ -75,6 +75,7 @@ class _Pub:
     secret_id: UUID | None
     account_id: str
     account_handle: str
+    reply_to: dict[str, Any] | None = None
 
 
 def _scope(deps: PublishingDeps, tenant_id: UUID, workspace_id: UUID):  # noqa: ANN202
@@ -99,7 +100,7 @@ async def _load(
                     "p.content_version_id, p.channel_connection_id, p.scheduled_at, p.status, "
                     "p.attempts, p.schedule_seq, p.receipts, p.created_by, c.provider, "
                     "c.status AS conn_status, c.instance_url, c.secret_id, c.account_id, "
-                    "c.account_handle FROM publications p JOIN channel_connections c "
+                    "c.account_handle, p.reply_to FROM publications p JOIN channel_connections c "
                     "ON c.id = p.channel_connection_id AND c.tenant_id = p.tenant_id "
                     "WHERE p.id = :id AND p.tenant_id = :t AND p.workspace_id = :w"
                 ),
@@ -114,7 +115,15 @@ async def _load(
         row.channel_connection_id, row.scheduled_at, row.status, row.attempts, row.schedule_seq,
         receipts, row.created_by, row.provider, row.conn_status, row.instance_url,
         row.secret_id, row.account_id, row.account_handle,
+        _json_object(row.reply_to),
     )  # fmt: skip
+
+
+def _json_object(raw: Any) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    value = raw if isinstance(raw, dict) else json.loads(raw)
+    return value if isinstance(value, dict) else None
 
 
 async def _audit(deps: PublishingDeps, pub: _Pub, action: str, key: str) -> None:
@@ -254,18 +263,25 @@ def _precheck(provider: str, posts: list[str]) -> None:
             raise ProviderError("permanent", "content_too_long")
 
 
-async def _open_channel(deps: PublishingDeps, pub: _Pub) -> MastodonChannel | BlueskyChannel:
+async def open_channel(
+    deps: PublishingDeps,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    connection_id: UUID,
+    provider: str,
+    instance_url: str,
+    secret_id: UUID | None,
+    account_handle: str,
+) -> MastodonChannel | BlueskyChannel:
     """Build an authenticated channel client; re-validates the host and rotates Bluesky tokens."""
-    origin, _ = await validate_public_https_url(pub.instance_url, deps.resolver)
-    if pub.secret_id is None:
+    origin, _ = await validate_public_https_url(instance_url, deps.resolver)
+    if secret_id is None:
         raise ProviderError("auth", "needs_reauth")
-    async with _scope(deps, pub.tenant_id, pub.workspace_id) as session:
-        secret = await deps.store.get_json(
-            session, pub.tenant_id, pub.secret_id, SECRET_PURPOSE_CHANNEL
-        )
-    if pub.provider == "mastodon":
+    async with _scope(deps, tenant_id, workspace_id) as session:
+        secret = await deps.store.get_json(session, tenant_id, secret_id, SECRET_PURPOSE_CHANNEL)
+    if provider == "mastodon":
         return MastodonChannel(MastodonClient(deps.http, origin), secret["access_token"])
-    lock = tenant_key(pub.tenant_id, pub.workspace_id, "bsky-session", str(pub.connection_id))
+    lock = tenant_key(tenant_id, workspace_id, "bsky-session", str(connection_id))
     try:
         got = await deps.redis.set(lock, "1", nx=True, ex=GATE_LOCK_SECONDS)
     except Exception as exc:
@@ -275,23 +291,28 @@ async def _open_channel(deps: PublishingDeps, pub: _Pub) -> MastodonChannel | Bl
     try:
         client = BlueskyClient(deps.http, origin)
         session_data = await client.refresh_session(secret["refresh_jwt"])
-        async with _scope(deps, pub.tenant_id, pub.workspace_id) as session:
+        async with _scope(deps, tenant_id, workspace_id) as session:
             await deps.store.put_secret(
                 session,
-                pub.tenant_id,
-                pub.workspace_id,
+                tenant_id,
+                workspace_id,
                 SECRET_PURPOSE_CHANNEL,
                 json.dumps({"refresh_jwt": session_data["refreshJwt"], "did": session_data["did"]}),
-                secret_id=pub.secret_id,
+                secret_id=secret_id,
             )
     finally:
         try:
             await deps.redis.delete(lock)
         except Exception:
             logger.warning("session lock release failed; TTL will expire it")
-    return BlueskyChannel(
-        client, session_data["accessJwt"], session_data["did"], pub.account_handle
-    )
+    return BlueskyChannel(client, session_data["accessJwt"], session_data["did"], account_handle)
+
+
+async def _open_channel(deps: PublishingDeps, pub: _Pub) -> MastodonChannel | BlueskyChannel:
+    return await open_channel(
+        deps, pub.tenant_id, pub.workspace_id, pub.connection_id, pub.provider,
+        pub.instance_url, pub.secret_id, pub.account_handle,
+    )  # fmt: skip
 
 
 async def _mark_needs_reauth(deps: PublishingDeps, pub: _Pub) -> None:
@@ -411,14 +432,32 @@ def _fresh(deps: PublishingDeps) -> AsyncSession:
 async def _post_all(deps: PublishingDeps, pub: _Pub, posts: list[str]) -> list[Receipt]:
     channel = await _open_channel(deps, pub)
     receipts = [Receipt.from_dict(r) for r in pub.receipts]
+    parent, root = _reply_refs(pub.reply_to)
     for index in range(len(receipts), len(posts)):
         key = str(pub.id) if index == 0 else f"{pub.id}:{index}"
         receipt = await channel.post(
-            posts[index], key, receipts[-1] if receipts else None, receipts[0] if receipts else None
+            posts[index],
+            key,
+            receipts[-1] if receipts else parent,
+            receipts[0] if receipts else root,
         )
         receipts.append(receipt)
         await _save_receipts(deps, pub, receipts)  # resume point if a later item fails
     return receipts
+
+
+def _reply_refs(ref: dict[str, Any] | None) -> tuple[Receipt | None, Receipt | None]:
+    """Provider reply references captured with the engagement (ids only, never free text)."""
+    if not ref:
+        return None, None
+    ident = str(ref.get("id") or ref.get("uri") or "")
+    if not ident:
+        return None, None
+    parent = Receipt(id=ident, uri=ref.get("uri"), cid=ref.get("cid"))
+    root = None
+    if ref.get("root_uri") and ref.get("root_cid"):
+        root = Receipt(id=ref["root_uri"], uri=ref["root_uri"], cid=ref["root_cid"])
+    return parent, root
 
 
 async def _on_provider_error(
@@ -469,6 +508,8 @@ async def _complete(
         extra_sql=", external_id = :ext, external_url = :url, published_at = now()",
         params={"ext": first.id, "url": first.url},
     )  # fmt: skip
+    if pub.reply_to is not None:
+        await _mark_reply_handled(deps, pub)
     try:
         await commit_reservation(_fresh(deps), pub.tenant_id, pub.workspace_id, reservation_id)
     except Exception:
@@ -485,6 +526,42 @@ async def _complete(
         )
     except Exception:
         logger.warning("content mark_published failed", extra={"publication": str(pub.id)})
+
+
+async def _mark_reply_handled(deps: PublishingDeps, pub: _Pub) -> None:
+    """A published reply closes the engagement it answers (best effort, audited)."""
+    try:
+        async with _scope(deps, pub.tenant_id, pub.workspace_id) as session:
+            rows = (
+                await session.execute(
+                    text(
+                        "UPDATE social_engagements SET status = 'handled', handled_at = now(), "
+                        "handled_by = :u, version = version + 1, updated_at = now() "
+                        "WHERE tenant_id = :t AND workspace_id = :w AND channel_id = :c "
+                        "AND reply_content_id = :a AND status = 'new' RETURNING id"
+                    ),
+                    {
+                        "t": pub.tenant_id,
+                        "w": pub.workspace_id,
+                        "c": pub.connection_id,
+                        "a": pub.asset_id,
+                        "u": pub.created_by,
+                    },
+                )
+            ).all()
+            for found in rows:
+                await write_audit_event(
+                    session,
+                    tenant_id=pub.tenant_id,
+                    workspace_id=pub.workspace_id,
+                    actor_user_id=pub.created_by,
+                    action="social.engagement.handled",
+                    resource_type="social_engagement",
+                    resource_id=found.id,
+                    idempotency_key=f"reply-published:{pub.id}"[:160],
+                )
+    except Exception:
+        logger.warning("engagement not marked handled", extra={"publication": str(pub.id)})
 
 
 # ------------------------------------------------------------------ metrics

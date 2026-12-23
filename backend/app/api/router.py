@@ -22,6 +22,7 @@ from app.api.routes.organizations import router as organizations_router
 from app.api.routes.products import router as products_router
 from app.api.routes.publishing import router as publishing_router
 from app.api.routes.research import router as research_router
+from app.api.routes.social import router as social_router
 from app.api.routes.workspaces import router as workspaces_router
 
 api_router = APIRouter(prefix="/api/v1")
@@ -45,6 +46,7 @@ api_router.include_router(support_access_router)
 api_router.include_router(content_router)
 api_router.include_router(knowledge_router)
 api_router.include_router(publishing_router)
+api_router.include_router(social_router)
 api_router.include_router(campaigns_router)
 api_router.include_router(research_router)
 api_router.include_router(access_tokens_router)

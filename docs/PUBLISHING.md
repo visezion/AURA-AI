@@ -55,3 +55,22 @@ Beat `aura.sweep_metrics` (every 15 min) calls `due_metric_collections` (SECURIT
 - Bluesky duplicate window described above; Mastodon idempotency keys are honoured by servers for about an hour.
 - No media upload yet (`write:media` scope is requested for later use).
 - Mastodon length limits are instance-specific and enforced by the server (permanent `provider_http_422`).
+
+## Engagement inbox (migration 0022)
+
+Read-only collection of mentions, replies, quotes, likes, boosts and follows for the connected Mastodon and Bluesky accounts, shown as the compact Inbox card on the Command Center. Accounts stay in Settings > Channels and the post queue in the Publishing Calendar.
+
+Feature record (AGENTS.md pre-implementation checklist):
+
+- **Tenant owner**: the organization owning the channel; `social_engagements` carries `tenant_id` + `workspace_id`, composite FKs to `workspaces` and `channel_connections`, FORCED RLS with the `aura_runtime` policy, and an `aura_runtime` grant of SELECT/INSERT/UPDATE/DELETE. Cache keys are tenant/workspace namespaced (`socsync`).
+- **Roles**: viewer reads inbox and summary; operator and above (`workspace:write`) triage, request a sync and create reply drafts. Connecting or removing accounts still needs `channel:manage`. Personal access tokens do not expose these routes.
+- **Entitlements and metering**: none new; replies are drafts, so existing content and `publications.monthly` handling applies only when a reply is later published. Provider reads are bounded: sync interval (`AURA_SOCIAL_SYNC_INTERVAL_SECONDS`, default 300), per-channel minimum interval (30 s), at most `AURA_SOCIAL_SYNC_MAX_PAGES` (3) pages of 40 items, per-tenant batch cap (`AURA_SOCIAL_SYNC_PER_TENANT_BATCH`, 10) for fairness, global batch 200.
+- **Official auth only**: Mastodon `GET /api/v1/notifications` with the stored OAuth token (new scope `read:notifications`; existing apps are re-registered on the next connect and existing connections must be reconnected to enable the inbox. Until then the channel records `missing_scope` and publishing is unaffected); Bluesky `app.bsky.notification.listNotifications` with the rotating session. All traffic uses the SSRF-guarded client.
+- **Untrusted content**: third-party text is stripped of markup, control and bidirectional characters, bounded to 1000 characters, stored and rendered as plain text; links are https only. It is never fed to an agent, never copied into drafts and never treated as an instruction.
+- **Audit**: `social.inbox.synced|sync_failed|sync_rate_limited|sync_auth_failed|sync_requested`, `social.engagement.new|handled|archived|reply_drafted`, plus `content.asset.social_reply_drafted`.
+- **Failure handling**: emergency stop (`publishing` or `all`, fail closed on unknown state) halts sync before any provider call; 429 stores a per-channel backoff; 401 marks `needs_reauth`; 5xx/network use the job framework's bounded retries (3); other errors are recorded on the channel without retry storms. Upsert is idempotent on `(channel_id, external_id)`; triage state is never overwritten.
+- **Replies**: `POST .../social/inbox/{id}/reply-draft` creates an ordinary content draft (`author_type=user`, provenance `social_reply:<id>`) that goes through QA, review/approval and the normal publication pipeline. Scheduling that content on the same channel snapshots the provider reply reference into `publications.reply_to` (Mastodon `in_reply_to_id`, Bluesky root/parent refs); a published reply marks the engagement handled. No route posts without approval.
+- **Export/deletion**: included in the tenant export bundle (`social_engagements`, without provider references); removed with the workspace/tenant (cascade) and deleted when its channel is disconnected, so third-party text lives only while the account is connected.
+- **Deployment profiles**: all profiles (cloud, self-host, local); sync can be disabled with `AURA_SOCIAL_SYNC_ENABLED=false`. Beat task `aura.sync_engagement` enqueues `social.sync` jobs (capability `publishing`).
+
+Endpoints under `/tenants/{t}/workspaces/{w}/social`: `GET /inbox` (filters `status`, `channel_id`, `kind`; cursor pagination via `X-Next-Cursor`), `GET /summary`, `POST /inbox/sync` (202, Idempotency-Key, one per workspace per 30 s), `POST /inbox/{id}/status` (`expected_version`), `POST /inbox/{id}/reply-draft`.

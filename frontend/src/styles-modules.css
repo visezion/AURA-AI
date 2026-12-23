@@ -133,3 +133,6 @@ details > summary { cursor: pointer; min-height: 32px; display: flex; align-item
 .menu-pop .seg { justify-self: start; }
 [role="dialog"] .plain .chip-link { width: 100%; }
 .empty.glass { border-radius: var(--r-xl); margin: 2rem auto; max-width: 560px; padding: 2.5rem 1.5rem; }
+.inbox-list { gap: 0.75rem; }
+.inbox-item { display: grid; gap: 0.35rem; padding: 0.75rem 0.9rem; border-radius: var(--r-md); background: var(--glass-soft); border: 1px solid var(--border); }
+.inbox-text { margin: 0; padding: 0.4rem 0.7rem; border-left: 3px solid var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }

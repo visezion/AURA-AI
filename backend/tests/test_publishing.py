@@ -314,7 +314,10 @@ async def test_mastodon_oauth_registration_and_exchange() -> None:
             == "atok"
         )
         account = await client.verify_credentials("atok")
-    assert calls[0][1]["scopes"] == "read:accounts read:statuses write:statuses write:media"
+    assert (
+        calls[0][1]["scopes"]
+        == "read:accounts read:statuses read:notifications write:statuses write:media"
+    )
     assert calls[1][1]["code_verifier"] == "ver"
     assert (account.account_id, account.handle) == ("7", "me")
     url = client.authorize_url("cid", "https://aura.test/cb", "st", "chal")

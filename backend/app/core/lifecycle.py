@@ -1034,6 +1034,12 @@ async def export_tenant(
                 "target_audiences, tone, languages, version FROM product_profiles "
                 "WHERE tenant_id = :tenant_id ORDER BY product_id"
             ),
+            "social_engagements": await rows(
+                "SELECT id, workspace_id, channel_id, publication_id, provider, external_id, "
+                "kind, author_handle, author_display_name, text, url, created_at_remote, "
+                "status, handled_at, reply_content_id, created_at FROM social_engagements "
+                "WHERE tenant_id = :tenant_id ORDER BY created_at_remote, id LIMIT 10000"
+            ),
             "audit_events": await rows(
                 "SELECT id, workspace_id, actor_user_id, action, resource_type, resource_id, "
                 "created_at FROM audit_events WHERE tenant_id = :tenant_id "

@@ -98,6 +98,17 @@ def sweep_metrics_task() -> int:
     return asyncio.run(_run())
 
 
+@celery_app.task(name="aura.sync_engagement")
+def sync_engagement_task() -> int:
+    from app.publishing.social_sync import sweep_engagement_syncs
+
+    async def _run() -> int:
+        async with _runtime() as (session_factory, _):
+            return await sweep_engagement_syncs(session_factory, get_settings())
+
+    return asyncio.run(_run())
+
+
 @celery_app.task(name="aura.sweep_jobs")
 def sweep_jobs_task() -> int:
     async def _run() -> int:

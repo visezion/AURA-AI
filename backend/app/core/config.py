@@ -170,6 +170,13 @@ class Settings(BaseSettings):
     publishing_quiet_hours: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}-\d{2}:\d{2}$")
     publishing_max_attempts: int = Field(default=6, ge=1, le=20)
     metrics_collection_days: int = Field(default=7, ge=1, le=30)
+    # --- social engagement inbox (read-only sync through official provider APIs) ---
+    social_sync_enabled: bool = True
+    social_sync_interval_seconds: int = Field(default=300, ge=60, le=3600)
+    social_sync_batch: int = Field(default=200, ge=1, le=1000)
+    social_sync_per_tenant_batch: int = Field(default=10, ge=1, le=100)
+    social_sync_max_pages: int = Field(default=3, ge=1, le=10)
+    social_sync_min_interval_seconds: int = Field(default=30, ge=1, le=3600)
     # --- campaigns (autonomous cycle) ---
     campaign_cycle_interval_minutes: int = Field(default=60, ge=5, le=1440)
     campaign_max_drafts_per_cycle: int = Field(default=3, ge=1, le=20)

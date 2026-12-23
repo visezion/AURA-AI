@@ -7,6 +7,8 @@ import { useIdentity } from "../../auth/AuthProvider";
 import { Badge, Card, formatDate, Skeleton } from "../../components/ui";
 import { useScope, useTenancy } from "../../tenancy/TenancyProvider";
 import { analyticsKeys, rangeDays, useSites, type SiteSummary } from "../analytics/api";
+import { canWriteContent } from "../content/logic";
+import { InboxCard } from "../social/InboxCard";
 import { useEmergencyStops } from "../settings/EmergencySettings";
 
 function Stat({ label, to, query, render, hint }: { label: string; to: string; query: { isPending: boolean; isError: boolean; data: unknown }; render: (data: never) => ReactNode; hint?: string }) {
@@ -98,6 +100,7 @@ export function CommandCenter() {
             </ol>
           )}
         </Card>
+        <InboxCard products={(products.data?.items ?? []).map((p) => ({ id: p.id, name: p.name }))} canWrite={canWriteContent(scope.role)} />
         <Card title="AI brain" className="narrow" actions={<Link to="/settings/ai" className="small">Manage</Link>}>
           {!isAdmin ? <p className="muted">AI provider status is visible to admins.</p> : policy.isPending ? <Skeleton lines={2} label="Loading AI status" /> : policy.isError ? <p className="muted">Unavailable right now.</p> : (
             <>
