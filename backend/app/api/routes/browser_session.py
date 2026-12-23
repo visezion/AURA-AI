@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlparse
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
-from app.core.authentication import IdentityPrincipal, OIDCVerifier, get_oidc_verifier
+from app.core.authentication import OIDCVerifier, get_oidc_verifier
 from app.core.browser_session import COOKIE_NAME, SESSION_TTL, BrowserSessionService
 from app.core.cache import get_cache
 from app.core.config import Settings, get_settings
@@ -58,17 +58,20 @@ async def callback(
         httponly=True,
         secure=service.settings.environment == "production",
         samesite="lax",
-        path="/api/v1/browser-session",
+        path="/api/v1",
     )
     return response
 
 
-@router.get("/me", response_model=IdentityPrincipal)
+@router.get("/me")
 async def current_session(
     service: Annotated[BrowserSessionService, Depends(get_browser_session_service)],
+    response: Response,
     aura_session: Annotated[str | None, Cookie()] = None,
-) -> IdentityPrincipal:
-    return await service.identity(aura_session)
+) -> dict[str, object]:
+    identity, csrf_token = await service.session_data(aura_session)
+    response.headers["Cache-Control"] = "no-store"
+    return {"identity": identity.model_dump(), "csrf_token": csrf_token}
 
 
 @router.post("/logout", status_code=204)
@@ -82,4 +85,4 @@ async def logout(
     if origin not in service.settings.cors_origins:
         raise HTTPException(403, detail={"code": "origin_denied"})
     await service.logout(aura_session)
-    response.delete_cookie(COOKIE_NAME, path="/api/v1/browser-session")
+    response.delete_cookie(COOKIE_NAME, path="/api/v1")

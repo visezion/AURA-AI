@@ -7,6 +7,7 @@ Status date: 2026-12-23
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
+| AURA-018 | Complete tenant/workspace/product lifecycle APIs and operator UI | In progress | AURA-007, AURA-017 | Product registration form and session CSRF path implemented; lifecycle and discovery pending |
 
 ## Pending
 
@@ -17,7 +18,6 @@ Status date: 2026-12-23
 | AURA-010 | Implement local Ollama connector and fail-closed zero-additional-cost routing vertical slice | Planned | AURA-005, AURA-006, AURA-008 |
 | AURA-015 | Select and scaffold tenant-scoped object storage adapter | Planned | AURA-011, AURA-012 |
 | AURA-017 | Implement secure browser OIDC login/session lifecycle for the operator UI | Testing | AURA-013, AURA-016 |
-| AURA-018 | Complete tenant/workspace/product lifecycle APIs and operator UI | Planned | AURA-007, AURA-017 |
 
 ## Completed
 

@@ -12,7 +12,7 @@ Last updated: 2026-12-23
 - Export and deletion: sessions hold minimal identity claims and expire after one hour; logout removes the cache record. Tenant export does not include browser session secrets.
 - Profiles: cloud SaaS, self-hosted and private enterprise can configure an official OIDC authorization endpoint, token endpoint and confidential client. Production URLs require HTTPS.
 
-The browser uses authorization code with PKCE and a same-site, HTTP-only login-state cookie. The backend exchanges the code and validates the access token through the existing JWKS verifier. The GUI receives only identity display fields from `/api/v1/browser-session/me`; browser JavaScript never receives access or refresh tokens. Product writes continue to use the bearer API until the session mutation and CSRF boundary is implemented.
+The browser uses authorization code with PKCE and a same-site, HTTP-only login-state cookie. The backend exchanges the code and validates the access token through the existing JWKS verifier. The GUI receives identity display fields and a session-specific CSRF token from `/api/v1/browser-session/me`; browser JavaScript never receives access or refresh tokens. Product writes can use the session only with an allowed Origin and matching CSRF token; bearer API clients retain their existing path.
 
 ## Boundary
 

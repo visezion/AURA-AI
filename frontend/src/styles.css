@@ -12,7 +12,9 @@ nav { display: grid; gap: 7px; }
 .nav-item.active { box-shadow: inset 3px 0 #55dec7; }
 .phase-card { margin-top: auto; padding: 16px; border: 1px solid #273a54; border-radius: 14px; background: #101d2d; display: grid; gap: 8px; font-size: 12px; color: #91a0b5; }
 .phase-card strong { color: #e9f2ff; font-size: 14px; }
-.progress { height: 4px; overflow: hidden; border-radius: 4px; background: #26364b; }.progress i { display: block; width: 2%; height: 100%; background: #55dec7; }
+.progress { height: 4px; overflow: hidden; border-radius: 4px; background: #26364b; }.progress i { display: block; width: 6%; height: 100%; background: #55dec7; }
+.session-control { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }.session-control a, .session-control button, .product-panel button { color: #07101d; background: #55dec7; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; text-decoration: none; }
+.product-panel { border: 1px solid #263b55; border-radius: 20px; padding: 30px; background: #101d2d; max-width: 700px; }.product-panel h2 { font-size: 32px; margin: 0 0 10px; }.product-panel p { color: #9caabd; }.product-panel form { display: grid; gap: 16px; }.product-panel label { display: grid; gap: 6px; color: #d5e4f5; }.product-panel input { border: 1px solid #35506d; border-radius: 8px; background: #081523; color: #fff; padding: 11px; font: inherit; }
 main { padding: 34px 48px 54px; max-width: 1450px; width: 100%; margin: auto; }
 header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 48px; }
 .eyebrow { color: #56dec8; letter-spacing: .16em; font-size: 11px; font-weight: 700; margin: 0 0 7px; }

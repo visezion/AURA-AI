@@ -1,12 +1,15 @@
+import secrets
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.authentication import IdentityPrincipal, get_current_identity
+from app.api.routes.browser_session import get_browser_session_service
+from app.core.authentication import IdentityPrincipal, bearer_scheme, get_oidc_verifier
 from app.core.authorization import AuthorizationDeniedError
+from app.core.browser_session import COOKIE_NAME, BrowserSessionService
 from app.core.database import get_database_session
 from app.core.entitlements import EntitlementDeniedError, IdempotencyConflictError
 from app.core.products import ProductConflictError, RegisteredProduct, register_product
@@ -14,6 +17,28 @@ from app.core.products import ProductConflictError, RegisteredProduct, register_
 router = APIRouter(
     prefix="/tenants/{tenant_id}/workspaces/{workspace_id}/products", tags=["products"]
 )
+
+
+async def product_identity(
+    request: Request,
+    service: Annotated[BrowserSessionService, Depends(get_browser_session_service)],
+) -> IdentityPrincipal:
+    credentials = await bearer_scheme(request)
+    if credentials is not None:
+        if credentials.scheme.lower() != "bearer":
+            raise HTTPException(401, detail={"code": "invalid_access_token"})
+        verifier = get_oidc_verifier()
+        return await verifier.verify(credentials.credentials)
+    if not request.cookies.get(COOKIE_NAME):
+        raise HTTPException(401, detail={"code": "session_required"})
+    origin = request.headers.get("origin")
+    if origin not in service.settings.cors_origins:
+        raise HTTPException(403, detail={"code": "origin_denied"})
+    identity, expected_csrf = await service.session_data(request.cookies.get(COOKIE_NAME))
+    supplied_csrf = request.headers.get("x-csrf-token", "")
+    if not supplied_csrf or not secrets.compare_digest(expected_csrf, supplied_csrf):
+        raise HTTPException(403, detail={"code": "csrf_denied"})
+    return identity
 
 
 class ProductRegistration(BaseModel):
@@ -47,7 +72,7 @@ async def create_product(
     workspace_id: UUID,
     payload: ProductRegistration,
     response: Response,
-    identity: Annotated[IdentityPrincipal, Depends(get_current_identity)],
+    identity: Annotated[IdentityPrincipal, Depends(product_identity)],
     session: Annotated[AsyncSession, Depends(get_database_session)],
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=120)],
 ) -> RegisteredProduct:

@@ -85,21 +85,27 @@ class BrowserSessionService:
         except (httpx.HTTPError, KeyError, ValueError) as exc:
             raise HTTPException(401, detail={"code": "login_failed"}) from exc
         session_id = secrets.token_urlsafe(32)
+        csrf_token = secrets.token_urlsafe(32)
         await self.cache.set(
             f"browser-session:{_digest(session_id)}",
-            identity.model_dump_json(),
+            json.dumps({"identity": identity.model_dump(), "csrf_token": csrf_token}),
             ex=SESSION_TTL,
             nx=True,
         )
         return session_id
 
-    async def identity(self, session_id: str | None) -> IdentityPrincipal:
+    async def session_data(self, session_id: str | None) -> tuple[IdentityPrincipal, str]:
         if not session_id:
             raise HTTPException(401, detail={"code": "session_required"})
         payload = await self.cache.get(f"browser-session:{_digest(session_id)}")
         if not payload:
             raise HTTPException(401, detail={"code": "session_expired"})
-        return IdentityPrincipal.model_validate(json.loads(payload))
+        data = json.loads(payload)
+        return IdentityPrincipal.model_validate(data["identity"]), data["csrf_token"]
+
+    async def identity(self, session_id: str | None) -> IdentityPrincipal:
+        identity, _ = await self.session_data(session_id)
+        return identity
 
     async def logout(self, session_id: str | None) -> None:
         if session_id:

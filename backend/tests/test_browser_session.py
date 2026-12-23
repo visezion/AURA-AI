@@ -3,8 +3,10 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from app.api.routes.browser_session import get_browser_session_service
+from app.api.routes.products import product_identity
 from app.core.browser_session import BrowserSessionService
 from app.core.config import Settings
 from app.main import app
@@ -89,3 +91,35 @@ def test_production_browser_login_requires_https() -> None:
             browser_oidc_redirect_uri="http://localhost:8000/api/v1/browser-session/callback",
             browser_post_login_url="https://aura.example.test/",
         )
+
+
+@pytest.mark.asyncio
+async def test_product_session_requires_origin_and_csrf_token() -> None:
+    cache = FakeCache()
+    service = BrowserSessionService(_settings(), cache, object())  # type: ignore[arg-type]
+    session_id = "test-session-id"
+    from app.core.browser_session import _digest
+
+    await cache.set(
+        f"browser-session:{_digest(session_id)}",
+        '{"identity":{"subject":"operator","issuer":"https://id.example.test",'
+        '"audience":"aura-api"},"csrf_token":"expected"}',
+    )
+
+    async def check(origin: str | None, csrf: str | None) -> int:
+        headers = [(b"cookie", b"aura_session=test-session-id")]
+        if origin:
+            headers.append((b"origin", origin.encode()))
+        if csrf:
+            headers.append((b"x-csrf-token", csrf.encode()))
+        request = Request({"type": "http", "method": "POST", "path": "/", "headers": headers})
+        try:
+            await product_identity(request, service)
+        except HTTPException as exc:
+            return exc.status_code
+        return 200
+
+    assert await check(None, "expected") == 403
+    assert await check("http://localhost:5173", None) == 403
+    assert await check("http://localhost:5173", "wrong") == 403
+    assert await check("http://localhost:5173", "expected") == 200

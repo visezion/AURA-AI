@@ -23,6 +23,7 @@ All notable project changes are recorded here. The project has not yet published
 - Added the first authenticated product-registration slice with workspace ownership, RLS, idempotent entitlement metering and append-only audit events.
 - Verified product registration and its application/database cross-tenant denial paths in GitHub Actions run `51270758451`.
 - Added a server managed browser OIDC session shell with PKCE, one-use state, HTTP-only cookie and GUI sign-in/out controls; live human flow remains in testing.
+- Connected product registration to browser sessions with Origin and CSRF enforcement, and added an explicit tenant/workspace registration form.
 
 - Rebaselined AURA AI as a SaaS-first multi-tenant platform supporting cloud SaaS, self-hosted and private-enterprise profiles.
 - Added permanent tenancy, data-model, billing, infrastructure, API, compliance, operations, disaster-recovery and release documents.

@@ -31,6 +31,10 @@ The first product mutation is `POST /api/v1/tenants/{tenant_id}/workspaces/{work
 
 The contract and its live PostgreSQL implementation are verified in GitHub Actions run `51270758451`.
 
+## AURA-017 browser product mutation extension
+
+The browser session remains tied to an OIDC identity without an implicit tenant. Product creation uses the existing tenant/workspace route, `workspace:write` permission and `products.count` entitlement. The same database product, usage and audit records are created. A browser session mutation additionally requires a session-specific CSRF token and an allowed Origin; bearer API clients retain bearer authentication. Invalid or expired sessions and mismatched CSRF tokens deny before any database mutation. Sessions expire or are removed on logout; they are not tenant export data. The extension is available in every configured deployment profile without a paid dependency.
+
 ## API credentials
 
 Personal and service API keys are hashed at rest, shown once, scoped, expiring where possible and revocable. A prefix may identify the key record without being a secret. Keys bind to a tenant and optionally a workspace; they cannot acquire more permissions than their owner/grant.

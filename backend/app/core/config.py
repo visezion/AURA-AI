@@ -43,7 +43,11 @@ class Settings(BaseSettings):
     browser_oidc_redirect_uri: str | None = None
     browser_post_login_url: str | None = None
     cors_origins: list[str] = Field(
-        default_factory=lambda: ["http://localhost:5173", "http://localhost:8080"]
+        default_factory=lambda: [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:8080",
+        ]
     )
 
     @model_validator(mode="after")
