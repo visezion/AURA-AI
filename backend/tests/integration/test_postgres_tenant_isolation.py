@@ -18,6 +18,7 @@ from app.core.authorization import (
     Permission,
     authorize_membership,
 )
+from app.core.catalog import identity_workspaces, workspace_products
 from app.core.entitlements import (
     EntitlementDeniedError,
     commit_reservation,
@@ -535,4 +536,32 @@ async def test_product_registration_denies_cross_tenant_identity(
                 name="Forbidden",
                 description=None,
                 idempotency_key="product-cross-tenant",
+            )
+
+
+@pytest.mark.asyncio
+async def test_workspace_discovery_and_product_list_deny_other_tenants(
+    tenant_database: TenantFixture,
+) -> None:
+    identity = IdentityPrincipal(
+        subject="operator-a",
+        issuer="https://identity.example.test/realms/aura",
+        audience="aura-api",
+    )
+    async with AsyncSession(tenant_database.engine) as session:
+        choices = await identity_workspaces(session, identity)
+    assert [(choice.tenant_id, choice.workspace_id) for choice in choices] == [
+        (tenant_database.tenant_a, tenant_database.workspace_a)
+    ]
+    async with AsyncSession(tenant_database.engine) as session:
+        assert (
+            await workspace_products(
+                session, identity, tenant_database.tenant_a, tenant_database.workspace_a
+            )
+            == []
+        )
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(AuthorizationDeniedError):
+            await workspace_products(
+                session, identity, tenant_database.tenant_b, tenant_database.workspace_b
             )

@@ -35,6 +35,10 @@ The contract and its live PostgreSQL implementation are verified in GitHub Actio
 
 The browser session remains tied to an OIDC identity without an implicit tenant. Product creation uses the existing tenant/workspace route, `workspace:write` permission and `products.count` entitlement. The same database product, usage and audit records are created. A browser session mutation additionally requires a session-specific CSRF token and an allowed Origin; bearer API clients retain bearer authentication. Invalid or expired sessions and mismatched CSRF tokens deny before any database mutation. Sessions expire or are removed on logout; they are not tenant export data. The extension is available in every configured deployment profile without a paid dependency.
 
+## AURA-018 workspace discovery and product listing
+
+Workspace discovery returns only active memberships for the verified OIDC identity and active organization/workspace records. All roles can discover their own scopes; no entitlement unit or persistent resource is consumed. Product listing requires `workspace:read`, tenant/workspace scope, forced RLS and a bounded page size. Reads do not append a business audit event; access denials remain opaque. The records participate in existing tenant export/deletion semantics and the routes are available in all deployment profiles. These read-only routes do not retry external actions or invoke providers.
+
 ## API credentials
 
 Personal and service API keys are hashed at rest, shown once, scoped, expiring where possible and revocable. A prefix may identify the key record without being a secret. Keys bind to a tenant and optionally a workspace; they cannot acquire more permissions than their owner/grant.

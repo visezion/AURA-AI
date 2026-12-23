@@ -7,7 +7,7 @@ Status date: 2026-12-23
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
-| AURA-018 | Complete tenant/workspace/product lifecycle APIs and operator UI | In progress | AURA-007, AURA-017 | Product registration form and session CSRF path implemented; lifecycle and discovery pending |
+| AURA-018 | Complete tenant/workspace/product lifecycle APIs and operator UI | In progress | AURA-007, AURA-017 | Product form, session CSRF, workspace discovery and product list implemented; live CI and remaining lifecycle pending |
 
 ## Pending
 
