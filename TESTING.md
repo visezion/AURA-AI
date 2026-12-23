@@ -1,12 +1,12 @@
 # Testing
 
-- Latest completed remote baseline: GitHub Actions run `51145278902` passed backend/PostgreSQL authorization, live Keycloak identity, frontend and Compose jobs. AURA-014 entitlement changes await their replacement run.
+- Latest completed remote baseline: GitHub Actions run `51269203467` passed backend/PostgreSQL, live Keycloak identity, frontend and Compose jobs, including the entitlement cross-tenant denial path.
 
-Status date: 2026-12-22
+Status date: 2026-12-23
 
 ## Current evidence
 
-Foundation code and tests now exist. The initial organization/workspace/membership database-isolation boundary and OIDC verification are live-verified in CI. PostgreSQL, Docker and Keycloak execution remain unavailable locally. No marketing or AI-provider feature is verified.
+Foundation code and tests now exist. Tenant isolation, OIDC verification, membership authorization and the entitlement/usage kernel are live-verified in CI. PostgreSQL, Docker and Keycloak execution remain unavailable locally. No marketing or AI-provider feature is verified.
 
 | Date | Scope | Method | Result | Evidence/limitations |
 |---|---|---|---|---|
@@ -14,7 +14,9 @@ Foundation code and tests now exist. The initial organization/workspace/membersh
 | 2026-12-22 | Backend unit/static suite | `.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider` from `backend` | Pass: 11; skipped: 4 | Health/config plus tenant metadata, migration policy and role-provisioning checks; live PostgreSQL tests skipped; one upstream TestClient warning |
 | 2026-12-22 | OIDC identity kernel | Same local pytest suite after AURA-013 implementation | Pass: 19 total; skipped: 5 | Includes cryptographic signature/audience/expiry checks, configuration fail-closed behavior and protected route; PostgreSQL plus live Keycloak tests skip locally |
 | 2026-12-22 | Identity mapping and RBAC kernel | Same local pytest suite after AURA-016 implementation | Pass: 23 total; skipped: 8 | Schema, migration safety and role lattice pass locally; live PostgreSQL paths later passed in run `51145278902` |
-| 2026-12-22 | Entitlement and usage kernel | Same local pytest suite after AURA-014 implementation | Pass: 26 total; skipped: 11 | Schema, limit semantics and decision reporting pass; PostgreSQL idempotency, quota exhaustion and concurrent last-capacity tests await CI |
+| 2026-12-22 | Entitlement and usage kernel | Same local pytest suite after AURA-014 implementation | Pass: 26 total; skipped: 11 | Schema, limit semantics and decision reporting pass locally |
+| 2026-12-23 | Entitlement tenant-isolation extension | `..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider` from `backend` | Pass: 26; skipped: 12; one upstream warning | New live PostgreSQL case skips locally; Ruff and formatting checks pass |
+| 2026-12-23 | GitHub Actions run `51269203467` | Backend/PostgreSQL, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs; backend 37 passed, 1 skipped | Verified quota idempotency, exhaustion, concurrency and cross-tenant subscription visibility/write denial |
 | 2026-12-22 | GitHub Actions run `51145278902` | Expanded backend/PostgreSQL authorization, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs | Live database paths verified allowed operator access, denied ungranted membership management and denied cross-tenant membership access |
 | 2026-12-22 | Python syntax | `python -m compileall -q app tests` | Pass | Does not execute PostgreSQL driver path |
 | 2026-12-22 | Frontend types | `npm.cmd run check` | Pass | TypeScript only; no browser/accessibility test |

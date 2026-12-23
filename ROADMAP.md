@@ -10,7 +10,7 @@ Only verified work contributes to completion. A phase earns its weight after its
 | 2 | Multi-tenant database, isolation and core backend | 9% | In progress | Migrations, restricted runtime role, forced RLS, tenant context, isolation tests and health verified |
 | 3 | Identity, authentication and authorization | 7% | Not started | Registration/login/recovery/MFA/OIDC, memberships, RBAC and session controls verified |
 | 4 | Organizations, workspaces and products | 7% | Not started | Tenant-safe lifecycle and product/knowledge foundation verified |
-| 5 | Plans, entitlements and usage metering | 6% | Not started | Versioned plans, quotas, reservations and usage ledger verified under concurrency |
+| 5 | Plans, entitlements and usage metering | 6% | Complete | Versioned plans, quotas, reservations, usage ledger, concurrency and cross-tenant denial verified in run `51269203467` |
 | 6 | Multi-provider AI Gateway | 8% | Not started | Tenant-isolated connectors, routing, budgets, failover and conformance verified |
 | 7 | Agent orchestration and persistent memory | 8% | Not started | Tenant-aware bounded workflows, tools, memory and restart recovery verified |
 | 8 | Market intelligence and campaign management | 7% | Not started | Authorized collection, provenance, strategies and campaign controls verified |
@@ -27,7 +27,6 @@ Only verified work contributes to completion. A phase earns its weight after its
 ## Immediate milestones
 
 1. Validate Compose on a Docker-capable host and preserve live PostgreSQL/Valkey evidence.
-2. Verify the plan/entitlement/usage kernel (`AURA-014`).
-3. Implement the authenticated tenant product vertical slice (`AURA-007`).
-4. Complete `AURA-008` before implementing any tenant AI provider connector.
+2. Implement the authenticated tenant product vertical slice (`AURA-007`).
+3. Complete `AURA-008` before implementing any tenant AI provider connector.
 

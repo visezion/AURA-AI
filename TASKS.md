@@ -1,13 +1,12 @@
 # Tasks
 
-Status date: 2026-12-22
+Status date: 2026-12-23
 
 ## Active
 
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
-| AURA-014 | Implement versioned plans, entitlements, quota reservations and usage ledger | Testing | AURA-012 | Schema/service complete; 26 local tests pass and 3 new PostgreSQL paths await CI |
 
 ## Pending
 
@@ -20,6 +19,16 @@ Status date: 2026-12-22
 | AURA-015 | Select and scaffold tenant-scoped object storage adapter | Planned | AURA-011, AURA-012 |
 
 ## Completed
+
+### AURA-014 — Implement versioned plans, entitlements, quota reservations and usage ledger
+
+- Status: Completed
+- Date: 2026-12-23
+- Description: Added versioned plans and limits, tenant overrides/subscriptions, serialized quota reservations and an append-only idempotent usage ledger with explicit finite/unlimited semantics.
+- Files: Alembic revision `20261222_0004`, `backend/app/models/commerce.py`, `backend/app/core/entitlements.py` and entitlement/PostgreSQL integration tests.
+- Evidence: Commits `a2b84a9` and `f55cf26`; GitHub Actions run `51269203467` passed all four jobs and `37` backend tests, including idempotency, exhaustion, concurrent last-capacity allocation and cross-tenant RLS denial.
+- Known limitations: Payment adapters, invoices, automated trial/grace transitions and usage rollups remain planned outside this kernel.
+- Next recommended action: Implement AURA-007 authenticated, entitlement-gated tenant/workspace product registration.
 
 ### AURA-016 — Map verified identities and enforce baseline membership RBAC
 

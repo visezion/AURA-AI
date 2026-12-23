@@ -1,17 +1,17 @@
 # Progress
 
-Status date: 2026-12-22
+Status date: 2026-12-23
 
 ## Current status
 
-- Verified project completion: **0%**.
-- Current milestone: **Phase 1 — Requirements and architecture**.
-- Product code: foundation API and operator shell implemented; no business feature exists.
-- Automated tests: 26 backend tests pass and 11 live integration tests skip locally; CI run `51145278902` is the latest completed remote baseline.
+- Verified project completion: **6%**.
+- Active implementation milestone: **Phase 4 — Organizations, workspaces and products**; Phase 5 is complete.
+- Product code: foundation API, operator shell and the entitlement/usage kernel are implemented; product CRUD is next.
+- Automated tests: 26 backend tests pass and 12 live integration tests skip locally; CI run `51269203467` passed all four jobs with 37 backend tests passing.
 - Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
 - Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
 
-The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: multi-tenancy is mandatory from the first schema. Phase 1 is not complete because the architecture has not been independently reviewed and the Docker development environment has not run on this host. Partial Phase 2 work does not increase the verified project percentage.
+The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: multi-tenancy is mandatory from the first schema. Phase 5 contributes the verified 6%; Phase 1 remains incomplete because the architecture has not been independently reviewed and the Docker development environment has not run on this host.
 
 ## Completed this session
 
@@ -29,12 +29,11 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 - Completed AURA-013: strict OIDC validation and the live Keycloak 26.8.1 token/JWKS proof passed in GitHub Actions run `51134699250`.
 - Opened AURA-016 with stable issuer/subject identity mapping, a restricted resolver function, baseline membership roles and a default-deny permission evaluator.
 - Completed AURA-016 after all four workflow jobs and the live PostgreSQL authorization paths passed in run `51145278902`.
-- Opened AURA-014 with versioned plans/entitlements, tenant overrides, serialized quota reservations and idempotent usage commits.
+- Completed AURA-014 and Phase 5 after versioned entitlements, tenant overrides, serialized quota reservations, idempotent usage commits and cross-tenant denial passed in run `51269203467`.
 
 ## Partial or unverified work
 
 - AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.
-- AURA-014 is in Testing: local schema/service tests pass; live quota idempotency, exhaustion and concurrency tests await PostgreSQL CI.
 - AI Gateway requirements and governing ADRs are documented, but exact connector schemas, routing algorithms and conformance tests remain AURA-008 design work.
 - OpenAI ChatGPT-plan and Claude-subscription routes are conditional on official eligibility, scopes and supported deployment patterns.
 - AEGIS compatibility is blocked until its owner-approved interface and authentication contract are available.
@@ -64,9 +63,9 @@ Compatibility details and limitations are maintained in `FEATURES.md`; routing a
 - Keycloak 26.8.1 is the pinned default self-hosted proof target; production deployment and the human browser/session lifecycle remain unverified.
 - Stripe/Paddle adapters, object storage, workers, reverse proxy, monitoring and disaster recovery are requirements only.
 
-The `main` branch is synchronized with the private GitHub remote. Commit `5146906` records AURA-012 completion; workflow run `51124680345` is its verified foundation evidence.
+The `main` branch is synchronized with the private GitHub remote. Commits `a2b84a9` and `f55cf26`, verified by workflow run `51269203467`, complete AURA-014 and Phase 5.
 
 ## Next recommended task
 
-Inspect AURA-014 CI and promote it only if the three new PostgreSQL quota paths pass. Then begin authenticated, entitlement-gated tenant product CRUD.
+Begin AURA-007 with a recorded feature contract, then implement authenticated, entitlement-gated tenant/workspace product registration and cross-tenant denial tests.
 

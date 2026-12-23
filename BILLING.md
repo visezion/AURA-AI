@@ -1,7 +1,7 @@
 # Billing and Entitlements
 
-Status: Entitlement and usage kernel implemented; live PostgreSQL verification pending
-Last updated: 2026-12-22
+Status: Entitlement and usage kernel verified
+Last updated: 2026-12-23
 
 ## Principles
 
@@ -31,6 +31,7 @@ Metering begins as an append-only usage ledger with idempotent rollups. Billable
 - Reservation idempotency is scoped by tenant, entitlement and caller key. Reusing a key with different request parameters fails closed.
 - Committing a reservation appends one usage event and is replay-safe through a deterministic reservation-derived idempotency key.
 - Missing entitlements, inactive subscriptions, expired reservations and exceeded finite quotas deny by default.
+- Live PostgreSQL tests verify replay safety, quota exhaustion, serialized last-capacity allocation and cross-tenant RLS denial in GitHub Actions run `51269203467`.
 
 Payment-provider adapters, invoices, taxes, trials beyond the lifecycle state, grace-policy automation and usage rollups remain unimplemented.
 

@@ -1,14 +1,14 @@
 # Handover
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Current state
 
-AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and a SaaS-first Phase 1 architecture. Verified completion remains 0% because no whole roadmap phase has met all acceptance criteria. AURA-012, AURA-013 and AURA-016 are complete; AURA-014 is in Testing.
+AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and verified tenancy, identity/RBAC and entitlement kernels. Phase 5 is complete, so verified completion is 6%. AURA-012, AURA-013, AURA-014 and AURA-016 are complete.
 
 ADR-018 supersedes the earlier single-organization decision: organization is the tenant/billing boundary and workspace is its operational child. ADR-019's initial database foundation is verified: explicit tenant fields, composite constraints, forced PostgreSQL RLS and a non-owner `NOBYPASSRLS` runtime role passed all four live isolation tests in GitHub Actions run `51124680345`.
 
-ADR-004 selects the modular-monolith stack. The backend health/configuration foundation, OIDC verification kernel and frontend shell are implemented; human login/session lifecycle, application authorization, entitlements, billing, object storage, products, AI providers, agents and publishing are not.
+ADR-004 selects the modular-monolith stack. The backend health/configuration foundation, OIDC verification, baseline application authorization, entitlement/usage kernel and frontend shell are implemented; human login/session lifecycle, billing adapters, object storage, products, AI providers, agents and publishing are not.
 
 The multi-provider AI Gateway is now a required architectural subsystem. No provider connector exists. OpenAI ChatGPT-plan and Claude-subscription support are conditional targets that must use official SDK/OAuth paths and be revalidated against current provider eligibility and terms. AEGIS is blocked on a documented, owner-approved API/authentication contract. Strict zero-additional-cost mode must fail closed and retain a local inference path.
 
@@ -20,9 +20,9 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 ## Next action
 
-Inspect AURA-014 CI. Promote it only after the live quota idempotency, exhaustion and concurrency paths pass; then begin tenant-owned product CRUD.
+Begin AURA-007 by recording its tenant/role/entitlement/metering/audit/failure/export/deletion/deployment contract, then implement authenticated tenant-owned product registration with live cross-tenant denial tests.
 
-Local evidence from 2026-12-22: 26 backend tests pass and 11 integration tests skip; offline Alembic SQL, Ruff and formatting pass. CI run `51145278902` is the latest verified remote baseline. Docker/PostgreSQL/Keycloak execution remains unavailable locally.
+Local evidence from 2026-12-23: 26 backend tests pass and 12 integration tests skip; offline Alembic SQL, Ruff and formatting pass. CI run `51269203467` passed all four jobs with 37 backend tests passing. Docker/PostgreSQL/Keycloak execution remains unavailable locally.
 
 ## Session close checklist
 
