@@ -7,7 +7,7 @@ Status date: 2026-12-23
 - Verified project completion: **6%**.
 - Active implementation milestone: **Phase 4 — Organizations, workspaces and products**; Phase 5 is complete.
 - Product code: foundation API, operator shell, entitlement/usage kernel and authenticated product registration are verified; browser session and remaining product lifecycle work are next.
-- Automated tests: 33 backend tests pass and 15 live integration tests skip locally; CI run `51273789295` is the latest verified remote baseline.
+- Automated tests: 33 backend tests pass and 15 live integration tests skip locally; CI run `51274879584` passed all four jobs.
 - Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
 - Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
 

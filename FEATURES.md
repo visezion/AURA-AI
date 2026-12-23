@@ -15,7 +15,7 @@ The foundation shell is partially implemented. No marketing, agent, provider, au
 | Products | Brand and audience management | Planned | None |
 | Identity | Browser OIDC login and session shell | Testing | PKCE/state/session and CSRF unit tests plus frontend build pass; live human login unverified |
 | Products | Browser product registration form | Testing | Authorized workspace selection, session CSRF and entitlement-backed API wired; live interactive flow unverified |
-| Products | Authorized workspace discovery and product listing | Testing | Identity-scoped discovery, `workspace:read` and bounded RLS product list implemented; live PostgreSQL CI pending |
+| Products | Authorized workspace discovery and product listing | Verified | Identity-scoped discovery, `workspace:read`, bounded RLS list and cross-tenant denial passed in CI run `51274879584` |
 | Knowledge | Authorized source ingestion and grounded retrieval | Planned | None |
 | Agents | Specialized agent orchestration and permission boundaries | Planned | None |
 | AI Gateway | Provider-neutral connectors, routing, failover and queues | Planned | Requirements documented; no implementation tests |

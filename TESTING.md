@@ -1,6 +1,6 @@
 # Testing
 
-- Latest completed remote baseline: GitHub Actions run `51273789295` passed backend/PostgreSQL, live Keycloak identity, frontend and Compose jobs after the browser product registration extension.
+- Latest completed remote baseline: GitHub Actions run `51274879584` passed backend/PostgreSQL, live Keycloak identity, frontend and Compose jobs after workspace discovery and product listing.
 
 Status date: 2026-12-23
 
@@ -24,7 +24,8 @@ Foundation code and tests now exist. Tenant isolation, OIDC verification, member
 | 2026-12-23 | GitHub Actions run `51272687003` | Foundation checks after browser session commit `6ff994f` | Pass: all 4 jobs | CI passes; human browser login was not part of this workflow |
 | 2026-12-23 | Browser product registration path | Focused browser session/product tests; full `pytest -q -p no:cacheprovider`; Ruff check/format, compileall, Alembic offline render; frontend check/build | Pass: 33 backend, 14 skipped locally; frontend pass | Missing session, disallowed Origin and invalid CSRF deny; matching CSRF path passes. Human OIDC and interactive product creation remain unverified |
 | 2026-12-23 | GitHub Actions run `51273789295` | Foundation checks for commit `e3db455` | Pass: all 4 jobs | The workflow validates code and live database baseline; it does not exercise human browser login or the form end to end |
-| 2026-12-23 | Workspace discovery and product listing | Full backend Ruff/pytest, frontend check/build, offline migration render | Local: 33 passed, 15 skipped; frontend passed | Live PostgreSQL test for own workspace and cross-tenant denial awaits CI |
+| 2026-12-23 | Workspace discovery and product listing | Full backend Ruff/pytest, frontend check/build, offline migration render | Local: 33 passed, 15 skipped; frontend passed | Live PostgreSQL test was skipped locally and subsequently passed in CI |
+| 2026-12-23 | GitHub Actions run `51274879584` | Foundation checks for commit `4ade642` | Pass: all 4 jobs | Live PostgreSQL path verified own workspace discovery, scoped empty product list and cross-tenant denial; human login still unverified |
 | 2026-12-22 | GitHub Actions run `51145278902` | Expanded backend/PostgreSQL authorization, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs | Live database paths verified allowed operator access, denied ungranted membership management and denied cross-tenant membership access |
 | 2026-12-22 | Python syntax | `python -m compileall -q app tests` | Pass | Does not execute PostgreSQL driver path |
 | 2026-12-22 | Frontend types | `npm.cmd run check` | Pass | TypeScript only; no browser/accessibility test |

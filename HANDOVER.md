@@ -20,7 +20,7 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 ## Next action
 
-Verify the workspace discovery CI path and AURA-017 human login against configured OIDC/PostgreSQL/Valkey; add sign-in audit, then continue AURA-018 product lifecycle APIs/UI.
+Verify AURA-017 human login against configured OIDC/PostgreSQL/Valkey; add sign-in audit, then continue AURA-018 product lifecycle APIs/UI. Workspace discovery and product listing passed CI run `51274879584`.
 
 Local evidence from 2026-12-23: 33 backend tests pass and 14 integration tests skip; offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51273789295` passed all four jobs. Docker/PostgreSQL/Keycloak human login execution remains unavailable locally.
 
