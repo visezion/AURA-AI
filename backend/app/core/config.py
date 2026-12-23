@@ -86,6 +86,15 @@ class Settings(BaseSettings):
         ]
     )
     storage_presign_ttl_seconds: int = Field(default=300, ge=10, le=900)
+    # --- knowledge ingestion (docs/KNOWLEDGE.md) ---
+    knowledge_fetch_max_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=25 * 1024 * 1024)
+    knowledge_fetch_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
+    knowledge_fetch_delay_seconds: float = Field(default=1.0, ge=0, le=30)
+    knowledge_default_max_pages: int = Field(default=10, ge=1, le=50)
+    knowledge_hard_max_pages: int = Field(default=50, ge=1, le=50)
+    knowledge_text_max_chars: int = Field(default=200_000, ge=1000, le=2_000_000)
+    knowledge_github_max_files: int = Field(default=30, ge=1, le=100)
+    knowledge_embedding_batch_size: int = Field(default=16, ge=1, le=64)
     s3_endpoint_url: str | None = None
     s3_bucket: str | None = None
     s3_region: str = "us-east-1"
