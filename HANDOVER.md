@@ -22,7 +22,7 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 Verify AURA-017 human login and browser product registration against configured OIDC/PostgreSQL/Valkey, add sign-in audit, then continue AURA-018 tenant/workspace discovery and product lifecycle APIs/UI.
 
-Local evidence from 2026-12-23: 32 backend tests pass and 14 integration tests skip; offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51272687003` passed all four jobs. Docker/PostgreSQL/Keycloak human login execution remains unavailable locally.
+Local evidence from 2026-12-23: 33 backend tests pass and 14 integration tests skip; offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51273789295` passed all four jobs. Docker/PostgreSQL/Keycloak human login execution remains unavailable locally.
 
 ## Session close checklist
 
