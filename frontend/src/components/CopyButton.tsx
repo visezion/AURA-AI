@@ -28,7 +28,8 @@ export function CopyBox({ value, label, multiline }: { value: string; label: str
     <div className="copybox">
       <span className="small muted">{label}</span>
       {multiline ? <pre tabIndex={0} aria-label={label}>{value}</pre> : <code tabIndex={0} aria-label={label}>{value}</code>}
-      <CopyButton value={value} label={`Copy ${label.toLowerCase()}`} />
+      {/* Multi-line values copy with a final newline so the last pasted command runs too. */}
+      <CopyButton value={multiline && !value.endsWith("\n") ? `${value}\n` : value} label={`Copy ${label.toLowerCase()}`} />
     </div>
   );
 }

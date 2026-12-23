@@ -8,7 +8,7 @@ import { ToastProvider } from "../components/Toast";
 import { cycleLine } from "../features/campaigns/CampaignDetailPage";
 import { ConnectionsPage } from "../features/settings/connections/ConnectionsPage";
 import {
-  CONNECT_SCOPES, isSelfHostedOrigin, connectionState, friendlyClient, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets, mcpUrl, tokenName, tokenPlan,
+  CONNECT_SCOPES, claudeCodeBridgeSnippet, isSelfHostedOrigin, staleConnectionTokens, connectionState, friendlyClient, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets, mcpUrl, tokenName, tokenPlan,
 } from "../features/settings/connections/snippets";
 import { MODULES } from "../modules";
 
@@ -230,5 +230,31 @@ describe("self-hosted detection", () => {
   it("uses the bridge for private hosts and the direct URL for public ones", () => {
     for (const o of ["https://172.16.43.152", "https://10.0.0.5", "https://192.168.1.2", "https://aura.lan", "http://localhost:5173"]) expect(isSelfHostedOrigin(o)).toBe(true);
     for (const o of ["https://app.aura.example", "https://8.8.8.8", "https://172.32.0.1"]) expect(isSelfHostedOrigin(o)).toBe(false);
+  });
+});
+
+describe("one-paste bridge setup", () => {
+  it("registers Claude Code on the same line it removes the old entry, then checks it", () => {
+    for (const os of ["windows", "unix"] as const) {
+      const lines = claudeCodeBridgeSnippet("https://172.16.43.152", "aura_pat_x_y", os).split(/\r?\n/);
+      const register = lines.find((l) => l.includes("claude mcp add"));
+      expect(register).toMatch(/^claude mcp remove aura -s user .*; claude mcp add -s user aura /);
+      expect(lines.filter((l) => l.includes("claude mcp remove"))).toHaveLength(1);
+      expect(lines[lines.length - 1]).toMatch(/^claude mcp list \| (Select-String|grep) aura$/);
+    }
+  });
+
+  it("retires only this user's never-used tokens of the same kind", () => {
+    const base = { role: "operator", scopes: [], status: "active", expires_at: "2027-03-01T00:00:00Z", created_at: "2026-12-23T00:00:00Z", last_used_at: null, last_used_ip: null, last_client_at: null, revoked_at: null, created_by_me: true };
+    const tokens = [
+      { ...base, id: "new", name: "Claude Code on 2026-12-23" },
+      { ...base, id: "unused", name: "Claude Code on 2026-12-22" },
+      { ...base, id: "used", name: "Claude Code on 2026-12-21", last_client_at: "2026-12-21T10:00:00Z" },
+      { ...base, id: "other-user", name: "Claude Code on 2026-12-20", created_by_me: false },
+      { ...base, id: "codex", name: "ChatGPT (Codex) on 2026-12-20" },
+      { ...base, id: "revoked", name: "Claude Code on 2026-12-19", status: "revoked" },
+      { ...base, id: "manual", name: "My script" },
+    ] as unknown as Parameters<typeof staleConnectionTokens>[0];
+    expect(staleConnectionTokens(tokens, "claude-code", "new").map((t) => t.id)).toEqual(["unused"]);
   });
 });

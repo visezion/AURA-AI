@@ -104,14 +104,15 @@ export function claudeCodeBridgeSnippet(origin: string, token: string, os: OS): 
   if (os === "windows") {
     return [
       ...winDownload(origin),
-      "claude mcp remove aura -s user 2>$null; claude mcp remove aura -s local 2>$null",
-      `claude mcp add -s user aura -e AURA_MCP_URL=${url} -e AURA_MCP_TOKEN=${token} -e "AURA_CA_FILE=$d${BS}${CA_FILE}" -- node "$d${BS}${BRIDGE_FILE}"`,
+      // Remove and add share one line so a half-run paste can never leave Claude Code without an entry.
+      `claude mcp remove aura -s user 2>$null; claude mcp remove aura -s local 2>$null; claude mcp add -s user aura -e AURA_MCP_URL=${url} -e AURA_MCP_TOKEN=${token} -e "AURA_CA_FILE=$d${BS}${CA_FILE}" -- node "$d${BS}${BRIDGE_FILE}"`,
+      "claude mcp list | Select-String aura",
     ].join("\n");
   }
   return [
     ...unixDownload(origin),
-    "claude mcp remove aura -s user 2>/dev/null; claude mcp remove aura -s local 2>/dev/null",
-    `claude mcp add -s user aura -e AURA_MCP_URL=${url} -e AURA_MCP_TOKEN=${token} -e AURA_CA_FILE="$HOME/.aura/${CA_FILE}" -- node "$HOME/.aura/${BRIDGE_FILE}"`,
+    `claude mcp remove aura -s user 2>/dev/null; claude mcp remove aura -s local 2>/dev/null; claude mcp add -s user aura -e AURA_MCP_URL=${url} -e AURA_MCP_TOKEN=${token} -e AURA_CA_FILE="$HOME/.aura/${CA_FILE}" -- node "$HOME/.aura/${BRIDGE_FILE}"`,
+    "claude mcp list | grep aura",
   ].join("\n");
 }
 
@@ -200,4 +201,10 @@ export function connectionState(token: AccessToken, now: number = Date.now()): C
 /** Tokens created from this page (by name) or that an MCP client has used. */
 export function isConnectionToken(token: AccessToken): boolean {
   return Object.values(CLIENT_LABEL).some((label) => token.name.startsWith(label)) || !!token.last_client_name;
+}
+
+/** This user's earlier tokens of the same kind that no app ever used; retired when a new connection is created. */
+export function staleConnectionTokens(tokens: AccessToken[], client: Client, keepId: string): AccessToken[] {
+  const prefix = `${CLIENT_LABEL[client]} on `;
+  return tokens.filter((t) => t.id !== keepId && t.created_by_me && t.status === "active" && t.name.startsWith(prefix) && !t.last_used_at && !t.last_client_at);
 }

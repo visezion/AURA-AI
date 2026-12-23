@@ -18,7 +18,7 @@ import { providersKey } from "../ai/ProvidersTab";
 import {
   CA_FILE, CLIENT_LABEL, NODE_CA_ENV, TRUST_COMMANDS, caUrl, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets,
   claudeCodeBridgeSnippet, claudeDesktopBridgeSnippet, codexBridgeSnippet, connectionState, isConnectionToken, isSelfHostedOrigin, mcpUrl, tokenName, tokenPlan,
-  type Client, type OS,
+  staleConnectionTokens, type Client, type OS,
 } from "./snippets";
 
 export function ConnectionsPage() {
@@ -37,12 +37,21 @@ function SubscriptionCard() {
   const scope = useScope();
   const toast = useToast();
   const create = useCreateAccessToken(scope);
+  const revoke = useRevokeAccessToken(scope);
+  const tokens = useAccessTokens(scope);
   const [result, setResult] = useState<{ client: Client; token: AccessTokenCreated } | null>(null);
   const connect = (client: Client) => {
     const plan = tokenPlan(scope.role);
     create.mutate(
       { name: tokenName(client), role: plan.role, scopes: plan.scopes, expires_in_days: 90 },
-      { onSuccess: (token) => setResult({ client, token }), onError: (e) => toast.error(errorMessage(e)) },
+      {
+        onSuccess: (token) => {
+          setResult({ client, token });
+          // One pending setup per app: this user's earlier tokens of the same kind that never connected are retired.
+          for (const old of staleConnectionTokens(tokens.data ?? [], client, token.id)) revoke.mutate(old.id);
+        },
+        onError: (e) => toast.error(errorMessage(e)),
+      },
     );
   };
   const busy = create.isPending ? (create.variables?.name.startsWith(CLIENT_LABEL.codex) ? "codex" : "claude") : null;

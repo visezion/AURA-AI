@@ -13,6 +13,7 @@ All notable project changes are recorded here. The project has not yet published
 - Settings > Connections shows live status per connection (Connected / Set up, idle / Not connected yet) from the MCP client's self-reported name, recorded on the token at `initialize` (migration `20261231_0024`); the setup dialog turns green when the client connects.
 
 ### Changed
+- Connect Claude setup can no longer be half-run: copied multi-line snippets end with a newline so the last command runs on paste, Claude Code's remove-and-add is a single line followed by `claude mcp list` as a visible check, and creating a new connection retires your earlier tokens of the same kind that never connected.
 - Home shows only the AURA Core dashboard; the Workspace details, At a glance and Getting started sections were removed (the Core activity panel, next steps and module nodes cover them). Icon-rail tooltips stay fully hidden until hover.
 - Navigation reduced to eight entries (Home, Products, Research, Campaigns, Content, Audience, Analytics, Settings); related pages are tabs; all "Not available yet" placeholder modules removed.
 - Mastodon connections request `read:notifications`; existing connections must be reconnected for the inbox.
