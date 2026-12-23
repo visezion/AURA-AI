@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 import app.worker.handlers  # noqa: F401 - registers handlers
+from app.campaigns.cycle import sweep_campaigns
 from app.core.config import get_settings
 from app.core.jobs import execute_job, sweep_stale_jobs
 from app.core.logging import configure_logging
@@ -88,5 +89,14 @@ def sweep_jobs_task() -> int:
     async def _run() -> int:
         async with _runtime() as (session_factory, _):
             return await sweep_stale_jobs(session_factory, get_settings())
+
+    return asyncio.run(_run())
+
+
+@celery_app.task(name="aura.sweep_campaigns")
+def sweep_campaigns_task() -> int:
+    async def _run() -> int:
+        async with _runtime() as (session_factory, _):
+            return await sweep_campaigns(session_factory, get_settings())
 
     return asyncio.run(_run())

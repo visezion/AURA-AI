@@ -34,9 +34,13 @@ AgentFunction = Callable[[RunContext], Awaitable[None]]
 
 
 def agent_implementations() -> dict[str, AgentFunction]:
+    from app.campaigns.director import run_marketing_director
     from app.content.writer import run_content_writer
 
-    return {"content.writer": run_content_writer}
+    return {
+        "content.writer": run_content_writer,
+        "marketing.director": run_marketing_director,
+    }
 
 
 def _outcome(exc: BaseException) -> tuple[str, str]:

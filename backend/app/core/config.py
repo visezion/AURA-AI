@@ -126,6 +126,10 @@ class Settings(BaseSettings):
     publishing_quiet_hours: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}-\d{2}:\d{2}$")
     publishing_max_attempts: int = Field(default=6, ge=1, le=20)
     metrics_collection_days: int = Field(default=7, ge=1, le=30)
+    # --- campaigns (autonomous cycle) ---
+    campaign_cycle_interval_minutes: int = Field(default=60, ge=5, le=1440)
+    campaign_max_drafts_per_cycle: int = Field(default=3, ge=1, le=20)
+    campaign_sweep_batch: int = Field(default=100, ge=1, le=1000)
     # --- feature flag defaults (ADR-025); database rows override these ---
     feature_flag_defaults: dict[str, bool] = Field(default_factory=dict)
     cors_origins: list[str] = Field(

@@ -20,6 +20,7 @@ class Permission(StrEnum):
     AI_MANAGE = "ai:manage"
     CONTENT_APPROVE = "content:approve"
     CHANNEL_MANAGE = "channel:manage"
+    AUTOMATION_MANAGE = "automation:manage"
 
 
 ROLE_PERMISSIONS: dict[MembershipRole, frozenset[Permission]] = {
@@ -33,6 +34,7 @@ ROLE_PERMISSIONS: dict[MembershipRole, frozenset[Permission]] = {
             Permission.AI_MANAGE,
             Permission.CONTENT_APPROVE,
             Permission.CHANNEL_MANAGE,
+            Permission.AUTOMATION_MANAGE,
         }
     ),
     MembershipRole.OPERATOR: frozenset(

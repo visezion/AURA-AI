@@ -24,6 +24,7 @@ celery_app.conf.update(
             "schedule": float(settings.jobs_sweep_interval_seconds),
         },
         "collect-publication-metrics": {"task": "aura.sweep_metrics", "schedule": 900.0},
+        "sweep-campaigns": {"task": "aura.sweep_campaigns", "schedule": 300.0},
         # Placeholder: domain schedules (analytics sync, usage rollups, retention) register here.
     },
 )

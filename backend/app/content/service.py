@@ -998,4 +998,118 @@ async def mark_published(
     )  # fmt: skip
 
 
+# ---------------------------------------------------------------------------- automation hand-off
+SYSTEM_AUTOPILOT = "system:autopilot"
+AUTOPILOT_POLICY_VERSION = "campaign-autopilot/2026.12-v1"
+
+
+async def system_submit_for_review(
+    session: AsyncSession,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    asset_id: UUID,
+    *,
+    actor_user_id: UUID,
+    key: str,
+) -> None:
+    """Move a draft with finished, non-failing QA to ``in_review`` for the campaign automation.
+
+    The caller (campaign cycle) has already authorized the accountable user and policy.
+    """
+    t, w = tenant_id, workspace_id
+    async with tenant_transaction(session, t, w):
+        if await _replayed(session, t, "content.submitted", key, asset_id):
+            return
+        asset = await _load_asset(session, t, w, asset_id, lock=True)
+        if asset.status not in {"draft", "rejected"}:
+            raise ContentError("invalid_state")
+        if asset.qa_status in ("pending", "fail"):
+            raise ContentError("qa_not_submittable")
+        await _bump(session, t, w, asset, asset.version, "in_review")
+        await _audit(session, t, w, actor_user_id, "content.submitted", asset_id, key)
+
+
+async def autopilot_approve(
+    session: AsyncSession,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    asset_id: UUID,
+    *,
+    accountable_user_id: UUID,
+    reasons: list[str],
+    key: str,
+) -> None:
+    """Record an automation approval as actor ``system:autopilot`` with a policy decision.
+
+    The caller evaluates the autopilot policy; this still re-checks QA is not failing and that
+    the asset is in review, so it can never approve failed content.
+    """
+    t, w = tenant_id, workspace_id
+    async with tenant_transaction(session, t, w):
+        if await _replayed(session, t, "content.approved", key, asset_id):
+            return
+        asset = await _load_asset(session, t, w, asset_id, lock=True)
+        if asset.status != "in_review" or asset.current_version_id is None:
+            raise ContentError("invalid_state")
+        if asset.qa_status in (None, "pending", "fail"):
+            raise ContentError("qa_failed")
+        await session.execute(
+            text(
+                "INSERT INTO policy_decisions (id, tenant_id, workspace_id, subject_type, "
+                "subject_id, policy_version, decision, reasons) VALUES (:id, :t, :w, "
+                "'content_version', :s, :p, 'allow', CAST(:r AS jsonb))"
+            ),
+            {
+                "id": uuid4(), "t": t, "w": w, "s": asset.current_version_id,
+                "p": AUTOPILOT_POLICY_VERSION, "r": json.dumps(reasons),
+            },
+        )  # fmt: skip
+        await session.execute(
+            text(
+                "INSERT INTO approvals (id, tenant_id, workspace_id, asset_id, version_id, "
+                "decision, actor_user_id, actor_display, note) VALUES (:id, :t, :w, :a, :v, "
+                "'approved', :u, :n, 'automated approval under the campaign autopilot policy')"
+            ),
+            {
+                "id": uuid4(), "t": t, "w": w, "a": asset_id, "v": asset.current_version_id,
+                "u": accountable_user_id, "n": SYSTEM_AUTOPILOT,
+            },
+        )  # fmt: skip
+        await _bump(session, t, w, asset, asset.version, "approved")
+        await _audit(session, t, w, accountable_user_id, "content.approved", asset_id, key)
+
+
+async def record_policy_denial(
+    session: AsyncSession,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    version_id: UUID,
+    reasons: list[str],
+) -> None:
+    """Record one autopilot ``deny`` decision per (version, reasons); replays are absorbed."""
+    t, w = tenant_id, workspace_id
+    async with tenant_transaction(session, t, w):
+        exists = (
+            await session.execute(
+                text(
+                    "SELECT 1 FROM policy_decisions WHERE tenant_id = :t AND subject_id = :s "
+                    "AND policy_version = :p AND decision = 'deny' AND reasons = CAST(:r AS jsonb)"
+                ),
+                {"t": t, "s": version_id, "p": AUTOPILOT_POLICY_VERSION, "r": json.dumps(reasons)},
+            )
+        ).first()
+        if exists is None:
+            await session.execute(
+                text(
+                    "INSERT INTO policy_decisions (id, tenant_id, workspace_id, subject_type, "
+                    "subject_id, policy_version, decision, reasons) VALUES (:id, :t, :w, "
+                    "'content_version', :s, :p, 'deny', CAST(:r AS jsonb))"
+                ),
+                {
+                    "id": uuid4(), "t": t, "w": w, "s": version_id,
+                    "p": AUTOPILOT_POLICY_VERSION, "r": json.dumps(reasons),
+                },
+            )  # fmt: skip
+
+
 __all__ = ["QAPolicy"]

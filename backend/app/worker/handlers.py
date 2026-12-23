@@ -1,6 +1,7 @@
 """Job handler registrations. Domain features register their handlers by importing here."""
 
 import app.agents.jobs  # noqa: E402,F401 - registers agent.run
+import app.campaigns.cycle  # noqa: F401 - registers campaign.cycle
 import app.publishing.handlers  # noqa: F401 - registers publish.* handlers
 from app.core.jobs import JobContext, register_handler
 

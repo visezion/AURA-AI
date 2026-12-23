@@ -93,7 +93,15 @@ async def knowledge_retrieve(context: RunContext, args: Mapping[str, Any]) -> To
     return ToolResult(chunks, {"retrieval": "ok", "chunks": len(chunks)})
 
 
+async def campaign_performance(context: RunContext, args: Mapping[str, Any]) -> ToolResult:
+    """Aggregated publication metrics for the run's campaign (read-only, scoped)."""
+    from app.campaigns.service import performance_for_agent
+
+    return await performance_for_agent(context)
+
+
 TOOLS: dict[str, ToolFunction] = {
     "product.profile": product_profile,
     "knowledge.retrieve": knowledge_retrieve,
+    "campaign.performance": campaign_performance,
 }

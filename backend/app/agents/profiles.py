@@ -37,6 +37,21 @@ PROFILES: dict[str, AgentProfile] = {
             max_steps=12,
         ),
         AgentProfile(
+            key="marketing.director",
+            version=1,
+            purpose="Propose a campaign strategy (messages, themes, cadence) from grounded data.",
+            allowed_tools=frozenset(
+                {"product.profile", "knowledge.retrieve", "campaign.performance"}
+            ),
+            task_class="campaign_strategy",
+            capabilities=(Capability.TEXT, Capability.JSON_OUTPUT),
+            data_classification=DataClassification.INTERNAL,
+            max_output_tokens=2000,
+            step_timeout_seconds=180.0,
+            max_steps=10,
+            temperature=0.3,
+        ),
+        AgentProfile(
             key="content.reviewer",
             version=1,
             purpose="Advisory review of a draft; can only add warnings.",
