@@ -118,8 +118,8 @@ body::after {
   .sidebar .nav-item.active svg { color: var(--cyan); filter: drop-shadow(0 0 6px rgba(25, 230, 193, 0.9)); }
   :root[data-theme="light"] .sidebar .nav-item.active { color: #00796b; background: rgba(0, 170, 150, 0.14); }
   :root[data-theme="light"] .sidebar .nav-item.active svg { color: #00796b; filter: none; }
-  .sidebar .nav-item .label { display: block; position: absolute; left: calc(100% + 16px); top: 50%; translate: 0 -50%; padding: 0.4rem 0.8rem; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--border); color: var(--text); font-size: 0.85rem; font-weight: 650; white-space: nowrap; opacity: 0; pointer-events: none; transform: translateX(-8px) scale(0.96); transition: opacity 0.2s var(--ease), transform 0.25s var(--spring); box-shadow: 0 10px 26px -10px rgba(0, 0, 0, 0.6); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-  .sidebar .nav-item:hover .label, .sidebar .nav-item:focus-visible .label { opacity: 1; transform: none; }
+  .sidebar .nav-item .label { display: block; position: absolute; left: calc(100% + 16px); top: 50%; translate: 0 -50%; padding: 0.4rem 0.8rem; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--border); color: var(--text); font-size: 0.85rem; font-weight: 650; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(-8px) scale(0.96); transition: opacity 0.2s var(--ease), transform 0.25s var(--spring), visibility 0s linear 0.2s; box-shadow: 0 10px 26px -10px rgba(0, 0, 0, 0.6); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .sidebar .nav-item:hover .label, .sidebar .nav-item:focus-visible .label { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
   .sidebar .nav-item .soon { display: none; }
   .content:has(.core) { max-width: 1500px; }
 }
