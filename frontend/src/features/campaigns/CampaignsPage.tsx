@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { errorMessage } from "../../api/client";
 import type { Product } from "../../api/types";
 import { useSubmitKey } from "../../api/useSubmitKey";
@@ -17,7 +17,12 @@ const STATUSES: CampaignStatus[] = ["draft", "active", "paused", "completed", "a
 export function CampaignsPage() {
   const scope = useScope();
   const [status, setStatus] = useState<CampaignStatus | "">("");
-  const [creating, setCreating] = useState(false);
+  // ?new=1 (from the home command bar) opens the create dialog once.
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(() => params.get("new") === "1" && canWriteContent(scope.role));
+  useEffect(() => {
+    if (params.has("new")) { const next = new URLSearchParams(params); next.delete("new"); setParams(next, { replace: true }); }
+  }, [params, setParams]);
   const list = useCampaigns(scope, status);
   const productsQuery = useProducts(scope, "active");
   const products: Product[] = useMemo(() => productsQuery.data?.pages.flatMap((p) => p.items) ?? [], [productsQuery.data]);

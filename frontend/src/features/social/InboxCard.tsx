@@ -69,7 +69,7 @@ export function EngagementRow({ item, products, canWrite, onDone }: { item: Enga
   );
 }
 
-function ViewAll({ open, onClose, products, canWrite }: { open: boolean; onClose: () => void; products: Product[]; canWrite: boolean }) {
+export function InboxDialog({ open, onClose, products, canWrite }: { open: boolean; onClose: () => void; products: Product[]; canWrite: boolean }) {
   const scope = useScope();
   const [filter, setFilter] = useState<InboxFilter>(EMPTY_FILTER);
   const [limit, setLimit] = useState(25);
@@ -124,7 +124,7 @@ export function InboxCard({ products, canWrite }: { products: Product[]; canWrit
           {items.map((item) => <EngagementRow key={item.id} item={item} products={products} canWrite={canWrite} />)}
         </ul>
       )}
-      <ViewAll open={all} onClose={() => setAll(false)} products={products} canWrite={canWrite} />
+      <InboxDialog open={all} onClose={() => setAll(false)} products={products} canWrite={canWrite} />
     </Card>
   );
 }

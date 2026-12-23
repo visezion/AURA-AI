@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
 import type { NavEntry } from "./nav";
 
 /** "Jump to" palette: filters the same data-driven navigation list the sidebar uses. Navigation only, no API calls. */
-export function CommandPalette({ open, entries, onClose }: { open: boolean; entries: NavEntry[]; onClose: () => void }) {
-  const [query, setQuery] = useState("");
+export function CommandPalette({ open, entries, onClose, initialQuery = "" }: { open: boolean; entries: NavEntry[]; onClose: () => void; initialQuery?: string }) {
+  const [query, setQuery] = useState(initialQuery);
+  useEffect(() => { if (open) setQuery(initialQuery); }, [open, initialQuery]);
   const navigate = useNavigate();
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();

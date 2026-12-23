@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, tenantPath, workspacePath } from "../../api/client";
 import type { AiPolicy, ContentPage, Member, ProductPage, Publication, Workspace } from "../../api/types";
-import { useIdentity } from "../../auth/AuthProvider";
 import { Badge, Card, formatDate, Skeleton } from "../../components/ui";
 import { useScope, useTenancy } from "../../tenancy/TenancyProvider";
 import { analyticsKeys, rangeDays, useSites, type SiteSummary } from "../analytics/api";
@@ -11,7 +10,8 @@ import { ApprovalsCard } from "./ApprovalsCard";
 import { canWriteContent } from "../content/logic";
 import { InboxCard } from "../social/InboxCard";
 import { RecentRunsCard } from "../oversight/AgentRuns";
-import { useEmergencyStops } from "../settings/EmergencySettings";
+import { CoreDashboard } from "./CoreDashboard";
+import { useAutopilot } from "./autopilot";
 
 function Stat({ label, to, query, render, hint }: { label: string; to: string; query: { isPending: boolean; isError: boolean; data: unknown }; render: (data: never) => ReactNode; hint?: string }) {
   return (
@@ -23,17 +23,9 @@ function Stat({ label, to, query, render, hint }: { label: string; to: string; q
   );
 }
 
-function greetingFor(hour: number): string {
-  if (hour < 5) return "Good evening";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
-
 /** Calm "mission control": everything below is derived from the queries this page already makes. */
 export function CommandCenter() {
   const scope = useScope();
-  const identity = useIdentity();
   const { isAdmin } = useTenancy();
   const products = useQuery({ queryKey: ["products", scope.tenantId, scope.workspaceId, "count"], queryFn: ({ signal }) => api<ProductPage>("GET", workspacePath(scope.tenantId, scope.workspaceId, "/products"), { signal, query: { status: "active", limit: 100 } }) });
   const workspaces = useQuery({ queryKey: ["workspaces", scope.tenantId], queryFn: ({ signal }) => api<Workspace[]>("GET", tenantPath(scope.tenantId, "/workspaces"), { signal }) });
@@ -44,7 +36,6 @@ export function CommandCenter() {
     queryKey: ["publications", scope.tenantId, scope.workspaceId, "upcoming"],
     queryFn: ({ signal }) => api<Publication[]>("GET", workspacePath(scope.tenantId, scope.workspaceId, "/publications"), { signal, query: { from: new Date().toISOString(), status: "scheduled" } }),
   });
-  const stops = useEmergencyStops(scope.tenantId, isAdmin);
   const campaigns = useQuery({ queryKey: ["campaigns", scope.tenantId, scope.workspaceId, "count", "active"], queryFn: ({ signal }) => api<{ items: unknown[] }>("GET", workspacePath(scope.tenantId, scope.workspaceId, "/campaigns"), { signal, query: { status: "active", limit: 100 } }) });
   const newLeads = useQuery({ queryKey: ["leads", scope.tenantId, scope.workspaceId, "count", "new"], queryFn: ({ signal }) => api<{ items: unknown[] }>("GET", workspacePath(scope.tenantId, scope.workspaceId, "/leads"), { signal, query: { stage: "new", limit: 100 } }) });
   const sites = useSites(scope);
@@ -58,31 +49,18 @@ export function CommandCenter() {
   const pageviews = { isPending: summaries.some((q) => q.isPending), isError: summaries.some((q) => q.isError), data: summaries.reduce((sum, q) => sum + (q.data?.totals.pageviews ?? 0), 0) };
 
   const restricted = <span className="stat-value muted">Admins only</span>;
-  const engaged = (stops.data?.length ?? 0) > 0;
-  const orb = !isAdmin || stops.isPending || stops.isError
-    ? { cls: "unknown", state: isAdmin ? "Checking" : "Supervised", note: isAdmin ? "Reading emergency-stop state" : "Emergency-stop state is visible to admins" }
-    : engaged ? { cls: "stopped", state: "Stopped", note: "Emergency stop active" } : { cls: "", state: "Running", note: "No emergency stop engaged" };
-  const firstName = (identity.display_name || identity.email || "").split(/[\s@]/)[0];
-  const reviewCount = review.data ? (review.data.next_cursor ? `${review.data.items.length}+` : String(review.data.items.length)) : null;
+  const autopilot = useAutopilot();
   const nextPosts = (upcoming.data ?? []).slice().sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? "")).slice(0, 5);
 
   return (
     <>
-      <section className="mc-hero" aria-label="Overview">
-        <div>
-          <h1 className="mc-hello"><span className="sr-only">Command Center. </span>{greetingFor(new Date().getHours())}{firstName ? <>, <span>{firstName}</span></> : null}</h1>
-          <p className="mc-sub">{scope.tenantName} / {scope.workspaceName}</p>
-        </div>
-        <Link to={isAdmin ? "/settings/emergency" : "/settings"} className="orb-card glass" aria-label={`Autopilot status: ${orb.state}. ${orb.note}`}>
-          <span className={`orb ${orb.cls}`} aria-hidden="true" />
-          <span><span className="orb-label block">Autopilot</span><span className="orb-state block">{orb.state}</span><span className="muted small block">{orb.note}</span></span>
-        </Link>
-      </section>
-      {engaged && (
+      <CoreDashboard />
+      {autopilot.state === "stopped" && (
         <div className="notice notice-danger" role="alert">
-          Emergency stop active: {stops.data?.map((s) => s.capability).join(", ")}. <Link to="/settings/emergency">Manage</Link>
+          Emergency stop active: {autopilot.capabilities.join(", ")}. <Link to="/settings/emergency">Manage</Link>
         </div>
       )}
+      <h2 className="mc-section" id="details">Workspace details</h2>
       <div className="mc-grid">
         <ApprovalsCard review={review} />
         <Card title="Upcoming posts" className="wide" actions={<Link to="/calendar" className="small">Open calendar</Link>}>
@@ -95,14 +73,6 @@ export function CommandCenter() {
           )}
         </Card>
         <InboxCard products={(products.data?.items ?? []).map((p) => ({ id: p.id, name: p.name }))} canWrite={canWriteContent(scope.role)} />
-        <Card title="AI brain" className="narrow" actions={<Link to="/settings/ai" className="small">Manage</Link>}>
-          {!isAdmin ? <p className="muted">AI provider status is visible to admins.</p> : policy.isPending ? <Skeleton lines={2} label="Loading AI status" /> : policy.isError ? <p className="muted">Unavailable right now.</p> : (
-            <>
-              <p><Badge tone={policy.data.zero_cost_mode ? "success" : "warning"}>Zero-cost mode {policy.data.zero_cost_mode ? "on" : "off"}</Badge></p>
-              <p className="muted">{policy.data.monthly_spend_cap_usd ? `Spent $${policy.data.month_spend_usd} of a $${policy.data.monthly_spend_cap_usd} monthly cap.` : `Spent $${policy.data.month_spend_usd} this month. No spend cap set.`}</p>
-            </>
-          )}
-        </Card>
         <Card title="Recent agent runs" className="wide">
           <RecentRunsCard />
         </Card>

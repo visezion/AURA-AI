@@ -1,6 +1,6 @@
 import { Sparkles } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { errorMessage } from "../../api/client";
 import type { ContentChannel, ContentFormat, ContentStatus, Product, QaStatus } from "../../api/types";
 import { useSubmitKey } from "../../api/useSubmitKey";
@@ -24,8 +24,20 @@ function useProductNames() {
 
 export function ContentListPage() {
   const scope = useScope();
-  const [filters, setFilters] = useState<ContentFilters>({ product_id: "", status: "", channel: "" });
-  const [generating, setGenerating] = useState(false);
+  // Deep links from the home command bar: ?status=in_review filters, ?new=1&goal=... opens the generate dialog prefilled.
+  const [params, setParams] = useSearchParams();
+  const initialStatus = params.get("status") as ContentStatus | null;
+  const [filters, setFilters] = useState<ContentFilters>({ product_id: "", status: initialStatus && STATUSES.includes(initialStatus) ? initialStatus : "", channel: "" });
+  const [generating, setGenerating] = useState(() => params.get("new") === "1" && canWriteContent(scope.role));
+  const [presetGoal] = useState(() => params.get("goal") ?? "");
+  useEffect(() => {
+    if (params.has("new") || params.has("goal")) {
+      const next = new URLSearchParams(params);
+      next.delete("new");
+      next.delete("goal");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
   const { products } = useProductNames();
   const list = useContentList(scope, filters);
   const names = useMemo(() => new Map(products.map((p) => [p.id, p.name])), [products]);
@@ -90,7 +102,7 @@ export function ContentListPage() {
           </>
         )}
       </Card>
-      {generating && <GenerateDialog products={products} onClose={() => setGenerating(false)} />}
+      {generating && <GenerateDialog products={products} presetGoal={presetGoal} onClose={() => setGenerating(false)} />}
     </>
   );
 }
@@ -99,14 +111,14 @@ export function QaBadge({ status }: { status: QaStatus }) {
   return <Badge tone={status === "pass" ? "success" : status === "warn" ? "warning" : status === "pending" ? "neutral" : "danger"}>QA {status}</Badge>;
 }
 
-function GenerateDialog({ products, onClose }: { products: Product[]; onClose: () => void }) {
+function GenerateDialog({ products, presetGoal = "", onClose }: { products: Product[]; presetGoal?: string; onClose: () => void }) {
   const scope = useScope();
   const key = useSubmitKey();
   const [chosenProduct, setProductId] = useState("");
   const productId = chosenProduct || (products[0]?.id ?? "");
   const [channel, setChannel] = useState<ContentChannel>("mastodon");
   const [format, setFormat] = useState<ContentFormat>("post");
-  const [goal, setGoal] = useState("");
+  const [goal, setGoal] = useState(presetGoal);
   const [brief, setBrief] = useState("");
   const [count, setCount] = useState("3");
   const [runId, setRunId] = useState<string | null>(null);
