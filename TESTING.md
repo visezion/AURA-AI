@@ -4,6 +4,12 @@
 
 Status date: 2026-12-23
 
+## 2026-12-23 growth view
+
+- `backend/tests/test_growth.py` (rate/untracked rules) and `backend/tests/integration/test_postgres_growth.py` (6 live tests against local PostgreSQL 18, database `aura_test_growth`, dropped afterwards): aggregation on seeded data, product filter, period filter (including denominator-zero rates), untracked workspace reports "not tracked" and no rates, viewer can read, org B (1000x data) never appears in org A, cross-tenant and cross-workspace requests denied, platform business summary works for a platform admin and is rejected for a tenant member. Command: `AURA_TEST_*_DATABASE_URL=... "D:/AURA AI/.venv314/Scripts/python.exe" -m pytest -q tests/integration/test_postgres_growth.py` (6 passed).
+- Frontend: `npm run check` (contract and type shape OK), `npx vitest run` (growth.test.tsx: unavailable renders as "Not tracked", real zero as 0, rates hidden when the denominator is 0), `npm run build`.
+- Not run: CI, the HTTP route layer end to end (service functions are tested directly), browser rendering.
+
 ## 2026-12-23 real MailBridge flow on the LAN server (local Ollama brain)
 
 Throwaway Keycloak user and `aura-e2e-*` org on https://172.16.43.152, driven through the public API with the same calls the console makes (script kept outside the repo; org and user deleted afterwards). Brain added exactly as the Connections "Use the free local model" button does it (catalog → probe → save discovered models → assign agents).

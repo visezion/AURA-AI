@@ -2,6 +2,12 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — executive growth view
+
+### Added
+- Analytics > Growth (`/analytics/growth`): acquisition funnel and business metrics for the current workspace with a product filter and a 7/30/90-day period, from `GET /tenants/{t}/workspaces/{w}/growth/summary` (viewer role can read). Computed only from recorded events (website visitors, tracked-link clicks, signup-form prospects, lead stages, campaigns, posts, channels, AI usage, agent runs). Trial, activated, paying, retained customers and revenue are explicitly "Not tracked" with a how-to; rates appear only when both sides are real and the denominator is above zero.
+- Platform admin "AURA business" tab (`GET /admin/business-summary`, migration `20261231_0027`): organization, workspace, member and subscription-state counts via a SECURITY DEFINER function; beta requests, revenue and per-organization activity are listed as not tracked.
+
 ## 2026-12-23 — zero-click local AI, working local brain
 
 ### Added

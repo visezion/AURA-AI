@@ -4,6 +4,8 @@ Status date: 2026-12-23
 
 ## Current status
 
+- Growth view (2026-12-23, branch work, not merged): Analytics > Growth and the platform "AURA business" summary compute only from recorded data; untracked stages and revenue are shown as "Not tracked". Local tests pass (see `TESTING.md`); not run in CI.
+
 - Latest (2026-12-23): all Round 1–3 modules, AI brains, personal access tokens + MCP server and the liquid-glass console are merged on `main` and deployed on the LAN self-host server.
 - Automated tests (local): 434 unit passed; live PostgreSQL suite 564 passed / 5 skipped; console contract check, 48 Vitest tests and build pass.
 - Deployment: `deploy-selfhost.sh` runs cleanly on Docker 29 / Compose v5; smoke, login (TOTP), real-model AI, MCP, embedding, backup-restore, load and monitoring drills pass (see `TESTING.md`).

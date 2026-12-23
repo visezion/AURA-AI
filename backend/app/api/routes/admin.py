@@ -1,6 +1,6 @@
 """Platform administration API. Operational metadata only; never tenant content."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -246,6 +246,41 @@ class SystemHealth(BaseModel):
 @router.get("/system/health", response_model=SystemHealth)
 async def system_health(admin: Reader, session: Session) -> dict:
     return await service.system_health(session, admin)
+
+
+class BusinessSummary(BaseModel):
+    organizations_total: int
+    organizations_active: int
+    organizations_suspended: int
+    organizations_created_in_period: int
+    workspaces_total: int
+    members_total: int
+    members_joined_in_period: int
+    subscriptions_trial: int
+    subscriptions_active: int
+    subscriptions_grace: int
+    subscriptions_suspended: int
+    subscriptions_expired: int
+    subscriptions_with_provider: int
+    period_from: datetime
+    period_to: datetime
+    not_tracked: list[str]
+
+
+@router.get("/business-summary", response_model=BusinessSummary)
+async def business_summary(
+    admin: Reader, session: Session, days: Annotated[int, Query(ge=1, le=365)] = 30
+) -> dict:
+    now = datetime.now(UTC)
+    since = now - timedelta(days=days)
+    data = await service.business_summary(session, admin, since)
+    return {
+        **data,
+        "period_from": since,
+        "period_to": now,
+        # Honest gaps: no table records these today.
+        "not_tracked": ["beta_requests", "revenue", "organization_activity"],
+    }
 
 
 class DeadLetter(BaseModel):

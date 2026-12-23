@@ -14,6 +14,7 @@ Status date: 2026-12-23
 | AURA-015 | Tenant-scoped object storage adapter | Testing | AURA-011, AURA-012 | Local/S3 adapters + ClamAV; no HTTP upload routes yet |
 | AURA-019 | Durable tenant jobs, emergency stop, flags, observability, rate limits, TLS and backups | Testing | AURA-012 | Unit tests pass; Compose, Celery broker, Caddy and backup scripts unexecuted |
 
+| AURA-GROWTH | Executive growth view (Analytics > Growth) and platform business summary | Testing | AURA-024, analytics, email leads | Unit, live PostgreSQL (incl. cross-tenant denial) and frontend tests pass locally; not run in CI yet |
 | AURA-021 | Knowledge ingestion and grounded retrieval | Testing | AURA-015, AURA-019 | Live PostgreSQL tests pass locally |
 | AURA-022 | Agent runtime, Content Agent, QA and approvals | Testing | AURA-010, AURA-021 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
 | AURA-023 | Secret store, Mastodon/Bluesky publishing and metrics | Testing | AURA-022 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |

@@ -15,6 +15,7 @@ import { ContentListPage } from "./features/content/ContentListPage";
 import { AdminPage } from "./features/admin/AdminPage";
 import { useAdminProbe } from "./features/admin/api";
 import { AnalyticsHub } from "./features/analytics/AnalyticsHub";
+import { GrowthPage } from "./features/analytics/GrowthPage";
 import { CampaignDetailPage } from "./features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "./features/campaigns/CampaignsPage";
 import { EmailPage } from "./features/email/EmailPage";
@@ -24,7 +25,7 @@ import { LeadsPage } from "./features/leads/LeadsPage";
 import { CompetitorsPage, MarketIntelligencePage, SeoPage } from "./features/research/ResearchPages";
 import { BillingSettings, SupportAccessSettings } from "./features/settings/BillingSettings";
 import { CalendarPage } from "./features/publishing/CalendarPage";
-import { AUDIENCE_TABS, CONTENT_TABS, RESEARCH_TABS, SectionTabs } from "./routes/SectionTabs";
+import { ANALYTICS_TABS, AUDIENCE_TABS, CONTENT_TABS, RESEARCH_TABS, SectionTabs } from "./routes/SectionTabs";
 import { ChannelsSettings } from "./features/settings/ChannelsSettings";
 import { ProductDetailPage } from "./features/products/ProductDetailPage";
 import { ProductsPage } from "./features/products/ProductsPage";
@@ -99,7 +100,10 @@ function AuthedRoutes() {
             <Route path="calendar" element={<CalendarPage />} />
           </Route>
           <Route path="content/:contentId" element={<ContentDetailPage />} />
-          <Route path="analytics" element={<AnalyticsHub />} />
+          <Route element={<SectionTabs label="Analytics sections" tabs={ANALYTICS_TABS} />}>
+            <Route path="analytics" element={<AnalyticsHub />} />
+            <Route path="analytics/growth" element={<GrowthPage />} />
+          </Route>
           <Route path="campaigns" element={<CampaignsPage />} />
           <Route path="campaigns/:campaignId" element={<CampaignDetailPage />} />
           <Route element={<SectionTabs label="Research sections" tabs={RESEARCH_TABS} />}>

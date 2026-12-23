@@ -26,3 +26,5 @@ Admins have no content path. `support_access_grants` (tenant RLS) models a reque
 ## Endpoints
 
 All under `/api/v1/admin` and require an authenticated platform admin; mutations require `Idempotency-Key` and a `reason` (3-500 chars): tenants (list/get/suspend/reactivate/plan), users, feature-flags, emergency-stop, system/health, jobs/dead-letter and jobs/{id}/retry, announcements, audit, tenants/{id}/support-access. Public: `GET /api/v1/announcements/active`, `GET /api/v1/plans`.
+
+The `GET /api/v1/admin/business-summary?days=` endpoint (readonly and above, migration `20261231_0027`) returns counts only: organizations (total, active, suspended, new), workspaces, members and subscription-state counts. Beta requests, revenue and per-organization activity are not recorded and are reported as not tracked.

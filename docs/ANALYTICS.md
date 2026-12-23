@@ -94,6 +94,34 @@ metrics per channel, 20 clicks, 30 visits (and two or more channels or campaigns
 product-scoped, so engagement stays workspace-wide when `product_id` is given. Code entry point:
 `app.analytics.insights.channel_performance(session, tenant_id, workspace_id, product_id, since)`.
 
+## Growth summary (executive view)
+
+`GET /api/v1/tenants/{t}/workspaces/{w}/growth/summary?product_id&from&to` (role `workspace:read`, so
+viewers can read; no new table, audit or metering: it is a read of existing tenant-scoped rows under
+forced RLS). Tenant owner: organization; export/deletion follow the source tables. All profiles.
+UI: Analytics > Growth. Every metric returns `status` (`ok`, `not_tracked`, `unavailable`), `source`,
+period or `snapshot`, `scope` (`product` or `workspace`) and, when not tracked, a `how_to`.
+
+| Metric | Source | Notes |
+| --- | --- | --- |
+| Website visitors, pageviews | `analytics_daily` + live `analytics_events` | not tracked without a site; visitors are summed daily uniques |
+| Tracked-link clicks | `analytics_attribution_daily` (kind link) | not tracked without a link; hourly rollup |
+| Interested prospects | `contacts` (source `signup_form`) with a granted consent in the period | product filter via the signup form of the confirm token |
+| Leads, qualified, customers won | `leads` created in the period, by current stage | qualified = qualified, contacted or won; won is the only customer signal |
+| Active campaigns | `campaigns` status active, as of now | |
+| Posts published, channel performance | `publications`, latest `metric_observations` | workspace-wide (publications have no product) |
+| AI requests, tokens, cost estimate | `ai_requests` | workspace-wide; `certain=false` when any request is unpriced or an estimate |
+| Agent runs succeeded/failed/blocked | `agent_runs` | product filter applies |
+| Trial, activated, paying, retained, revenue | none | always "Not tracked": leads carry no value, product customers are not recorded |
+
+Rates (visitors to signups, qualification, win) are returned `unavailable` unless numerator and
+denominator are `ok` and the denominator is above zero. The tenant's own AURA billing subscription
+is not a signal about its product's customers and is not used.
+
+Platform admins also get `GET /api/v1/admin/business-summary?days=` (`admin_business_summary`,
+migration `20261231_0027`): organization, workspace, member and subscription-state counts only.
+Beta requests, revenue and per-organization activity are not recorded and are listed as not tracked.
+
 ## Operations
 
 * Migration `20261226_0017`; SECURITY DEFINER lookups: `analytics_resolve_site`,

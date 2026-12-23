@@ -245,6 +245,18 @@ async def system_health(session: AsyncSession, admin: AdminContext) -> dict[str,
     }
 
 
+async def business_summary(
+    session: AsyncSession, admin: AdminContext, since: datetime
+) -> dict[str, Any]:
+    """Platform-wide counts only (organizations, members, subscriptions); no tenant content."""
+    rows = await _call(
+        session,
+        "SELECT * FROM admin_business_summary(:a, :s)",
+        {"a": admin.user_id, "s": since},
+    )
+    return dict(rows[0]._mapping)
+
+
 async def list_dead_letters(session: AsyncSession, admin: AdminContext, limit: int) -> list[Any]:
     return await _call(
         session, "SELECT * FROM admin_list_dead_letters(:a, :l)", {"a": admin.user_id, "l": limit}
