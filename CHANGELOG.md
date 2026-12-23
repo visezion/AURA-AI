@@ -2,6 +2,11 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — worker-loss recovery (ADR-055)
+
+### Fixed
+- Background agent work now survives a worker restart. `docker compose restart worker` no longer strands research runs in `running`: `worker` has a 300 s `stop_grace_period` (beat 15 s), running jobs heartbeat so a lost worker is detected in about 4 minutes instead of 15, a lost `research.run` is retried once on a fresh agent run (`<key>:retry1`), and a second loss, or any lost `agent.run`, settles the run as `failed` / `interrupted` with its quota reservation released and an audit event. Migration `20261231_0030` extends `sweep_stale_jobs`.
+
 ## 2026-12-23 — executive growth view
 
 ### Added

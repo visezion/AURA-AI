@@ -484,6 +484,7 @@ async def _enqueue(
     await enqueue_job(
         session, tenant_id, workspace_id, JOB_TYPE, {"research_run_id": str(run_id)},
         f"research-run:{run_id}", actor_user_id=actor,
+        max_attempts=2,  # the original delivery plus one automatic retry after worker loss
     )  # fmt: skip
 
 

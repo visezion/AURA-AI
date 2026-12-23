@@ -87,6 +87,10 @@ class Settings(BaseSettings):
     jobs_slot_ttl_seconds: int = Field(default=900, ge=30, le=86400)
     jobs_sweep_interval_seconds: int = Field(default=60, ge=5, le=3600)
     jobs_stale_after_seconds: int = Field(default=120, ge=10, le=86400)
+    # A running job whose heartbeat (jobs.updated_at, touched every jobs_heartbeat_seconds while
+    # the handler runs) is older than this is treated as worker-lost by the sweeper.
+    jobs_heartbeat_seconds: int = Field(default=30, ge=1, le=300)
+    jobs_running_stale_seconds: int = Field(default=240, ge=30, le=86400)
     worker_metrics_port: int | None = Field(default=None, ge=1024, le=65535)
     # --- object storage (ADR-015/022) ---
     storage_backend: str = Field(default="local", pattern="^(local|s3)$")

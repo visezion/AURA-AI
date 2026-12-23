@@ -161,7 +161,41 @@ async def execute_agent_run(
     await _finish(context, run_id, row.requested_by_user_id, status, code)
 
 
-@register_handler("agent.run", capability=StopCapability.AI, max_attempts=1)
+async def settle_interrupted_agent_run(context: JobContext) -> None:
+    """Dead-letter hook: a run left queued/running by a lost worker becomes failed/interrupted.
+
+    ``agent.run`` is deliberately not auto-retried: callers (the console, campaign slots) hold
+    the run id and the implementations persist drafts keyed by it, so a new run would orphan
+    them. Campaign slots re-request generation on their own bounded retry loop; users can run
+    again."""
+    run_id = UUID(str(context.payload["run_id"]))
+    async with context.session_factory() as session:
+        async with tenant_transaction(session, context.tenant_id, context.workspace_id):
+            row = (
+                await session.execute(
+                    text(
+                        "SELECT status, requested_by_user_id FROM agent_runs WHERE id = :id "
+                        "AND tenant_id = :t AND workspace_id = :w"
+                    ),
+                    {"id": run_id, "t": context.tenant_id, "w": context.workspace_id},
+                )
+            ).one_or_none()
+    if row is not None and row.status in ("queued", "running"):
+        await _finish(context, run_id, row.requested_by_user_id, "failed", "interrupted")
+
+
+async def finish_agent_run(
+    context: JobContext, run_id: UUID, actor: UUID, status: str, code: str | None
+) -> None:
+    await _finish(context, run_id, actor, status, code)
+
+
+@register_handler(
+    "agent.run",
+    capability=StopCapability.AI,
+    max_attempts=1,
+    on_dead_letter=settle_interrupted_agent_run,
+)
 async def handle_agent_run(context: JobContext) -> None:
     await execute_agent_run(context)
 
