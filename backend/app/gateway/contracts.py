@@ -117,6 +117,9 @@ class GatewayRequest(BaseModel):
     latency_target: LatencyTarget = LatencyTarget.BALANCED
     quality_target: QualityTarget = QualityTarget.STANDARD
     idempotency_key: str = Field(min_length=1, max_length=120)
+    # Optional JSON Schema for structured output. Connectors that support constrained decoding
+    # (Ollama ``format``) enforce it; others still get JSON mode and callers validate.
+    json_schema: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _text_is_implied(self) -> GatewayRequest:

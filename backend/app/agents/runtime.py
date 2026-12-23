@@ -238,6 +238,7 @@ class RunContext:
         *,
         profile: AgentProfile | None = None,
         max_output_tokens: int | None = None,
+        json_schema: dict[str, Any] | None = None,
     ) -> GatewayResult:
         """One gateway call under ``profile`` (default: the run's profile), JSON output."""
         used = profile or self.profile
@@ -256,6 +257,7 @@ class RunContext:
                 temperature=used.temperature,
                 quality_target=used.quality_target,
                 idempotency_key=f"agent:{self.run_id}:{seq}",
+                json_schema=json_schema,
             )
             async with self.session_factory() as session:
                 result = await self.gateway.generate(session, self.identity, request)

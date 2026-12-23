@@ -553,7 +553,9 @@ def assert_wire_contract(ep: Endpoint) -> None:
     assert chats
     for request in chats:
         body = request.body
-        assert body["stream"] is False and body["format"] == "json"
+        # Agents send their output JSON Schema (structured outputs); plain JSON mode otherwise.
+        fmt = body["format"]
+        assert body["stream"] is False and (fmt == "json" or fmt.get("type") == "object")
         assert body["options"]["num_ctx"] >= 4096 and body["options"]["num_predict"] > 0
         assert body["messages"][0]["role"] == "system"
     writer = next(r for r in chats if "AURA Content Agent" in r.body["messages"][0]["content"])

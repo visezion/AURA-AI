@@ -20,6 +20,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.agents.output import conform, schema_for
 from app.agents.runtime import RunContext, RunError, parse_model_json
 from app.gateway.contracts import Message
 from app.knowledge.safefetch import FetchError, normalize_page_url, validate_url_syntax
@@ -233,7 +234,7 @@ def _normalize_for_quote(value: str) -> str:
 
 def parse_output(raw: Any, kind: str) -> tuple[ResearchOutput | None, list[str]]:
     try:
-        parsed = ResearchOutput.model_validate(raw)
+        parsed = ResearchOutput.model_validate(conform(raw, ResearchOutput))
     except ValidationError as exc:
         return None, [f"{'.'.join(map(str, e['loc']))}: {e['type']}" for e in exc.errors()[:8]]
     errors: list[str] = []
@@ -363,7 +364,7 @@ async def run_research(ctx: RunContext) -> None:
         kind, focus and str(focus), public_profile, evidence,
         [{k: c[k] for k in ("name", "website")} for c in competitors], nonce,
     )  # fmt: skip
-    result = await ctx.llm(f"research.{kind}", messages)
+    result = await ctx.llm(f"research.{kind}", messages, json_schema=schema_for(ResearchOutput))
     parsed, errors = _parse(result, kind)
     if parsed is None or errors:
         repair = [
@@ -378,7 +379,9 @@ async def run_research(ctx: RunContext) -> None:
                 + ". Return corrected JSON only, following the same rules.",
             ),
         ]  # fmt: skip
-        result = await ctx.llm(f"research.{kind}.repair", repair)
+        result = await ctx.llm(
+            f"research.{kind}.repair", repair, json_schema=schema_for(ResearchOutput)
+        )
         parsed, errors = _parse(result, kind)
         if parsed is None or errors:
             raise RunError("invalid_model_output")

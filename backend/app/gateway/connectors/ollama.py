@@ -89,7 +89,9 @@ class OllamaConnector(HttpConnectorBase):
             # which would drop the system prompt; use the window the router validated.
             body["options"]["num_ctx"] = call.context_tokens
         if call.json_output:
-            body["format"] = "json"
+            # Ollama constrains decoding to a JSON Schema when one is given (small local models
+            # otherwise drift from the requested shape, e.g. hoisting nested keys).
+            body["format"] = dict(call.json_schema) if call.json_schema else "json"
         return body
 
     async def generate(self, target: ProviderTarget, call: ConnectorCall) -> ConnectorOutput:

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.agents.output import conform, schema_for
 from app.agents.profiles import PROFILES
 from app.agents.runtime import RunBlocked, RunContext, RunError, parse_model_json
 from app.agents.tools import fallback_sanitize, load_sanitizer
@@ -69,6 +70,9 @@ class DraftOutput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     items: list[DraftItemModel] = Field(min_length=1, max_length=5)
+
+
+DRAFT_SCHEMA = schema_for(DraftOutput)
 
 
 @dataclass(frozen=True)
@@ -159,8 +163,28 @@ def build_messages(
     ]
 
 
+def normalize_draft(raw: Any) -> Any:
+    """Repair harmless shape drift from small models before strict validation.
+
+    Observed with qwen2.5:3b on the deployed stack: ``claims`` hoisted to the top level next to
+    a single item, and extra keys. Claims are only moved when there is exactly one item, so no
+    claim can be attributed to the wrong draft; everything else is still validated strictly.
+    """
+    if not isinstance(raw, dict):
+        return raw
+    items = raw.get("items")
+    if items is None and isinstance(raw.get("body"), str):
+        items = [{k: raw[k] for k in ("title", "body", "claims") if k in raw}]
+    top_claims = raw.get("claims")
+    if isinstance(items, list) and len(items) == 1 and isinstance(items[0], dict):
+        if isinstance(top_claims, list) and not items[0].get("claims"):
+            items = [{**items[0], "claims": top_claims}]
+    return conform({"items": items} if items is not None else raw, DraftOutput)
+
+
 def validate_output(raw: Any, request: dict[str, Any]) -> tuple[DraftOutput | None, list[str]]:
     """Return (parsed, errors). Length overruns are reported so one repair can fix them."""
+    raw = normalize_draft(raw)
     try:
         parsed = DraftOutput.model_validate(raw)
     except ValidationError as exc:
@@ -217,7 +241,9 @@ async def run_content_writer(ctx: RunContext) -> None:
     try:
         messages = build_messages(request, profile, evidence, nonce)
         budget = output_budget(request)
-        result = await ctx.llm("content.draft", messages, max_output_tokens=budget)
+        result = await ctx.llm(
+            "content.draft", messages, max_output_tokens=budget, json_schema=DRAFT_SCHEMA
+        )
         parsed, errors = _parse(result, request)
         if parsed is None or errors:
             repair = [
@@ -233,7 +259,9 @@ async def run_content_writer(ctx: RunContext) -> None:
                     + ". Return corrected JSON only, following the same rules.",
                 ),
             ]
-            result = await ctx.llm("content.repair", repair, max_output_tokens=budget)
+            result = await ctx.llm(
+                "content.repair", repair, max_output_tokens=budget, json_schema=DRAFT_SCHEMA
+            )
             repaired, errors = _parse(result, request)
             if repaired is None or (
                 any("at most" in e for e in errors)  # structural, not just length

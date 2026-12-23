@@ -196,8 +196,10 @@ def test_strategy_output_is_strict() -> None:
     }
     parsed, errors = director._parse(SimpleNamespace(json_output=valid, text=None))
     assert parsed is not None and errors == []
+    # Unknown keys are discarded, never kept; everything else stays strict.
+    tolerant, _ = director._parse(SimpleNamespace(json_output={**valid, "extra": 1}, text=None))
+    assert tolerant is not None and "extra" not in tolerant.model_dump()
     for broken in (
-        {**valid, "extra": 1},
         {**valid, "cadence": {"twitter": 3}},
         {**valid, "cadence": {"mastodon": 99}},
         {**valid, "themes": []},

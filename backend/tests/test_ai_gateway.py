@@ -740,3 +740,20 @@ def test_saas_credential_refs_are_confined_to_the_tenant_namespace() -> None:
     assert _validate_provider(manifest, payload(own), saas, tenant).credential_ref == own
     shared = Settings(deployment_model=DeploymentModel.SELF_HOSTED)
     assert _validate_provider(manifest, payload("env:AURA_AI_KEY_X"), shared, tenant)
+
+
+async def test_ollama_receives_the_json_schema_for_constrained_decoding() -> None:
+    bodies: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(req.content))
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "{}"}})
+
+    registry, client = registry_for(handler)
+    connector = registry.get("ollama")
+    schema = {"type": "object", "properties": {"items": {"type": "array"}}, "required": ["items"]}
+    await connector.generate(target("ollama"), call(json_output=True, json_schema=schema))
+    await connector.generate(target("ollama"), call(json_output=True))
+    await client.aclose()
+    assert bodies[0]["format"] == schema
+    assert bodies[1]["format"] == "json"

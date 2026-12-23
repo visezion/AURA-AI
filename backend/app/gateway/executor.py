@@ -95,6 +95,7 @@ async def execute(
             max_output_tokens=request.max_output_tokens,
             temperature=request.temperature,
             json_output=Capability.JSON_OUTPUT in request.capabilities,
+            json_schema=request.json_schema,
             context_tokens=candidate.model.context_tokens,
         )
         connector = runtime.registry.get(target.connector_type)

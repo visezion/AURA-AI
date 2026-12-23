@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from app.agents.profiles import PROFILES
 from app.agents.runtime import RunBlocked, RunContext, RunError, ToolResult, safe_metadata
@@ -131,7 +132,9 @@ def test_validation_is_strict_and_reports_length() -> None:
     parsed, errors = validate_output(good, REQUEST)
     assert parsed and not errors
     assert validate_output({"items": []}, REQUEST)[0] is None
-    assert validate_output({"items": [{"body": "x", "extra": 1}]}, REQUEST)[0] is None
+    # Unknown keys are discarded (small local models add them), never stored.
+    tolerant, _ = validate_output({"items": [{"body": "x", "extra": 1}]}, REQUEST)
+    assert tolerant and "extra" not in tolerant.items[0].model_dump()
     assert validate_output({"items": [{"body": 5}]}, REQUEST)[0] is None
     _, errors = validate_output({"items": [{"body": "z" * 600}]}, REQUEST)
     assert errors
@@ -320,3 +323,23 @@ def test_output_budget_fits_a_small_local_context_window() -> None:
     assert output_budget({"channel": "blog", "format": "article", "count": 1}) == (
         PROFILES["content.writer"].max_output_tokens
     )
+
+
+def test_small_model_shape_drift_is_normalized_but_still_strict() -> None:
+    """qwen2.5:3b on the deployed stack hoisted `claims` beside a single item (real output)."""
+    from app.content.writer import DraftOutput, normalize_draft
+
+    hoisted = {
+        "items": [{"title": "T", "body": "BrewBot learns your taste.", "hashtags": ["x"]}],
+        "claims": [{"text": "learns taste", "evidence_chunk_ids": ["c1"], "confidence": 0.9}],
+    }
+    parsed = DraftOutput.model_validate(normalize_draft(hoisted))
+    assert parsed.items[0].claims[0].text == "learns taste"
+    assert parsed.items[0].claims[0].evidence_chunk_ids == ["c1"]
+    # With several items a hoisted claim cannot be attributed safely: it is dropped, not guessed.
+    two = {"items": [{"body": "a"}, {"body": "b"}], "claims": [{"text": "x"}]}
+    assert all(not i.claims for i in DraftOutput.model_validate(normalize_draft(two)).items)
+    # A bare single item is accepted; missing required fields still fail validation.
+    assert DraftOutput.model_validate(normalize_draft({"body": "solo"})).items[0].body == "solo"
+    with pytest.raises(ValidationError):
+        DraftOutput.model_validate(normalize_draft({"items": [{"title": "no body"}]}))

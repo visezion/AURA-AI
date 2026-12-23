@@ -34,6 +34,7 @@ class FakeOllama:
     chat_model: str = "llama3.2:3b"
     embed_model: str = "nomic-embed-text:latest"
     requests: list[Recorded] = field(default_factory=list)
+    schemas_seen: list[dict] = field(default_factory=list)
     _server: asyncio.AbstractServer | None = None
     base_url: str = ""
 
@@ -130,8 +131,12 @@ class FakeOllama:
             return 400, {"error": "invalid options"}
         if "stream" in body and not isinstance(body["stream"], bool):
             return 400, {"error": "invalid stream"}
-        if body.get("format") not in (None, "json"):
+        fmt = body.get("format")
+        # Real Ollama accepts "json" or a JSON Schema object (structured outputs).
+        if not (fmt in (None, "json") or (isinstance(fmt, dict) and fmt.get("type") == "object")):
             return 400, {"error": "invalid format"}
+        if isinstance(fmt, dict):
+            self.schemas_seen.append(fmt)
         return None
 
     # ------------------------------------------------------------------ endpoints
@@ -150,7 +155,7 @@ class FakeOllama:
                 or not isinstance(message.get("content"), str)
             ):
                 return 400, {"error": "invalid message"}, False
-        text = self._reply(messages, json_mode=body.get("format") == "json")
+        text = self._reply(messages, json_mode=body.get("format") is not None)
         prompt_tokens = sum(len(m["content"]) for m in messages) // 4 + 1
         done = {
             "model": body["model"],

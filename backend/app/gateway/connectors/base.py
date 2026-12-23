@@ -42,6 +42,8 @@ class ConnectorCall:
     max_output_tokens: int
     temperature: float
     json_output: bool = False
+    # JSON Schema the output must follow, when the caller has one (constrained decoding).
+    json_schema: Mapping[str, Any] | None = None
     # Context window the router validated this call against; connectors that run a local
     # runtime with its own (smaller) default window must be told to use it.
     context_tokens: int | None = None

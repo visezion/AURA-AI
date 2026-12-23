@@ -15,6 +15,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import text
 
+from app.agents.output import conform, schema_for
 from app.agents.runtime import RunContext, RunError, parse_model_json
 from app.agents.tools import fallback_sanitize, load_sanitizer
 from app.campaigns import service
@@ -122,7 +123,7 @@ def _parse(result) -> tuple[StrategyOutput | None, list[str]]:
     except (ValueError, TypeError):
         return None, ["output: not valid JSON"]
     try:
-        return StrategyOutput.model_validate(raw), []
+        return StrategyOutput.model_validate(conform(raw, StrategyOutput)), []
     except ValidationError as exc:
         return None, [f"{'.'.join(map(str, e['loc']))}: {e['type']}" for e in exc.errors()[:8]]
 
@@ -145,7 +146,7 @@ async def run_marketing_director(ctx: RunContext) -> None:
     nonce = secrets.token_hex(6)
     messages = build_messages(campaign, profile, evidence, performance, nonce)
 
-    result = await ctx.llm("campaign.strategy", messages)
+    result = await ctx.llm("campaign.strategy", messages, json_schema=schema_for(StrategyOutput))
     parsed, errors = _parse(result)
     if parsed is None:
         repair = [
@@ -160,7 +161,9 @@ async def run_marketing_director(ctx: RunContext) -> None:
                 + ". Return corrected JSON only, following the same rules.",
             ),
         ]
-        result = await ctx.llm("campaign.strategy.repair", repair)
+        result = await ctx.llm(
+            "campaign.strategy.repair", repair, json_schema=schema_for(StrategyOutput)
+        )
         parsed, errors = _parse(result)
         if parsed is None:
             raise RunError("invalid_model_output")

@@ -282,7 +282,8 @@ def test_parse_output_enforces_kind_rules_and_strictness() -> None:
         "seo",
     )[1]  # noqa: E501
     assert parse_output({"findings": []}, "market")[0] is None
-    assert parse_output({**base, "extra": 1}, "market")[0] is None
+    tolerant = parse_output({**base, "extra": 1}, "market")[0]  # unknown keys discarded
+    assert tolerant is not None and "extra" not in tolerant.model_dump()
     assert parse_output({"findings": [{"title": "T", "summary": "s", "confidence": "certain"}]},
                         "market")[0] is None  # fmt: skip
     assert parse_output(
