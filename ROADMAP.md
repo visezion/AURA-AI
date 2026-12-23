@@ -9,7 +9,7 @@ Only verified work contributes to completion. A phase earns its weight after its
 | 1 | SaaS architecture, repository and development environment | 6% | In progress | SaaS requirements, tenancy/security architecture, ADRs, runnable foundation and environment checks reviewed |
 | 2 | Multi-tenant database, isolation and core backend | 9% | In progress | Migrations, restricted runtime role, forced RLS, tenant context, isolation tests and health verified |
 | 3 | Identity, authentication and authorization | 7% | Not started | Registration/login/recovery/MFA/OIDC, memberships, RBAC and session controls verified |
-| 4 | Organizations, workspaces and products | 7% | Not started | Tenant-safe lifecycle and product/knowledge foundation verified |
+| 4 | Organizations, workspaces and products | 7% | In progress | Product registration verified; browser session, lifecycle UI and knowledge foundation remain |
 | 5 | Plans, entitlements and usage metering | 6% | Complete | Versioned plans, quotas, reservations, usage ledger, concurrency and cross-tenant denial verified in run `51269203467` |
 | 6 | Multi-provider AI Gateway | 8% | Not started | Tenant-isolated connectors, routing, budgets, failover and conformance verified |
 | 7 | Agent orchestration and persistent memory | 8% | Not started | Tenant-aware bounded workflows, tools, memory and restart recovery verified |

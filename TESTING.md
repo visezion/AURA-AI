@@ -1,6 +1,6 @@
 # Testing
 
-- Latest completed remote baseline: GitHub Actions run `51269203467` passed backend/PostgreSQL, live Keycloak identity, frontend and Compose jobs, including the entitlement cross-tenant denial path.
+- Latest completed remote baseline: GitHub Actions run `51270253105` passed backend/PostgreSQL, live Keycloak identity, frontend and Compose jobs, including product registration and cross-tenant denial.
 
 Status date: 2026-12-23
 
@@ -19,6 +19,7 @@ Foundation code and tests now exist. Tenant isolation, OIDC verification, member
 | 2026-12-23 | GitHub Actions run `51269203467` | Backend/PostgreSQL, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs; backend 37 passed, 1 skipped | Verified quota idempotency, exhaustion, concurrency and cross-tenant subscription visibility/write denial |
 | 2026-12-23 | Product registration vertical slice | `..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider` from `backend` | Pass: 29; skipped: 14; one upstream warning | Schema, route authentication, feature contract and static RLS/audit checks pass; two product PostgreSQL paths await CI |
 | 2026-12-23 | Product registration static checks | Ruff check/format, `compileall`, Alembic offline render; frontend `npm.cmd run check` and `npm.cmd run build` | Pass | Revision `20261223_0005` renders; frontend build transformed 1566 modules |
+| 2026-12-23 | GitHub Actions run `51270253105` | Product migration and backend/PostgreSQL, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs; backend 42 passed, 1 skipped | Verified idempotent product creation, one usage event, one audit event and cross-tenant authorization denial |
 | 2026-12-22 | GitHub Actions run `51145278902` | Expanded backend/PostgreSQL authorization, Keycloak identity, frontend and Compose workflow | Pass: all 4 jobs | Live database paths verified allowed operator access, denied ungranted membership management and denied cross-tenant membership access |
 | 2026-12-22 | Python syntax | `python -m compileall -q app tests` | Pass | Does not execute PostgreSQL driver path |
 | 2026-12-22 | Frontend types | `npm.cmd run check` | Pass | TypeScript only; no browser/accessibility test |

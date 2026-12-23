@@ -7,7 +7,6 @@ Status date: 2026-12-23
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
-| AURA-007 | Implement the first vertical slice: authenticated tenant/workspace product registration | In progress | AURA-012, AURA-013, AURA-014 | Feature contract recorded; schema, route and denial tests in progress |
 
 ## Pending
 
@@ -17,8 +16,20 @@ Status date: 2026-12-23
 | AURA-009 | Validate official authentication, eligibility, usage telemetry and billing behavior for each provider route | Planned | AURA-008 |
 | AURA-010 | Implement local Ollama connector and fail-closed zero-additional-cost routing vertical slice | Planned | AURA-005, AURA-006, AURA-008 |
 | AURA-015 | Select and scaffold tenant-scoped object storage adapter | Planned | AURA-011, AURA-012 |
+| AURA-017 | Implement secure browser OIDC login/session lifecycle for the operator UI | Planned | AURA-013, AURA-016 |
+| AURA-018 | Complete tenant/workspace/product lifecycle APIs and operator UI | Planned | AURA-007, AURA-017 |
 
 ## Completed
+
+### AURA-007 — Implement authenticated tenant/workspace product registration
+
+- Status: Completed
+- Date: 2026-12-23
+- Description: Added the first protected product mutation with workspace ownership, role authorization, mandatory idempotency, `products.count` entitlement metering and a same-transaction append-only audit event.
+- Files: Alembic revision `20261223_0005`, product model/service/route, API feature contract and product PostgreSQL tests.
+- Evidence: Commit `03281a3`; GitHub Actions run `51270253105` passed all four jobs and 42 backend tests, including idempotent metering/audit and cross-tenant authorization denial.
+- Known limitations: Browser login/session, product list/update/archive, organization/workspace lifecycle UI, brands, audiences, knowledge and export workflows remain unimplemented.
+- Next recommended action: Complete AURA-017, then AURA-018, to continue Phase 4 with a usable authenticated GUI.
 
 ### AURA-014 — Implement versioned plans, entitlements, quota reservations and usage ledger
 

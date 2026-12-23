@@ -1,6 +1,6 @@
 # API and Webhook Architecture
 
-Status: Foundation contract; health, identity and product-registration routes exist
+Status: Foundation contract; health, identity and product-registration routes verified
 Last updated: 2026-12-23
 
 ## REST conventions
@@ -28,6 +28,8 @@ The first product mutation is `POST /api/v1/tenants/{tenant_id}/workspaces/{work
 - **Failure and retries:** an API idempotency key is mandatory. Authorization and entitlement denials are stable and non-sensitive; quota reservation is replay-safe and bounded by expiry; duplicate retries return the original product and complete any pending reservation commit.
 - **Export and deletion:** products are included in future tenant/workspace exports. Tenant deletion cascades the relational record; a product deletion endpoint is outside this slice and must use audited archival/deletion policy when added.
 - **Deployment profiles:** the route is available in cloud SaaS, self-hosted and private-enterprise profiles when OIDC, membership and `products.count` entitlement data are configured. It requires no commercial service.
+
+The contract and its live PostgreSQL implementation are verified in GitHub Actions run `51270253105`.
 
 ## API credentials
 

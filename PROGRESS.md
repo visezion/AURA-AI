@@ -6,8 +6,8 @@ Status date: 2026-12-23
 
 - Verified project completion: **6%**.
 - Active implementation milestone: **Phase 4 — Organizations, workspaces and products**; Phase 5 is complete.
-- Product code: foundation API, operator shell and the entitlement/usage kernel are implemented; product CRUD is next.
-- Automated tests: 26 backend tests pass and 12 live integration tests skip locally; CI run `51269203467` passed all four jobs with 37 backend tests passing.
+- Product code: foundation API, operator shell, entitlement/usage kernel and authenticated product registration are verified; browser session and remaining product lifecycle work are next.
+- Automated tests: 29 backend tests pass and 14 live integration tests skip locally; CI run `51270253105` passed all four jobs with 42 backend tests passing.
 - Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
 - Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
 
@@ -30,12 +30,11 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 - Opened AURA-016 with stable issuer/subject identity mapping, a restricted resolver function, baseline membership roles and a default-deny permission evaluator.
 - Completed AURA-016 after all four workflow jobs and the live PostgreSQL authorization paths passed in run `51145278902`.
 - Completed AURA-014 and Phase 5 after versioned entitlements, tenant overrides, serialized quota reservations, idempotent usage commits and cross-tenant denial passed in run `51269203467`.
-- Opened AURA-007 with its feature contract, product/audit schema, authenticated registration route, idempotent entitlement metering and cross-tenant denial tests.
+- Completed AURA-007 after its product/audit migration, protected route, idempotent entitlement metering/audit and cross-tenant denial passed in run `51270253105`.
 
 ## Partial or unverified work
 
 - AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.
-- AURA-007 is in Testing: 29 local tests pass and 14 live tests skip; product registration and denial paths await PostgreSQL CI.
 - AI Gateway requirements and governing ADRs are documented, but exact connector schemas, routing algorithms and conformance tests remain AURA-008 design work.
 - OpenAI ChatGPT-plan and Claude-subscription routes are conditional on official eligibility, scopes and supported deployment patterns.
 - AEGIS compatibility is blocked until its owner-approved interface and authentication contract are available.
@@ -69,5 +68,5 @@ The `main` branch is synchronized with the private GitHub remote. Commits `a2b84
 
 ## Next recommended task
 
-Begin AURA-007 with a recorded feature contract, then implement authenticated, entitlement-gated tenant/workspace product registration and cross-tenant denial tests.
+Implement AURA-017 browser OIDC login/session lifecycle, then AURA-018 tenant/workspace/product lifecycle APIs and operator UI. Phase 4 remains in progress.
 
