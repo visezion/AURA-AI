@@ -88,7 +88,6 @@ services:
     <<: *hardening
     read_only: true
     tmpfs: [/tmp]
-    pids_limit: 512
     environment:
       <<: *runtime-env
       # Caddy overwrites X-Forwarded-For with the real client address, so the rightmost
@@ -98,7 +97,7 @@ services:
       FORWARDED_ALLOW_IPS: ${AURA_TRUSTED_PROXY_CIDR:-172.29.0.0/24}
     deploy:
       resources:
-        limits: {cpus: "2.0", memory: 1g}
+        limits: {cpus: "2.0", memory: 1g, pids: 512}
     healthcheck:
       start_period: 40s
 
@@ -106,12 +105,11 @@ services:
     <<: *hardening
     read_only: true
     tmpfs: [/tmp]
-    pids_limit: 512
     environment:
       <<: *runtime-env
     deploy:
       resources:
-        limits: {cpus: "2.0", memory: 1g}
+        limits: {cpus: "2.0", memory: 1g, pids: 512}
     healthcheck:
       # celery inspect ping asks this worker node to answer over the broker.
       test: ["CMD-SHELL", "celery -A app.worker.celery_app:celery_app inspect ping -d celery@$$HOSTNAME --timeout 8"]
