@@ -2,6 +2,20 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — AI brains, MCP, liquid-glass console, server drills
+
+### Added
+- AI brains (migration `20261228_0020`, ADR-027): encrypted tenant API keys (`secret:<uuid>` references), a provider catalog (Anthropic, OpenAI, Gemini, Mistral, Groq, DeepSeek, xAI, OpenRouter, Together, Fireworks, Perplexity, Azure OpenAI, Ollama, LM Studio, vLLM and any OpenAI-compatible endpoint), per-agent primary/fallback brains and a monthly spend cap.
+- Personal access tokens and the AURA MCP server (migration `20261229_0021`, `docs/MCP.md`): `aura_pat_…` workspace tokens (HMAC-hashed, role-capped, scoped, default-deny route policy, audited with `via_token_id`), and `POST /mcp` (stateless Streamable HTTP) with 23 tools. Claude Code, Claude Desktop (via `mcp-remote`), Codex and OpenClaw can now drive AURA using their own official sign-in. AURA never handles Claude or ChatGPT subscription credentials.
+- Liquid-glass operator console: design tokens, glass primitives, floating sidebar and header, command palette (Ctrl/Cmd+K), mobile dock, redesigned Command Center, and light and dark themes with measured contrast.
+- Cursor pagination with `X-Next-Cursor`, invite `return_to`, CSRF retry; MFA (TOTP required) in the Keycloak browser flow; backup-restore drill and load-test scripts.
+
+### Fixed
+- Real local models: agents send a JSON schema for constrained decoding (Ollama `format`), and the output is normalized to the declared model before strict validation.
+- Content QA fails any model-written link not found in the product profile or retrieved evidence.
+- Access logs and metrics carry the route template instead of `unmatched`.
+- Deployment: PG18 data path, Compose v5 `pids` limit, Valkey user, missing `packaging` dependency, bare-IP TLS (`default_sni`), ordered Caddy `route` block so deny rules win, Keycloak script without `awk`, load-test CA permissions.
+
 ## 2026-12-23 — production hardening
 
 ### Added
