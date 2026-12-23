@@ -149,7 +149,7 @@ async def world() -> AsyncIterator[World]:
             await c.execute(
                 text(
                     "INSERT INTO products (id, tenant_id, workspace_id, slug, name, status, "
-                    "idempotency_key) VALUES (:id, :t, :w, 'p', 'Product', 'active', :k)"
+                    "idempotency_key) VALUES (:id, :t, :w, 'prod', 'Product', 'active', :k)"
                 ),
                 {"id": product, "t": tenant, "w": workspace, "k": f"k-{product}"},
             )
@@ -263,7 +263,8 @@ async def test_every_table_is_isolated_and_forced(world: World) -> None:
         ).all()
     assert len(flags) == len(RLS_TABLES) and all(f[1] and f[2] for f in flags)
     for table in RLS_TABLES:
-        async with world.sessions() as s:  # no tenant context: nothing visible
+        async with world.sessions() as s:  # runtime role, no tenant context: nothing visible
+            await s.execute(text("SET LOCAL ROLE aura_runtime"))
             assert (await s.execute(text(f"SELECT count(*) FROM {table}"))).scalar_one() == 0  # noqa: S608
         async with world.sessions() as s:
             async with tenant_transaction(s, world.tb, world.wb):

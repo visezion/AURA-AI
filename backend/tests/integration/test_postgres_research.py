@@ -140,7 +140,7 @@ async def world(monkeypatch) -> AsyncIterator[World]:
             await connection.execute(
                 text(
                     "INSERT INTO products (id, tenant_id, workspace_id, slug, name, status, "
-                    "idempotency_key) VALUES (:id, :t, :w, 'p', 'Acme CRM', 'active', :k)"
+                    "idempotency_key) VALUES (:id, :t, :w, 'prod', 'Acme CRM', 'active', :k)"
                 ),
                 {"id": product, "t": tenant, "w": workspace, "k": f"k-{product}"},
             )
