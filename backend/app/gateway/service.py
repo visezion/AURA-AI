@@ -6,13 +6,15 @@ All SQL runs inside `tenant_transaction` (restricted role + transaction-local te
 
 import hashlib
 import json
+import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,7 +32,9 @@ from app.core.entitlements import (
     commit_reservation,
     reserve_quota,
 )
+from app.core.secrets import SecretStore, SecretStoreError
 from app.core.tenancy import tenant_transaction
+from app.gateway.catalog import get_preset, preset_model_for, validate_settings
 from app.gateway.connectors.base import ProviderTarget
 from app.gateway.contracts import (
     AuthMode,
@@ -46,7 +50,15 @@ from app.gateway.contracts import (
     RouteExplanation,
     Usage,
 )
-from app.gateway.credentials import CredentialReferenceError, validate_credential_ref
+from app.gateway.credentials import (
+    AI_KEY_PURPOSE,
+    CredentialReferenceError,
+    credential_scope,
+    is_secret_ref,
+    make_secret_ref,
+    parse_secret_ref,
+    validate_credential_ref,
+)
 from app.gateway.executor import GatewayRuntime, circuit_key, execute
 from app.gateway.netpolicy import BaseUrlError, validate_base_url
 from app.gateway.privacy import estimate_input_tokens
@@ -58,6 +70,11 @@ AI_REQUEST_ENTITLEMENT = "ai.requests.monthly"
 DEFAULT_POLICY_CLASSIFICATIONS = (DataClassification.PUBLIC, DataClassification.INTERNAL)
 QUALITY_WINDOW_DAYS = 7
 QUALITY_MIN_SAMPLES = 5
+MAX_FALLBACKS = 3
+MIN_API_KEY_CHARS = 8
+MAX_API_KEY_CHARS = 4096
+
+logger = logging.getLogger("aura.gateway")
 
 
 class GatewayServiceError(Exception):
@@ -161,18 +178,29 @@ def _json(value: Any) -> Any:
 # --------------------------------------------------------------------------- provider configs
 
 
-class ProviderInput(BaseModel):
+class ProviderFields(BaseModel):
+    """Provider configuration shared by create and update (no key material)."""
+
     model_config = ConfigDict(frozen=True)
 
     display_name: str = Field(min_length=1, max_length=120)
     base_url: str | None = Field(default=None, max_length=500)
     credential_ref: str | None = Field(default=None, max_length=120)
+    preset_key: str | None = Field(default=None, max_length=40)
+    settings: dict[str, str] = Field(default_factory=dict, max_length=12)
     billing_mode: BillingMode | None = None
     locality: Locality | None = None
     allowed_classifications: tuple[DataClassification, ...] | None = None
     models: tuple[ModelSpec, ...] = ()
     allowance_remaining: Decimal | None = Field(default=None, ge=0)
     enabled: bool = True
+
+
+class ProviderInput(ProviderFields):
+    # Write-only: accepted on create, stored encrypted, never returned, logged or audited.
+    # Size is checked in the service (not by a pydantic constraint) so a validation error can
+    # never echo the key back.
+    api_key: SecretStr | None = Field(default=None, repr=False)
 
 
 class ProviderView(BaseModel):
@@ -182,6 +210,9 @@ class ProviderView(BaseModel):
     display_name: str
     base_url: str | None
     credential_configured: bool
+    credential_kind: str = "none"
+    preset_key: str | None = None
+    settings: dict[str, str] = Field(default_factory=dict)
     billing_mode: BillingMode
     locality: Locality
     allowed_classifications: list[DataClassification]
@@ -198,8 +229,14 @@ class ProviderView(BaseModel):
 _PROVIDER_COLUMNS = (
     "id, tenant_id, connector_type, display_name, base_url, credential_ref, billing_mode, "
     "locality, allowed_classifications, models, allowance_remaining, allowance_verified_at, "
-    "enabled, version, last_health_status, last_health_at"
+    "enabled, version, last_health_status, last_health_at, settings, preset_key"
 )
+
+
+def _credential_kind(ref: str | None) -> str:
+    if not ref:
+        return "none"
+    return "secret" if is_secret_ref(ref) else "env"
 
 
 def _provider_view(row: Any, *, replay: bool = False) -> ProviderView:
@@ -210,6 +247,9 @@ def _provider_view(row: Any, *, replay: bool = False) -> ProviderView:
         display_name=row.display_name,
         base_url=row.base_url,
         credential_configured=bool(row.credential_ref),
+        credential_kind=_credential_kind(row.credential_ref),
+        preset_key=row.preset_key,
+        settings={str(k): str(v) for k, v in _json(row.settings).items()},
         billing_mode=BillingMode(row.billing_mode),
         locality=Locality(row.locality),
         allowed_classifications=[DataClassification(c) for c in _json(row.allowed_classifications)],
@@ -233,6 +273,9 @@ class _ValidatedProvider:
     classifications: tuple[DataClassification, ...]
     models: tuple[ModelSpec, ...]
     allowance_remaining: Decimal | None
+    settings: dict[str, str]
+    preset_key: str | None
+    api_key: str | None
 
 
 def tenant_credential_prefix(tenant_id: UUID) -> str:
@@ -244,6 +287,8 @@ def _validate_provider(
     payload: ProviderInput,
     settings: Settings,
     tenant_id: UUID | None = None,
+    *,
+    current_ref: str | None = None,
 ) -> _ValidatedProvider:
     if manifest.connector_type == "fake" and not settings.ai_fake_connector_allowed:
         raise GatewayServiceError("connector_not_permitted")
@@ -267,7 +312,25 @@ def _validate_provider(
     elif manifest.requires_base_url:
         raise GatewayServiceError("base_url_required")
     credential_ref = payload.credential_ref or None
-    if credential_ref:
+    api_key = payload.api_key.get_secret_value().strip() if payload.api_key else None
+    if api_key is not None:
+        if AuthMode.API_KEY not in manifest.auth_modes:
+            raise GatewayServiceError("connector_does_not_use_credentials")
+        if credential_ref and credential_ref != current_ref:
+            raise GatewayServiceError("api_key_and_credential_ref_conflict")
+        if (
+            not MIN_API_KEY_CHARS <= len(api_key) <= MAX_API_KEY_CHARS
+            or not api_key.isprintable()
+            or any(c.isspace() for c in api_key)
+        ):
+            raise GatewayServiceError("api_key_invalid")
+        credential_ref = None  # replaced by the stored secret reference
+    elif credential_ref and is_secret_ref(credential_ref):
+        # A stored-secret reference can only be kept, never supplied: it would otherwise let a
+        # client name any secret id. Resolution is additionally tenant-scoped (defense in depth).
+        if credential_ref != current_ref:
+            raise GatewayServiceError("invalid_credential_ref")
+    elif credential_ref:
         if AuthMode.API_KEY not in manifest.auth_modes:
             raise GatewayServiceError("connector_does_not_use_credentials")
         try:
@@ -286,7 +349,7 @@ def _validate_provider(
                 )
         except CredentialReferenceError as exc:
             raise GatewayServiceError("invalid_credential_ref", detail=str(exc)) from exc
-    elif manifest.requires_credential:
+    if not credential_ref and api_key is None and manifest.requires_credential:
         raise GatewayServiceError("credential_ref_required")
     classifications = payload.allowed_classifications
     if classifications is None:
@@ -302,6 +365,18 @@ def _validate_provider(
             raise GatewayServiceError("restricted_requires_local_provider")
     if payload.allowance_remaining is not None and billing is not BillingMode.PREPAID_ALLOWANCE:
         raise GatewayServiceError("allowance_requires_prepaid_billing")
+    try:
+        provider_settings = validate_settings(payload.settings)
+    except ValueError as exc:
+        raise GatewayServiceError("invalid_provider_settings", detail=str(exc)) from exc
+    if provider_settings.get("url_style") == "azure_deployments" and (
+        "api_version" not in provider_settings
+    ):
+        raise GatewayServiceError("azure_api_version_required")
+    if payload.preset_key is not None:
+        preset = get_preset(payload.preset_key)
+        if preset is None or preset.connector_type != manifest.connector_type:
+            raise GatewayServiceError("unknown_preset")
     return _ValidatedProvider(
         base_url,
         credential_ref,
@@ -310,6 +385,9 @@ def _validate_provider(
         tuple(dict.fromkeys(classifications)),
         payload.models,
         payload.allowance_remaining,
+        provider_settings,
+        payload.preset_key,
+        api_key,
     )
 
 
@@ -325,6 +403,8 @@ def _provider_params(v: _ValidatedProvider, payload: ProviderInput) -> dict[str,
         "allowance_remaining": v.allowance_remaining,
         "allowance_verified_at": datetime.now(UTC) if v.allowance_remaining is not None else None,
         "enabled": payload.enabled,
+        "settings": json.dumps(v.settings),
+        "preset_key": v.preset_key,
     }
 
 
@@ -337,6 +417,7 @@ async def create_provider(
     payload: ProviderInput,
     idempotency_key: str,
     settings: Settings,
+    store: SecretStore | None = None,
 ) -> ProviderView:
     auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
     if manifest is None:
@@ -363,17 +444,25 @@ async def create_provider(
                 ):
                     raise GatewayServiceError("idempotency_conflict", status=409)
                 return view
+            if validated.api_key is not None:
+                # Same transaction as the provider row: both commit or neither does.
+                secret_id = await _secret_store(store).put_secret(
+                    session, tenant_id, auth.workspace_id, AI_KEY_PURPOSE, validated.api_key
+                )
+                params["credential_ref"] = make_secret_ref(secret_id)
             row = (
                 await session.execute(
                     text(
                         "INSERT INTO ai_provider_configs (id, tenant_id, connector_type, "
                         "display_name, base_url, credential_ref, billing_mode, locality, "
                         "allowed_classifications, models, allowance_remaining, "
-                        "allowance_verified_at, enabled, version, idempotency_key) VALUES "
+                        "allowance_verified_at, enabled, version, idempotency_key, settings, "
+                        "preset_key) VALUES "
                         "(:id, :tenant_id, :connector_type, :display_name, :base_url, "
                         ":credential_ref, :billing_mode, :locality, "
                         "CAST(:classifications AS jsonb), CAST(:models AS jsonb), "
-                        ":allowance_remaining, :allowance_verified_at, :enabled, 1, :key) "
+                        ":allowance_remaining, :allowance_verified_at, :enabled, 1, :key, "
+                        "CAST(:settings AS jsonb), :preset_key) "
                         f"RETURNING {_PROVIDER_COLUMNS}"
                     ),
                     {
@@ -398,6 +487,12 @@ async def create_provider(
             return _provider_view(row)
     except IntegrityError as exc:
         raise GatewayServiceError("provider_name_conflict", status=409) from exc
+    except SecretStoreError as exc:
+        raise GatewayServiceError("secret_store_unavailable", status=503) from exc
+
+
+def _secret_store(store: SecretStore | None) -> SecretStore:
+    return store if store is not None else SecretStore()
 
 
 async def list_providers(
@@ -450,6 +545,7 @@ async def update_provider(
     expected_version: int,
     idempotency_key: str,
     settings: Settings,
+    store: SecretStore | None = None,
 ) -> ProviderView:
     auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
     action = "ai_provider.updated"
@@ -463,9 +559,21 @@ async def update_provider(
     if payload.credential_ref is None and current.credential_ref:
         # The stored reference is never returned to clients; omitting it keeps it.
         payload = payload.model_copy(update={"credential_ref": current.credential_ref})
-    validated = _validate_provider(manifest, payload, settings, tenant_id)
+    validated = _validate_provider(
+        manifest, payload, settings, tenant_id, current_ref=current.credential_ref
+    )
     try:
         async with tenant_transaction(session, tenant_id):
+            params = _provider_params(validated, payload)
+            if validated.api_key is not None:
+                params["credential_ref"] = await _store_provider_key(
+                    session,
+                    _secret_store(store),
+                    tenant_id,
+                    auth.workspace_id,
+                    current.credential_ref,
+                    validated.api_key,
+                )
             row = (
                 await session.execute(
                     text(
@@ -476,12 +584,13 @@ async def update_provider(
                         "models = CAST(:models AS jsonb), "
                         "allowance_remaining = :allowance_remaining, "
                         "allowance_verified_at = :allowance_verified_at, enabled = :enabled, "
+                        "settings = CAST(:settings AS jsonb), preset_key = :preset_key, "
                         "version = version + 1, updated_at = now() "
                         "WHERE tenant_id = :tenant_id AND id = :id AND version = :expected "
                         f"RETURNING {_PROVIDER_COLUMNS}"
                     ),
                     {
-                        **_provider_params(validated, payload),
+                        **params,
                         "tenant_id": tenant_id,
                         "id": provider_id,
                         "expected": expected_version,
@@ -490,6 +599,9 @@ async def update_provider(
             ).one_or_none()
             if row is None:
                 raise GatewayServiceError("version_conflict", status=409)
+            await _drop_replaced_secret(
+                session, _secret_store(store), tenant_id, current.credential_ref, row.credential_ref
+            )
             await _audit(
                 session,
                 tenant_id=tenant_id,
@@ -503,6 +615,106 @@ async def update_provider(
             return _provider_view(row)
     except IntegrityError as exc:
         raise GatewayServiceError("provider_name_conflict", status=409) from exc
+    except SecretStoreError as exc:
+        raise GatewayServiceError("secret_store_unavailable", status=503) from exc
+
+
+async def _store_provider_key(
+    session: AsyncSession,
+    store: SecretStore,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    current_ref: str | None,
+    api_key: str,
+) -> str:
+    """Seal ``api_key``: re-seal in place when the provider already has a stored secret."""
+    if current_ref and is_secret_ref(current_ref):
+        try:
+            secret_id = parse_secret_ref(current_ref)
+            await store.put_secret(
+                session, tenant_id, workspace_id, AI_KEY_PURPOSE, api_key, secret_id=secret_id
+            )
+            return current_ref
+        except (CredentialReferenceError, SecretStoreError):
+            pass  # dangling reference: fall through and store a fresh secret
+    new_id = await store.put_secret(session, tenant_id, workspace_id, AI_KEY_PURPOSE, api_key)
+    return make_secret_ref(new_id)
+
+
+async def _drop_replaced_secret(
+    session: AsyncSession,
+    store: SecretStore,
+    tenant_id: UUID,
+    old_ref: str | None,
+    new_ref: str | None,
+) -> None:
+    if old_ref and is_secret_ref(old_ref) and old_ref != new_ref:
+        try:
+            await store.delete_secret(session, tenant_id, parse_secret_ref(old_ref))
+        except CredentialReferenceError:
+            return
+
+
+def _check_api_key(key: str) -> None:
+    if (
+        not MIN_API_KEY_CHARS <= len(key) <= MAX_API_KEY_CHARS
+        or not key.isprintable()
+        or any(c.isspace() for c in key)
+    ):
+        raise GatewayServiceError("api_key_invalid")
+
+
+async def rotate_provider_key(
+    session: AsyncSession,
+    identity: IdentityPrincipal,
+    tenant_id: UUID,
+    provider_id: UUID,
+    api_key: SecretStr,
+    idempotency_key: str,
+    store: SecretStore | None = None,
+) -> ProviderView:
+    """Replace the stored API key. The new key is sealed under the active master key."""
+    auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
+    action = "ai_provider.key_rotated"
+    key = api_key.get_secret_value().strip()
+    _check_api_key(key)
+    try:
+        async with tenant_transaction(session, tenant_id):
+            current = await _load_provider(session, tenant_id, provider_id)
+            if await _audit_exists(session, tenant_id, action, idempotency_key):
+                return _provider_view(current, replay=True)
+            ref = await _store_provider_key(
+                session,
+                _secret_store(store),
+                tenant_id,
+                auth.workspace_id,
+                current.credential_ref,
+                key,
+            )
+            row = (
+                await session.execute(
+                    text(
+                        "UPDATE ai_provider_configs SET credential_ref = :ref, "
+                        "version = version + 1, updated_at = now() "
+                        "WHERE tenant_id = :t AND id = :id "
+                        f"RETURNING {_PROVIDER_COLUMNS}"
+                    ),
+                    {"ref": ref, "t": tenant_id, "id": provider_id},
+                )
+            ).one()
+            await _audit(
+                session,
+                tenant_id=tenant_id,
+                workspace_id=auth.workspace_id,
+                actor=auth.user_id,
+                action=action,
+                resource_type="ai_provider_config",
+                resource_id=provider_id,
+                idempotency_key=idempotency_key,
+            )
+            return _provider_view(row)
+    except SecretStoreError as exc:
+        raise GatewayServiceError("secret_store_unavailable", status=503) from exc
 
 
 async def delete_provider(
@@ -511,20 +723,28 @@ async def delete_provider(
     tenant_id: UUID,
     provider_id: UUID,
     idempotency_key: str,
+    store: SecretStore | None = None,
 ) -> None:
     auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
     action = "ai_provider.deleted"
     async with tenant_transaction(session, tenant_id):
         if await _audit_exists(session, tenant_id, action, idempotency_key):
             return
-        deleted = (
+        deleted_row = (
             await session.execute(
-                text("DELETE FROM ai_provider_configs WHERE tenant_id = :t AND id = :id"),
+                text(
+                    "DELETE FROM ai_provider_configs WHERE tenant_id = :t AND id = :id "
+                    "RETURNING credential_ref"
+                ),
                 {"t": tenant_id, "id": provider_id},
             )
-        ).rowcount
-        if not deleted:
+        ).one_or_none()
+        if deleted_row is None:
             raise GatewayServiceError("provider_not_found", status=404)
+        # The stored key is destroyed with its provider, in the same transaction.
+        await _drop_replaced_secret(
+            session, _secret_store(store), tenant_id, deleted_row.credential_ref, None
+        )
         await _audit(
             session,
             tenant_id=tenant_id,
@@ -545,7 +765,41 @@ def target_from_row(row: Any) -> ProviderTarget:
         credential_ref=row.credential_ref,
         billing_mode=BillingMode(row.billing_mode),
         locality=Locality(row.locality),
+        extra={str(k): str(v) for k, v in _json(row.settings).items()},
     )
+
+
+async def resolve_credentials(
+    session: AsyncSession,
+    tenant_id: UUID,
+    workspace_id: UUID | None,
+    targets: Iterable[ProviderTarget],
+    store: SecretStore | None = None,
+) -> dict[str, str]:
+    """Decrypt the stored keys of ``targets`` inside a tenant-scoped transaction.
+
+    Reads are filtered by RLS *and* ``tenant_id``, and the tenant id is bound into the AES-GCM
+    AAD, so a reference copied from another organization never resolves. A key that cannot be
+    read is simply omitted: the connector then fails with ``credential_unavailable``.
+    Must be called with no transaction open on ``session``.
+    """
+    refs = {
+        t.credential_ref for t in targets if t.credential_ref and is_secret_ref(t.credential_ref)
+    }
+    if not refs:
+        return {}
+    resolved: dict[str, str] = {}
+    secrets = _secret_store(store)
+    async with tenant_transaction(session, tenant_id, workspace_id):
+        for ref in sorted(refs):
+            try:
+                value = await secrets.get_secret(
+                    session, tenant_id, parse_secret_ref(ref), AI_KEY_PURPOSE
+                )
+                resolved[ref] = value.decode()
+            except (CredentialReferenceError, SecretStoreError, UnicodeDecodeError) as exc:
+                logger.warning("ai provider key unreadable: %s", type(exc).__name__)
+    return resolved
 
 
 class HealthView(BaseModel):
@@ -564,6 +818,7 @@ async def check_provider_health(
     provider_id: UUID,
     idempotency_key: str,
     runtime: GatewayRuntime,
+    store: SecretStore | None = None,
 ) -> HealthView:
     auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
     action = "ai_provider.health_checked"
@@ -581,7 +836,10 @@ async def check_provider_health(
         )
     connector = runtime.registry.get(row.connector_type)
     # No database transaction is held across the network probe.
-    report = await connector.health(target_from_row(row))
+    target = target_from_row(row)
+    resolved = await resolve_credentials(session, tenant_id, auth.workspace_id, [target], store)
+    with credential_scope(resolved):
+        report = await connector.health(target)
     key = circuit_key(tenant_id, provider_id)
     models = _json(row.models)
     if report.healthy:
@@ -629,6 +887,8 @@ async def check_provider_health(
 class AIPolicyView(BaseModel):
     tenant_id: UUID
     zero_cost_mode: bool = True
+    monthly_spend_cap_usd: Decimal | None = None
+    month_spend_usd: Decimal = Decimal(0)
     allowed_classifications: list[DataClassification]
     redact_emails: bool = False
     version: int = 0
@@ -645,6 +905,7 @@ def _policy_view(row: Any, *, replay: bool = False) -> AIPolicyView:
     return AIPolicyView(
         tenant_id=row.tenant_id,
         zero_cost_mode=row.zero_cost_mode,
+        monthly_spend_cap_usd=row.monthly_spend_cap_usd,
         allowed_classifications=[DataClassification(c) for c in _json(row.allowed_classifications)],
         redact_emails=row.redact_emails,
         version=row.version,
@@ -652,17 +913,50 @@ def _policy_view(row: Any, *, replay: bool = False) -> AIPolicyView:
     )
 
 
-async def _read_policy(session: AsyncSession, tenant_id: UUID) -> AIPolicyView:
+async def _month_spend(session: AsyncSession, tenant_id: UUID) -> Decimal:
+    """Estimated spend of succeeded requests this UTC month (embeddings are not ledgered)."""
+    value = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(sum(cost_estimate_usd), 0) FROM ai_requests "
+                "WHERE tenant_id = :t AND outcome = 'succeeded' "
+                "AND created_at >= date_trunc('month', now() AT TIME ZONE 'utc') "
+                "AT TIME ZONE 'utc'"
+            ),
+            {"t": tenant_id},
+        )
+    ).scalar_one()
+    return Decimal(value)
+
+
+async def _read_policy(
+    session: AsyncSession, tenant_id: UUID, *, with_spend: bool = False
+) -> AIPolicyView:
     row = (
         await session.execute(
             text(
-                "SELECT tenant_id, zero_cost_mode, allowed_classifications, redact_emails, "
-                "version FROM ai_policy WHERE tenant_id = :tenant_id"
+                "SELECT tenant_id, zero_cost_mode, monthly_spend_cap_usd, "
+                "allowed_classifications, redact_emails, version "
+                "FROM ai_policy WHERE tenant_id = :tenant_id"
             ),
             {"tenant_id": tenant_id},
         )
     ).one_or_none()
-    return _default_policy(tenant_id) if row is None else _policy_view(row)
+    view = _default_policy(tenant_id) if row is None else _policy_view(row)
+    needs_spend = with_spend or (not view.zero_cost_mode and view.monthly_spend_cap_usd is not None)
+    if needs_spend:
+        view = view.model_copy(update={"month_spend_usd": await _month_spend(session, tenant_id)})
+    return view
+
+
+def routing_policy(policy: AIPolicyView, settings: Settings) -> RoutingPolicy:
+    return RoutingPolicy(
+        zero_cost_mode=policy.zero_cost_mode,
+        allowed_classifications=frozenset(policy.allowed_classifications),
+        allowance_max_age=timedelta(seconds=settings.ai_allowance_max_age_seconds),
+        monthly_spend_cap_usd=policy.monthly_spend_cap_usd,
+        month_spend_usd=policy.month_spend_usd,
+    )
 
 
 async def get_policy(
@@ -670,7 +964,14 @@ async def get_policy(
 ) -> AIPolicyView:
     await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
     async with tenant_transaction(session, tenant_id):
-        return await _read_policy(session, tenant_id)
+        return await _read_policy(session, tenant_id, with_spend=True)
+
+
+_POLICY_ACTIONS = (
+    "ai_policy.updated",
+    "ai_policy.zero_cost_disabled",
+    "ai_policy.zero_cost_enabled",
+)
 
 
 async def put_policy(
@@ -683,37 +984,72 @@ async def put_policy(
     redact_emails: bool,
     expected_version: int,
     idempotency_key: str,
+    monthly_spend_cap_usd: Decimal | None = None,
+    acknowledge_paid_providers: bool = False,
+    allow_uncapped_spend: bool = False,
 ) -> AIPolicyView:
+    """Update the tenant AI policy.
+
+    Zero-cost mode is on by default. Turning it off is a conscious, audited act: the caller must
+    acknowledge that paid providers become eligible and either set a monthly spend cap or
+    explicitly accept uncapped spend.
+    """
     auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
-    action = "ai_policy.updated"
     params = {
         "tenant_id": tenant_id,
         "zero": zero_cost_mode,
+        "cap": monthly_spend_cap_usd,
         "classes": json.dumps([c.value for c in dict.fromkeys(allowed_classifications)]),
         "emails": redact_emails,
         "expected": expected_version,
     }
     async with tenant_transaction(session, tenant_id):
-        if await _audit_exists(session, tenant_id, action, idempotency_key):
-            replay = await _read_policy(session, tenant_id)
+        replay_row = (
+            await session.execute(
+                text(
+                    "SELECT 1 FROM audit_events WHERE tenant_id = :t AND idempotency_key = :key "
+                    "AND action = ANY(:actions)"
+                ),
+                {"t": tenant_id, "key": idempotency_key, "actions": list(_POLICY_ACTIONS)},
+            )
+        ).first()
+        if replay_row is not None:
+            replay = await _read_policy(session, tenant_id, with_spend=True)
             return replay.model_copy(update={"idempotent_replay": True})
         current = await _read_policy(session, tenant_id)
         if current.version != expected_version:
             raise GatewayServiceError("version_conflict", status=409)
+        if monthly_spend_cap_usd is not None and monthly_spend_cap_usd <= 0:
+            raise GatewayServiceError("invalid_spend_cap")
+        if not zero_cost_mode:
+            raising_risk = current.zero_cost_mode or (
+                monthly_spend_cap_usd is None and current.monthly_spend_cap_usd is not None
+            )
+            if raising_risk and not acknowledge_paid_providers:
+                raise GatewayServiceError("paid_providers_acknowledgement_required")
+            if monthly_spend_cap_usd is None and not allow_uncapped_spend and raising_risk:
+                raise GatewayServiceError("spend_cap_or_uncapped_acceptance_required")
+        action = "ai_policy.updated"
+        if current.zero_cost_mode and not zero_cost_mode:
+            action = "ai_policy.zero_cost_disabled"
+        elif not current.zero_cost_mode and zero_cost_mode:
+            action = "ai_policy.zero_cost_enabled"
+        returning = (
+            "RETURNING tenant_id, zero_cost_mode, monthly_spend_cap_usd, "
+            "allowed_classifications, redact_emails, version"
+        )
         if current.version == 0:
             statement = (
-                "INSERT INTO ai_policy (tenant_id, zero_cost_mode, allowed_classifications, "
-                "redact_emails, version) VALUES (:tenant_id, :zero, CAST(:classes AS jsonb), "
-                ":emails, 1) RETURNING tenant_id, zero_cost_mode, allowed_classifications, "
-                "redact_emails, version"
+                "INSERT INTO ai_policy (tenant_id, zero_cost_mode, monthly_spend_cap_usd, "
+                "allowed_classifications, redact_emails, version) VALUES (:tenant_id, :zero, "
+                f":cap, CAST(:classes AS jsonb), :emails, 1) {returning}"
             )
         else:
             statement = (
-                "UPDATE ai_policy SET zero_cost_mode = :zero, "
+                "UPDATE ai_policy SET zero_cost_mode = :zero, monthly_spend_cap_usd = :cap, "
                 "allowed_classifications = CAST(:classes AS jsonb), redact_emails = :emails, "
                 "version = version + 1, updated_at = now() WHERE tenant_id = :tenant_id "
-                "AND version = :expected RETURNING tenant_id, zero_cost_mode, "
-                "allowed_classifications, redact_emails, version"
+                f"AND version = :expected {returning}"
             )
         row = (await session.execute(text(statement), params)).one_or_none()
         if row is None:
@@ -734,11 +1070,43 @@ async def put_policy(
 # --------------------------------------------------------------------------- agent routes
 
 
+class AgentTarget(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    provider_config_id: UUID
+    model: str | None = Field(default=None, max_length=200)
+
+
 class AgentRouteView(BaseModel):
     agent_key: str
     provider_config_id: UUID
     model: str | None
+    fallbacks: list[AgentTarget] = Field(default_factory=list)
     version: int
+
+
+_ROUTE_COLUMNS = "id, agent_key, provider_config_id, model, fallbacks, version"
+
+
+def _route_view(row: Any) -> AgentRouteView:
+    return AgentRouteView(
+        agent_key=row.agent_key,
+        provider_config_id=row.provider_config_id,
+        model=row.model,
+        fallbacks=[AgentTarget.model_validate(f) for f in _json(row.fallbacks)],
+        version=row.version,
+    )
+
+
+def _pin_from_row(row: Any) -> AgentPin:
+    fallbacks = []
+    for item in _json(row.fallbacks):
+        try:
+            target = AgentTarget.model_validate(item)
+        except ValidationError:
+            continue  # an unreadable fallback is dropped; the primary still applies
+        fallbacks.append(AgentPin(target.provider_config_id, target.model))
+    return AgentPin(row.provider_config_id, row.model, tuple(fallbacks))
 
 
 async def list_agent_routes(
@@ -749,13 +1117,41 @@ async def list_agent_routes(
         rows = (
             await session.execute(
                 text(
-                    "SELECT agent_key, provider_config_id, model, version FROM ai_agent_routes "
+                    f"SELECT {_ROUTE_COLUMNS} FROM ai_agent_routes "
                     "WHERE tenant_id = :t ORDER BY agent_key"
                 ),
                 {"t": tenant_id},
             )
         ).all()
-    return [AgentRouteView(**row._mapping) for row in rows]
+    return [_route_view(row) for row in rows]
+
+
+async def _validate_assignment(
+    session: AsyncSession,
+    tenant_id: UUID,
+    primary: AgentTarget,
+    fallbacks: tuple[AgentTarget, ...],
+) -> None:
+    if len(fallbacks) > MAX_FALLBACKS:
+        raise GatewayServiceError("too_many_fallbacks")
+    targets = (primary, *fallbacks)
+    if len({(t.provider_config_id, t.model) for t in targets}) != len(targets):
+        raise GatewayServiceError("duplicate_assignment_target")
+    rows = (
+        await session.execute(
+            text(
+                "SELECT id, models FROM ai_provider_configs WHERE tenant_id = :t AND id = ANY(:ids)"
+            ),
+            {"t": tenant_id, "ids": list({t.provider_config_id for t in targets})},
+        )
+    ).all()
+    offered = {row.id: {m["id"] for m in _json(row.models)} for row in rows}
+    for target in targets:
+        if target.provider_config_id not in offered:
+            raise GatewayServiceError("provider_not_found", status=404)
+        models = offered[target.provider_config_id]
+        if target.model is not None and models and target.model not in models:
+            raise GatewayServiceError("model_not_offered_by_provider")
 
 
 async def put_agent_route(
@@ -766,33 +1162,43 @@ async def put_agent_route(
     provider_config_id: UUID,
     model: str | None,
     idempotency_key: str,
+    fallbacks: tuple[AgentTarget, ...] = (),
+    expected_version: int | None = None,
 ) -> AgentRouteView:
+    """Assign a primary provider/model and ordered fallbacks to an agent (versioned, audited)."""
     auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
     action = "ai_agent_route.pinned"
+    primary = AgentTarget(provider_config_id=provider_config_id, model=model)
     try:
         async with tenant_transaction(session, tenant_id):
+            current = (
+                await session.execute(
+                    text(
+                        f"SELECT {_ROUTE_COLUMNS} FROM ai_agent_routes "
+                        "WHERE tenant_id = :t AND agent_key = :a"
+                    ),
+                    {"t": tenant_id, "a": agent_key},
+                )
+            ).one_or_none()
             if await _audit_exists(session, tenant_id, action, idempotency_key):
-                row = (
-                    await session.execute(
-                        text(
-                            "SELECT agent_key, provider_config_id, model, version "
-                            "FROM ai_agent_routes WHERE tenant_id = :t AND agent_key = :a"
-                        ),
-                        {"t": tenant_id, "a": agent_key},
-                    )
-                ).one_or_none()
-                if row is not None:
-                    return AgentRouteView(**row._mapping)
+                if current is not None:
+                    return _route_view(current)
+            if expected_version is not None and (
+                (current.version if current is not None else 0) != expected_version
+            ):
+                raise GatewayServiceError("version_conflict", status=409)
+            await _validate_assignment(session, tenant_id, primary, fallbacks)
             row = (
                 await session.execute(
                     text(
                         "INSERT INTO ai_agent_routes (id, tenant_id, agent_key, "
-                        "provider_config_id, model, version) VALUES (:id, :t, :a, :p, :m, 1) "
+                        "provider_config_id, model, fallbacks, version) VALUES "
+                        "(:id, :t, :a, :p, :m, CAST(:f AS jsonb), 1) "
                         "ON CONFLICT (tenant_id, agent_key) DO UPDATE SET "
                         "provider_config_id = EXCLUDED.provider_config_id, "
-                        "model = EXCLUDED.model, version = ai_agent_routes.version + 1, "
-                        "updated_at = now() RETURNING id, agent_key, provider_config_id, "
-                        "model, version"
+                        "model = EXCLUDED.model, fallbacks = EXCLUDED.fallbacks, "
+                        "version = ai_agent_routes.version + 1, "
+                        f"updated_at = now() RETURNING {_ROUTE_COLUMNS}"
                     ),
                     {
                         "id": uuid4(),
@@ -800,6 +1206,7 @@ async def put_agent_route(
                         "a": agent_key,
                         "p": provider_config_id,
                         "m": model,
+                        "f": json.dumps([f.model_dump(mode="json") for f in fallbacks]),
                     },
                 )
             ).one()
@@ -813,14 +1220,222 @@ async def put_agent_route(
                 resource_id=row.id,
                 idempotency_key=idempotency_key,
             )
-            return AgentRouteView(
-                agent_key=row.agent_key,
-                provider_config_id=row.provider_config_id,
-                model=row.model,
-                version=row.version,
-            )
+            return _route_view(row)
     except IntegrityError as exc:
         raise GatewayServiceError("provider_not_found", status=404) from exc
+
+
+async def delete_agent_route(
+    session: AsyncSession,
+    identity: IdentityPrincipal,
+    tenant_id: UUID,
+    agent_key: str,
+    idempotency_key: str,
+) -> None:
+    """Return an agent to automatic routing (router scoring across all eligible providers)."""
+    auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
+    action = "ai_agent_route.cleared"
+    async with tenant_transaction(session, tenant_id):
+        if await _audit_exists(session, tenant_id, action, idempotency_key):
+            return
+        deleted = (
+            await session.execute(
+                text(
+                    "DELETE FROM ai_agent_routes WHERE tenant_id = :t AND agent_key = :a "
+                    "RETURNING id"
+                ),
+                {"t": tenant_id, "a": agent_key},
+            )
+        ).one_or_none()
+        if deleted is None:
+            raise GatewayServiceError("agent_route_not_found", status=404)
+        await _audit(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=auth.workspace_id,
+            actor=auth.user_id,
+            action=action,
+            resource_type="ai_agent_route",
+            resource_id=deleted.id,
+            idempotency_key=idempotency_key,
+        )
+
+
+# --------------------------------------------------------------------------- probe / discovery
+
+
+class DiscoveredModel(BaseModel):
+    model: ModelSpec
+    limits_known: bool
+
+
+class ProbeView(BaseModel):
+    healthy: bool
+    latency_ms: int
+    detail: str
+    models: list[DiscoveredModel] = Field(default_factory=list)
+    discovery: str = "unsupported"
+
+
+def _enrich_discovered(preset_key: str | None, specs: Iterable[ModelSpec]) -> list[DiscoveredModel]:
+    """Prefer catalog limits for known ids; flag models whose limits are only a default."""
+    out: list[DiscoveredModel] = []
+    for spec in specs:
+        known = preset_model_for(preset_key, spec.id)
+        if known is not None:
+            out.append(
+                DiscoveredModel(
+                    model=spec.model_copy(
+                        update={
+                            "context_tokens": known.context_tokens,
+                            "max_output_tokens": known.max_output_tokens or spec.max_output_tokens,
+                            "capabilities": known.capabilities,
+                        }
+                    ),
+                    limits_known=True,
+                )
+            )
+        else:
+            out.append(DiscoveredModel(model=spec, limits_known=spec.context_tokens != 8_192))
+    return sorted(out, key=lambda m: m.model.id)
+
+
+async def _run_probe(
+    runtime: GatewayRuntime,
+    target: ProviderTarget,
+    resolved: dict[str, str],
+    preset_key: str | None,
+    *,
+    discover: bool,
+) -> ProbeView:
+    connector = runtime.registry.get(target.connector_type)
+    models: list[DiscoveredModel] = []
+    discovery = "unsupported"
+    with credential_scope(resolved):
+        report = await connector.health(target)
+        if report.healthy and discover and connector.manifest.supports_model_discovery:
+            preset = get_preset(preset_key)
+            if preset is not None and not preset.supports_discovery:
+                discovery = "unsupported"
+            else:
+                try:
+                    discovered = await connector.discover_models(target)
+                    models = _enrich_discovered(preset_key, discovered)
+                    discovery = "ok" if models else "empty"
+                except GatewayError as error:
+                    discovery = error.message
+    return ProbeView(
+        healthy=report.healthy,
+        latency_ms=report.latency_ms,
+        detail=report.detail,
+        models=models,
+        discovery=discovery,
+    )
+
+
+async def probe_provider(
+    session: AsyncSession,
+    identity: IdentityPrincipal,
+    tenant_id: UUID,
+    connector_type: str,
+    manifest: ConnectorManifest | None,
+    payload: ProviderInput,
+    idempotency_key: str,
+    settings: Settings,
+    runtime: GatewayRuntime,
+) -> ProbeView:
+    """Test a provider configuration before it is saved. Nothing is persisted; the key lives in
+    memory for this call only. The attempt is audited (never with key material)."""
+    auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
+    if manifest is None:
+        raise GatewayServiceError("unknown_connector_type")
+    validated = _validate_provider(manifest, payload, settings, tenant_id)
+    ref = validated.credential_ref
+    resolved: dict[str, str] = {}
+    if validated.api_key is not None:
+        ref = make_secret_ref(uuid4())
+        resolved[ref] = validated.api_key
+    target = ProviderTarget(
+        id=uuid4(),
+        connector_type=connector_type,
+        base_url=validated.base_url,
+        credential_ref=ref,
+        billing_mode=validated.billing_mode,
+        locality=validated.locality,
+        extra=validated.settings,
+    )
+    view = await _run_probe(runtime, target, resolved, validated.preset_key, discover=True)
+    async with tenant_transaction(session, tenant_id):
+        await _audit(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=auth.workspace_id,
+            actor=auth.user_id,
+            action="ai_provider.probed",
+            resource_type="ai_provider_probe",
+            resource_id=target.id,
+            idempotency_key=idempotency_key,
+        )
+    return view
+
+
+async def discover_provider_models(
+    session: AsyncSession,
+    identity: IdentityPrincipal,
+    tenant_id: UUID,
+    provider_id: UUID,
+    idempotency_key: str,
+    runtime: GatewayRuntime,
+    store: SecretStore | None = None,
+) -> ProbeView:
+    """List the models a saved provider offers (not persisted; the admin selects and saves)."""
+    auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
+    async with tenant_transaction(session, tenant_id):
+        row = await _load_provider(session, tenant_id, provider_id)
+    target = target_from_row(row)
+    resolved = await resolve_credentials(session, tenant_id, auth.workspace_id, [target], store)
+    view = await _run_probe(runtime, target, resolved, row.preset_key, discover=True)
+    async with tenant_transaction(session, tenant_id):
+        await _audit(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=auth.workspace_id,
+            actor=auth.user_id,
+            action="ai_provider.models_discovered",
+            resource_type="ai_provider_config",
+            resource_id=provider_id,
+            idempotency_key=idempotency_key,
+        )
+    return view
+
+
+# --------------------------------------------------------------------------- routing inputs
+
+
+async def load_routing_inputs(
+    session: AsyncSession, tenant_id: UUID, agent_key: str
+) -> tuple[AIPolicyView, list[Any], AgentPin | None]:
+    """Policy, enabled providers and the agent's assignment. Call inside a tenant transaction."""
+    policy = await _read_policy(session, tenant_id)
+    rows = (
+        await session.execute(
+            text(
+                f"SELECT {_PROVIDER_COLUMNS} FROM ai_provider_configs "
+                "WHERE tenant_id = :t AND enabled ORDER BY id"
+            ),
+            {"t": tenant_id},
+        )
+    ).all()
+    pin_row = (
+        await session.execute(
+            text(
+                "SELECT provider_config_id, model, fallbacks FROM ai_agent_routes "
+                "WHERE tenant_id = :t AND agent_key = :a"
+            ),
+            {"t": tenant_id, "a": agent_key},
+        )
+    ).one_or_none()
+    return policy, list(rows), _pin_from_row(pin_row) if pin_row else None
 
 
 # --------------------------------------------------------------------------- generation
@@ -941,6 +1556,7 @@ async def generate(
     request: GatewayRequest,
     runtime: GatewayRuntime,
     settings: Settings,
+    secret_store: SecretStore | None = None,
 ) -> GatewayResult:
     """Authorize, claim the idempotency key, route, meter, call, record, and audit."""
     tenant_id, workspace_id = request.tenant_id, request.workspace_id
@@ -994,25 +1610,7 @@ async def generate(
 
     # ---- route (reads only)
     async with tenant_transaction(session, tenant_id, workspace_id):
-        policy = await _read_policy(session, tenant_id)
-        rows = (
-            await session.execute(
-                text(
-                    f"SELECT {_PROVIDER_COLUMNS} FROM ai_provider_configs "
-                    "WHERE tenant_id = :t AND enabled ORDER BY id"
-                ),
-                {"t": tenant_id},
-            )
-        ).all()
-        pin_row = (
-            await session.execute(
-                text(
-                    "SELECT provider_config_id, model FROM ai_agent_routes "
-                    "WHERE tenant_id = :t AND agent_key = :a"
-                ),
-                {"t": tenant_id, "a": request.agent_key},
-            )
-        ).one_or_none()
+        policy, rows, pin = await load_routing_inputs(session, tenant_id, request.agent_key)
         stat_rows = (
             await session.execute(
                 text(
@@ -1037,15 +1635,11 @@ async def generate(
     candidates, targets = _candidates_from_rows(rows, runtime, stats, circuits)
     decision = route(
         request,
-        RoutingPolicy(
-            zero_cost_mode=policy.zero_cost_mode,
-            allowed_classifications=frozenset(policy.allowed_classifications),
-            allowance_max_age=timedelta(seconds=settings.ai_allowance_max_age_seconds),
-        ),
+        routing_policy(policy, settings),
         candidates,
         input_tokens=estimate_input_tokens(request),
         now=datetime.now(UTC),
-        pin=AgentPin(pin_row.provider_config_id, pin_row.model) if pin_row else None,
+        pin=pin,
     )
 
     async def finish_blocked(kind: ErrorKind, outcome: str = "blocked") -> None:
@@ -1081,14 +1675,24 @@ async def generate(
         raise GatewayError(ErrorKind.QUOTA, exc.code, explanation=decision.explanation) from exc
 
     try:
-        result = await execute(
-            request,
-            decision,
-            targets,
-            runtime,
-            request_id=ledger_id,
-            redact_emails=policy.redact_emails,
+        # Keys are decrypted only now, for the providers that may actually be called, inside a
+        # tenant-scoped transaction; they live in this call's context and nowhere else.
+        resolved = await resolve_credentials(
+            session,
+            tenant_id,
+            workspace_id,
+            [targets[c.candidate.provider_config_id] for c in decision.ranked],
+            secret_store,
         )
+        with credential_scope(resolved):
+            result = await execute(
+                request,
+                decision,
+                targets,
+                runtime,
+                request_id=ledger_id,
+                redact_emails=policy.redact_emails,
+            )
     except GatewayError as error:
         await _finalize(
             session,

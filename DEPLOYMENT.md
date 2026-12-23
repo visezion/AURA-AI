@@ -166,6 +166,19 @@ Settings > AI > Add provider: type Ollama (local), Base URL `http://ollama:11434
 ### Operations
 Upgrade: `git checkout vX.Y.Z && scripts/ops/deploy-selfhost.sh` (re-runs migrations and the smoke test). Backups: the cron jobs in step 8 above also work with the overlay; additionally back up the `keycloak` database (`pg_dump -d keycloak` through the `db` service) and the `ollama-data` volume only if you want to avoid re-pulling models. Status of this section: **unverified by execution** (no Docker host was available to the author); the first real install should record its result in `TESTING.md`.
 
+## Adding an AI brain (Claude, OpenAI, Gemini, local models)
+
+No server edits or restarts are needed. Requirements: `AURA_SECRETS_MASTER_KEYS` is set (it encrypts the keys you paste) and you are an organization owner or admin.
+
+1. Open Settings, AI, Providers and choose Add AI provider.
+2. Pick the provider (Anthropic Claude, OpenAI, Google Gemini, Mistral, Groq, DeepSeek, xAI, OpenRouter, Together, Fireworks, Perplexity, Azure OpenAI, Ollama, LM Studio, vLLM, or any OpenAI-compatible URL).
+3. Paste the API key from the provider's console. It is stored encrypted for your organization and never shown again. The base URL is prefilled (Azure asks for the resource name and API version; local presets ask for the server address).
+4. Select Test connection. If it works, optionally use Discover models and tick the models to use; otherwise keep the suggested ones. Enter token prices if you plan to set a spend cap.
+5. Save. Under Brains, pick which provider and model each agent (Content writer, Quality reviewer, Marketing director, research agents, knowledge embeddings) uses, with up to three ordered fallbacks, or leave Automatic.
+6. Strict zero-cost mode is on by default, so paid providers (Claude, OpenAI and the other cloud APIs) are connected but not used. To use them, open Cost policy, select Allow paid providers, set a monthly spend cap, and confirm. Local models (Ollama, LM Studio, vLLM) work in strict mode.
+
+Rotate a key from the provider list (Rotate key); removing a provider deletes its stored key. Self-hosted operators may still reference a server environment variable with `env:AURA_AI_KEY_<NAME>` through the API. Presets marked unverified (Azure OpenAI, xAI, Perplexity, LM Studio, vLLM) follow provider documentation but were not exercised against the live service: use Test connection. Technical detail: `docs/AI_GATEWAY.md`.
+
 ## Upgrade and rollback
 
 Upgrade:

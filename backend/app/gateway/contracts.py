@@ -202,6 +202,7 @@ class RouteExplanation(BaseModel):
     zero_cost_mode: bool
     data_classification: DataClassification
     pinned_provider_config_id: UUID | None = None
+    fallback_provider_config_ids: list[UUID] = Field(default_factory=list)
     candidates: list[CandidateDecision] = Field(default_factory=list)
     selected_provider_config_id: UUID | None = None
     selected_model: str | None = None

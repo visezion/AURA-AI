@@ -3,6 +3,16 @@
   "schemas": {
    "AIPolicyUpdate": {
     "properties": {
+     "acknowledge_paid_providers": {
+      "default": false,
+      "title": "Acknowledge Paid Providers",
+      "type": "boolean"
+     },
+     "allow_uncapped_spend": {
+      "default": false,
+      "title": "Allow Uncapped Spend",
+      "type": "boolean"
+     },
      "allowed_classifications": {
       "items": {
        "$ref": "#/components/schemas/DataClassification"
@@ -15,6 +25,21 @@
       "minimum": 0.0,
       "title": "Expected Version",
       "type": "integer"
+     },
+     "monthly_spend_cap_usd": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Spend Cap Usd"
      },
      "redact_emails": {
       "default": false,
@@ -47,6 +72,22 @@
       "default": false,
       "title": "Idempotent Replay",
       "type": "boolean"
+     },
+     "month_spend_usd": {
+      "default": "0",
+      "title": "Month Spend Usd",
+      "type": "string"
+     },
+     "monthly_spend_cap_usd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Spend Cap Usd"
      },
      "redact_emails": {
       "default": false,
@@ -155,8 +196,75 @@
     "title": "ActiveAnnouncement",
     "type": "object"
    },
+   "AgentDirectoryEntry": {
+    "properties": {
+     "agent_key": {
+      "title": "Agent Key",
+      "type": "string"
+     },
+     "assignment": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AgentRouteView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "display_name": {
+      "title": "Display Name",
+      "type": "string"
+     },
+     "purpose": {
+      "title": "Purpose",
+      "type": "string"
+     },
+     "required_capabilities": {
+      "items": {
+       "$ref": "#/components/schemas/Capability"
+      },
+      "title": "Required Capabilities",
+      "type": "array"
+     },
+     "task_class": {
+      "title": "Task Class",
+      "type": "string"
+     }
+    },
+    "required": [
+     "agent_key",
+     "display_name",
+     "purpose",
+     "task_class",
+     "required_capabilities"
+    ],
+    "title": "AgentDirectoryEntry",
+    "type": "object"
+   },
    "AgentRoutePin": {
     "properties": {
+     "expected_version": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Version"
+     },
+     "fallbacks": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/AgentTarget"
+      },
+      "maxItems": 3,
+      "title": "Fallbacks",
+      "type": "array"
+     },
      "model": {
       "anyOf": [
        {
@@ -187,6 +295,13 @@
       "title": "Agent Key",
       "type": "string"
      },
+     "fallbacks": {
+      "items": {
+       "$ref": "#/components/schemas/AgentTarget"
+      },
+      "title": "Fallbacks",
+      "type": "array"
+     },
      "model": {
       "anyOf": [
        {
@@ -215,6 +330,32 @@
      "version"
     ],
     "title": "AgentRouteView",
+    "type": "object"
+   },
+   "AgentTarget": {
+    "properties": {
+     "model": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "provider_config_id": {
+      "format": "uuid",
+      "title": "Provider Config Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider_config_id"
+    ],
+    "title": "AgentTarget",
     "type": "object"
    },
    "AnnouncementCreated": {
@@ -1324,6 +1465,23 @@
     "title": "DeadLetter",
     "type": "object"
    },
+   "DiscoveredModel": {
+    "properties": {
+     "limits_known": {
+      "title": "Limits Known",
+      "type": "boolean"
+     },
+     "model": {
+      "$ref": "#/components/schemas/ModelSpec-Output"
+     }
+    },
+    "required": [
+     "model",
+     "limits_known"
+    ],
+    "title": "DiscoveredModel",
+    "type": "object"
+   },
    "EditBody": {
     "additionalProperties": false,
     "properties": {
@@ -2343,6 +2501,21 @@
      "created_at"
     ],
     "title": "InvoiceView",
+    "type": "object"
+   },
+   "KeyRotation": {
+    "properties": {
+     "api_key": {
+      "format": "password",
+      "title": "Api Key",
+      "type": "string",
+      "writeOnly": true
+     }
+    },
+    "required": [
+     "api_key"
+    ],
+    "title": "KeyRotation",
     "type": "object"
    },
    "KeywordView": {
@@ -3621,6 +3794,92 @@
     "title": "PlanView",
     "type": "object"
    },
+   "PresetModel": {
+    "properties": {
+     "capabilities": {
+      "default": [
+       "text",
+       "streaming",
+       "json_output"
+      ],
+      "items": {
+       "$ref": "#/components/schemas/Capability"
+      },
+      "title": "Capabilities",
+      "type": "array"
+     },
+     "context_tokens": {
+      "title": "Context Tokens",
+      "type": "integer"
+     },
+     "display_name": {
+      "title": "Display Name",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "max_output_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Output Tokens"
+     },
+     "vision": {
+      "default": false,
+      "title": "Vision",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "context_tokens"
+    ],
+    "title": "PresetModel",
+    "type": "object"
+   },
+   "ProbeView": {
+    "properties": {
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "discovery": {
+      "default": "unsupported",
+      "title": "Discovery",
+      "type": "string"
+     },
+     "healthy": {
+      "title": "Healthy",
+      "type": "boolean"
+     },
+     "latency_ms": {
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "models": {
+      "items": {
+       "$ref": "#/components/schemas/DiscoveredModel"
+      },
+      "title": "Models",
+      "type": "array"
+     }
+    },
+    "required": [
+     "healthy",
+     "latency_ms",
+     "detail"
+    ],
+    "title": "ProbeView",
+    "type": "object"
+   },
    "ProductDetail": {
     "properties": {
      "description": {
@@ -4075,6 +4334,27 @@
     "title": "ProfileView",
     "type": "object"
    },
+   "ProviderCatalog": {
+    "properties": {
+     "presets": {
+      "items": {
+       "$ref": "#/components/schemas/ProviderPreset"
+      },
+      "title": "Presets",
+      "type": "array"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version",
+     "presets"
+    ],
+    "title": "ProviderCatalog",
+    "type": "object"
+   },
    "ProviderCreate": {
     "properties": {
      "allowance_remaining": {
@@ -4105,6 +4385,19 @@
        }
       ],
       "title": "Allowed Classifications"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key"
      },
      "base_url": {
       "anyOf": [
@@ -4174,6 +4467,26 @@
       },
       "title": "Models",
       "type": "array"
+     },
+     "preset_key": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset Key"
+     },
+     "settings": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 12,
+      "title": "Settings",
+      "type": "object"
      }
     },
     "required": [
@@ -4201,7 +4514,313 @@
     "title": "ProviderInfo",
     "type": "object"
    },
+   "ProviderPreset": {
+    "properties": {
+     "auth_style": {
+      "default": "bearer",
+      "enum": [
+       "bearer",
+       "x-api-key",
+       "api-key",
+       "none"
+      ],
+      "title": "Auth Style",
+      "type": "string"
+     },
+     "available": {
+      "default": true,
+      "title": "Available",
+      "type": "boolean"
+     },
+     "base_url": {
+      "title": "Base Url",
+      "type": "string"
+     },
+     "base_url_editable": {
+      "default": false,
+      "title": "Base Url Editable",
+      "type": "boolean"
+     },
+     "base_url_template": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Url Template"
+     },
+     "billing_configurable": {
+      "default": true,
+      "title": "Billing Configurable",
+      "type": "boolean"
+     },
+     "billing_mode": {
+      "$ref": "#/components/schemas/BillingMode",
+      "default": "pay_as_you_go"
+     },
+     "category": {
+      "enum": [
+       "cloud",
+       "local",
+       "custom"
+      ],
+      "title": "Category",
+      "type": "string"
+     },
+     "connector_type": {
+      "title": "Connector Type",
+      "type": "string"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "display_name": {
+      "title": "Display Name",
+      "type": "string"
+     },
+     "docs_url": {
+      "default": "",
+      "title": "Docs Url",
+      "type": "string"
+     },
+     "key": {
+      "maxLength": 40,
+      "pattern": "^[a-z0-9_]+$",
+      "title": "Key",
+      "type": "string"
+     },
+     "key_hint": {
+      "default": "",
+      "title": "Key Hint",
+      "type": "string"
+     },
+     "locality": {
+      "$ref": "#/components/schemas/Locality",
+      "default": "remote"
+     },
+     "locality_configurable": {
+      "default": false,
+      "title": "Locality Configurable",
+      "type": "boolean"
+     },
+     "models": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/PresetModel"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "models_editable": {
+      "default": false,
+      "title": "Models Editable",
+      "type": "boolean"
+     },
+     "notes": {
+      "default": "",
+      "title": "Notes",
+      "type": "string"
+     },
+     "requires_api_key": {
+      "default": true,
+      "title": "Requires Api Key",
+      "type": "boolean"
+     },
+     "settings": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Settings",
+      "type": "object"
+     },
+     "supports_discovery": {
+      "default": true,
+      "title": "Supports Discovery",
+      "type": "boolean"
+     },
+     "unavailable_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unavailable Reason"
+     },
+     "url_params": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/UrlParam"
+      },
+      "title": "Url Params",
+      "type": "array"
+     },
+     "verified": {
+      "default": true,
+      "title": "Verified",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "key",
+     "display_name",
+     "description",
+     "category",
+     "connector_type",
+     "base_url"
+    ],
+    "title": "ProviderPreset",
+    "type": "object"
+   },
+   "ProviderProbe": {
+    "properties": {
+     "allowance_remaining": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allowance Remaining"
+     },
+     "allowed_classifications": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/DataClassification"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allowed Classifications"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key"
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Url"
+     },
+     "billing_mode": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BillingMode"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "connector_type": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Connector Type",
+      "type": "string"
+     },
+     "credential_ref": {
+      "anyOf": [
+       {
+        "maxLength": 120,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Credential Ref"
+     },
+     "display_name": {
+      "default": "probe",
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Display Name",
+      "type": "string"
+     },
+     "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "locality": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Locality"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "models": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ModelSpec-Input"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "preset_key": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset Key"
+     },
+     "settings": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 12,
+      "title": "Settings",
+      "type": "object"
+     }
+    },
+    "required": [
+     "connector_type"
+    ],
+    "title": "ProviderProbe",
+    "type": "object"
+   },
    "ProviderUpdate": {
+    "description": "Update never carries key material: rotate the key through the dedicated endpoint.",
     "properties": {
      "allowance_remaining": {
       "anyOf": [
@@ -4299,6 +4918,26 @@
       },
       "title": "Models",
       "type": "array"
+     },
+     "preset_key": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset Key"
+     },
+     "settings": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 12,
+      "title": "Settings",
+      "type": "object"
      }
     },
     "required": [
@@ -4362,6 +5001,11 @@
       "title": "Credential Configured",
       "type": "boolean"
      },
+     "credential_kind": {
+      "default": "none",
+      "title": "Credential Kind",
+      "type": "string"
+     },
      "display_name": {
       "title": "Display Name",
       "type": "string"
@@ -4412,6 +5056,24 @@
       },
       "title": "Models",
       "type": "array"
+     },
+     "preset_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset Key"
+     },
+     "settings": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Settings",
+      "type": "object"
      },
      "tenant_id": {
       "format": "uuid",
@@ -4669,6 +5331,14 @@
        "$ref": "#/components/schemas/FailoverRecord"
       },
       "title": "Failovers",
+      "type": "array"
+     },
+     "fallback_provider_config_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "Fallback Provider Config Ids",
       "type": "array"
      },
      "idempotency_key": {
@@ -6008,6 +6678,29 @@
      "to_email"
     ],
     "title": "TestSend",
+    "type": "object"
+   },
+   "UrlParam": {
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "placeholder": {
+      "default": "",
+      "title": "Placeholder",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "label"
+    ],
+    "title": "UrlParam",
     "type": "object"
    },
    "Usage": {
@@ -8976,6 +9669,62 @@
    }
   },
   "/api/v1/tenants/{tenant_id}/ai/agent-routes/{agent_key}": {
+   "delete": {
+    "operationId": "delete_agent_route_api_v1_tenants__tenant_id__ai_agent_routes__agent_key__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "agent_key",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+       "title": "Agent Key",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Agent Route",
+    "tags": [
+     "ai-gateway"
+    ]
+   },
    "put": {
     "operationId": "put_agent_route_api_v1_tenants__tenant_id__ai_agent_routes__agent_key__put",
     "parameters": [
@@ -9045,6 +9794,97 @@
      }
     },
     "summary": "Put Agent Route",
+    "tags": [
+     "ai-gateway"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/ai/agents": {
+   "get": {
+    "description": "Every agent that calls an AI brain, with its current assignment (None = automatic).",
+    "operationId": "list_agents_api_v1_tenants__tenant_id__ai_agents_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AgentDirectoryEntry"
+         },
+         "title": "Response List Agents Api V1 Tenants  Tenant Id  Ai Agents Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Agents",
+    "tags": [
+     "ai-gateway"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/ai/catalog": {
+   "get": {
+    "operationId": "provider_catalog_api_v1_tenants__tenant_id__ai_catalog_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProviderCatalog"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Provider Catalog",
     "tags": [
      "ai-gateway"
     ]
@@ -9201,6 +10041,70 @@
      }
     },
     "summary": "Create Provider",
+    "tags": [
+     "ai-gateway"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/ai/providers/probe": {
+   "post": {
+    "operationId": "probe_provider_api_v1_tenants__tenant_id__ai_providers_probe_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProviderProbe"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProbeView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Probe Provider",
     "tags": [
      "ai-gateway"
     ]
@@ -9386,6 +10290,70 @@
     ]
    }
   },
+  "/api/v1/tenants/{tenant_id}/ai/providers/{provider_id}/discover-models": {
+   "post": {
+    "operationId": "discover_provider_models_api_v1_tenants__tenant_id__ai_providers__provider_id__discover_models_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "provider_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Provider Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProbeView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Discover Provider Models",
+    "tags": [
+     "ai-gateway"
+    ]
+   }
+  },
   "/api/v1/tenants/{tenant_id}/ai/providers/{provider_id}/health": {
    "post": {
     "operationId": "provider_health_api_v1_tenants__tenant_id__ai_providers__provider_id__health_post",
@@ -9445,6 +10413,80 @@
      }
     },
     "summary": "Provider Health",
+    "tags": [
+     "ai-gateway"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/ai/providers/{provider_id}/rotate-key": {
+   "post": {
+    "operationId": "rotate_provider_key_api_v1_tenants__tenant_id__ai_providers__provider_id__rotate_key_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "provider_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Provider Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeyRotation"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProviderView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rotate Provider Key",
     "tags": [
      "ai-gateway"
     ]

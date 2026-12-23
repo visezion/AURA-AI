@@ -10,6 +10,8 @@ from uuid import uuid4
 
 import pytest
 from test_postgres_campaigns import (  # noqa: F401, F811
+    ADMIN_DATABASE_URL,
+    APP_DATABASE_URL,
     World,
     body,
     create,
@@ -25,7 +27,13 @@ from app.knowledge import service as knowledge
 from app.publishing import service as publishing
 from app.research import service as research
 
-pytestmark = [pytest.mark.asyncio]
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.skipif(
+        not ADMIN_DATABASE_URL or not APP_DATABASE_URL,
+        reason="AURA_TEST_ADMIN_DATABASE_URL and AURA_TEST_APP_DATABASE_URL are required",
+    ),
+]
 # The imported `world` fixture is intentionally shadowed by the test parameter (pytest idiom).
 # ruff: noqa: F811
 

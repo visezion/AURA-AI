@@ -22,6 +22,7 @@ from app.gateway.connectors.base import (
 from app.gateway.contracts import (
     AuthMode,
     BillingMode,
+    Capability,
     ConnectorManifest,
     DataClassification,
     ErrorKind,
@@ -34,6 +35,7 @@ from app.gateway.contracts import (
 # API protocol version header (not a model identifier). Overridable per provider via
 # `extra["anthropic_version"]`.
 DEFAULT_API_VERSION = "2023-06-01"
+DEFAULT_DISCOVERED_CONTEXT = 8_192
 
 MANIFEST = ConnectorManifest(
     connector_type="anthropic",
@@ -53,7 +55,7 @@ MANIFEST = ConnectorManifest(
     ),
     supports_usage_reporting=True,
     supports_streaming=True,
-    supports_model_discovery=False,
+    supports_model_discovery=True,
     requires_credential=True,
 )
 
@@ -69,7 +71,27 @@ class AnthropicConnector(HttpConnectorBase):
         }
 
     async def discover_models(self, target: ProviderTarget) -> tuple[ModelSpec, ...]:
-        return ()
+        """List model ids (``GET /v1/models``); the API publishes no limits, so a conservative
+        default context is returned and the catalog/operator supplies real limits."""
+        response = await self._request(
+            "GET",
+            f"{self._base(target)}/v1/models?limit=100",
+            headers=self._headers(target),
+            short=True,
+        )
+        payload = parse_json(response)
+        items = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(items, list):
+            raise GatewayError(ErrorKind.TRANSIENT, "provider_malformed_response")
+        return tuple(
+            ModelSpec(
+                id=item["id"],
+                context_tokens=DEFAULT_DISCOVERED_CONTEXT,
+                capabilities=(Capability.TEXT, Capability.STREAMING, Capability.JSON_OUTPUT),
+            )
+            for item in items
+            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]
+        )
 
     async def health(self, target: ProviderTarget) -> HealthReport:
         started = time.perf_counter()
