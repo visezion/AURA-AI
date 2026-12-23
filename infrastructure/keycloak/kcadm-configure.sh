@@ -22,8 +22,16 @@ json_escape() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 # ---------------------------------------------------------------- two-factor
 # Columns of "executions" are fixed by --fields: id,providerId,displayName,requirement.
 exec_row() { # flow-alias needle -> "id,providerId,displayName,requirement" of the first match
-  kc get "authentication/flows/$1/executions" -r "$REALM" --fields id,providerId,displayName,requirement \
-    --format csv --noquotes | awk -F, -v n="$2" '$2 == n || $3 == n { print; exit }'
+  # Pure bash: the Keycloak image ships no awk.
+  local line id provider display rest
+  while IFS= read -r line; do
+    IFS=, read -r id provider display rest <<<"$line"
+    if [[ "$provider" == "$2" || "$display" == "$2" ]]; then
+      printf '%s\n' "$line"
+      return 0
+    fi
+  done < <(kc get "authentication/flows/$1/executions" -r "$REALM" \
+    --fields id,providerId,displayName,requirement --format csv --noquotes)
 }
 flow_exists() {
   kc get authentication/flows -r "$REALM" --fields alias --format csv --noquotes | grep -qx "$1"
