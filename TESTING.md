@@ -14,6 +14,7 @@ Status date: 2026-12-23
 | Caddy | `caddy validate` in the server container; `/aura-root-ca.crt` | valid; 200 certificate; `/root.crt` 404; key never served |
 
 | Server MCP + connection status | public-API script after deploy (head `20261231_0024`) | pass: initialize with clientInfo recorded `claude-code 2.1.0` on the token; full MCP flow incl. real-model run passed; smoke 12/12 |
+| Real Claude Code via bridge | Windows PC: Connect dialog's download steps, then `claude mcp add -s local aura ... -- node ~/.aura/aura-mcp-bridge.mjs` with a throwaway token; `claude mcp list` | `aura ... √ Connected`; server recorded `claude-code 2.1.319` on the token (direct HTTP transport had failed with UNABLE_TO_GET_ISSUER_CERT_LOCALLY because Claude Code ignores NODE_EXTRA_CA_CERTS) |
 
 Not verified: real Mastodon/Bluesky notification payloads, Celery beat running the new sync/purge/probe tasks end to end, live Claude Code/Codex connections.
 
