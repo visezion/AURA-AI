@@ -620,3 +620,42 @@ async def test_mcp_endpoint_rejects_missing_revoked_and_non_pat_credentials(worl
          "body": "x y z"},
     )  # fmt: skip
     assert write["is_error"] and write["error"] == "access_denied"  # role cap still holds
+
+
+@pytest.mark.asyncio
+async def test_mcp_initialize_records_the_connected_client_for_its_own_tenant_only(world) -> None:
+    token = await _token(world, name="Claude Code on test")
+    listing = await world.http.get(
+        world.base() + "/access-tokens", headers={"X-Test-User": "owner_a"}
+    )
+    before = next(t for t in listing.json() if t["id"] == token["id"])
+    assert before["last_client_name"] is None and before["last_client_at"] is None
+    init = await _mcp(
+        world, token, "initialize",
+        {"protocolVersion": "2025-06-18",
+         "clientInfo": {"name": "claude-code<script>\u202e", "version": "2.1.0" + "x" * 80}},
+    )  # fmt: skip
+    assert init["result"]["serverInfo"]["name"] == "aura-ai"
+    listing = await world.http.get(
+        world.base() + "/access-tokens", headers={"X-Test-User": "owner_a"}
+    )
+    after = next(t for t in listing.json() if t["id"] == token["id"])
+    assert (
+        after["last_client_name"] == "claude-codescript"
+    )  # untrusted text reduced to a safe subset
+    assert (
+        after["last_client_version"].startswith("2.1.0") and len(after["last_client_version"]) == 40
+    )
+    assert after["last_client_at"] is not None and after["last_used_at"] is not None
+    # another tenant cannot see the token or its client details
+    other = await world.http.get(
+        world.base(world.tb, world.wb) + "/access-tokens", headers={"X-Test-User": "owner_b"}
+    )
+    assert other.status_code == 200 and all(t["id"] != token["id"] for t in other.json())
+    # a client that sends no clientInfo is still recorded as connected
+    bare = await _token(world, name="Codex")
+    await _mcp(world, bare, "initialize", {"protocolVersion": "2025-06-18"})
+    rows = await _sql(
+        world, "SELECT last_client_name FROM access_tokens WHERE id = :i", i=UUID(bare["id"])
+    )
+    assert rows[0].last_client_name == "unknown client"

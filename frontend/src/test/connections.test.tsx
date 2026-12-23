@@ -8,7 +8,7 @@ import { ToastProvider } from "../components/Toast";
 import { cycleLine } from "../features/campaigns/CampaignDetailPage";
 import { ConnectionsPage } from "../features/settings/connections/ConnectionsPage";
 import {
-  CONNECT_SCOPES, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets, mcpUrl, tokenName, tokenPlan,
+  CONNECT_SCOPES, connectionState, friendlyClient, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets, mcpUrl, tokenName, tokenPlan,
 } from "../features/settings/connections/snippets";
 import { MODULES } from "../modules";
 
@@ -29,6 +29,7 @@ const PRESETS = ["anthropic", "openai", "ollama"].map((key) => ({
 }));
 
 type Call = { method: string; url: string; body: Record<string, unknown> | null };
+let tokenList: Record<string, unknown>[] = [];
 function mockApi(opts: { zeroCost?: boolean } = {}) {
   const calls: Call[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -36,6 +37,7 @@ function mockApi(opts: { zeroCost?: boolean } = {}) {
     calls.push({ method, url, body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null });
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
     if (url.endsWith("/access-tokens") && method === "POST") return json({ id: "tok", name: "n", role: "operator", scopes: [], status: "active", expires_at: "2027-03-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z", last_used_at: null, last_used_ip: null, revoked_at: null, created_by_me: true, token: TOKEN }, 201);
+    if (url.endsWith("/access-tokens") && method === "GET") return json(tokenList);
     if (url.endsWith("/ai/catalog")) return json({ version: "1", presets: PRESETS });
     if (url.endsWith("/ai/providers") && method === "GET") return json([]);
     if (url.endsWith("/ai/providers/probe")) return json({ healthy: true, latency_ms: 5, detail: "ok", models: [], discovery: "none" });
@@ -180,4 +182,37 @@ describe("simplified modules and autopilot log", () => {
     expect(cycleLine({ drafted: 2, submitted: 2, failures: 0 })).toBe("2 drafted, 2 sent for approval");
     expect(cycleLine({})).toBe("Nothing needed doing");
   });
+});
+
+const baseToken = { id: "tok", name: "Claude Code on 2026-12-23", role: "operator", scopes: [], status: "active" as const, expires_at: "2027-03-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z", last_used_at: null, last_used_ip: null, last_client_name: null, last_client_version: null, last_client_at: null, revoked_at: null, created_by_me: true };
+
+describe("connection status", () => {
+  afterEach(() => { tokenList = []; vi.unstubAllGlobals(); });
+
+  it("says plainly whether Claude or ChatGPT has connected", () => {
+    const now = Date.parse("2026-12-23T12:00:00Z");
+    expect(connectionState(baseToken, now)).toMatchObject({ state: "waiting", label: "Not connected yet" });
+    const live = { ...baseToken, last_client_name: "claude-code", last_client_version: "2.1.0", last_client_at: "2026-12-23T11:58:00Z" };
+    expect(connectionState(live, now)).toMatchObject({ state: "connected", tone: "success", detail: "Claude Code 2.1.0, last seen 2 min ago" });
+    expect(connectionState({ ...live, last_client_at: "2026-12-23T09:00:00Z" }, now)).toMatchObject({ state: "idle" });
+    expect(connectionState({ ...live, status: "revoked" }, now)).toMatchObject({ state: "disconnected" });
+    expect(friendlyClient("codex-mcp-client")).toBe("Codex (ChatGPT)");
+    expect(friendlyClient("mcp-remote")).toBe("Claude Desktop (mcp-remote)");
+  });
+
+  it("lists connections with a live status and turns the setup dialog green once the client connects", async () => {
+    tokenList = [{ ...baseToken, id: "old", name: "ChatGPT (Codex) on 2026-12-20", last_client_name: "codex-mcp-client", last_client_version: "0.5", last_client_at: new Date().toISOString() }];
+    mockApi();
+    renderPage();
+    const list = await screen.findByRole("heading", { name: "Your connections" });
+    const section = list.closest("section")!;
+    expect(await within(section).findByText("ChatGPT (Codex) on 2026-12-20")).toBeInTheDocument();
+    expect(within(section).getByText("Connected")).toBeInTheDocument();
+    expect(within(section).getByText(/Codex \(ChatGPT\) 0.5, last seen just now/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Connect Claude/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Waiting for Claude Code to connect/)).toBeInTheDocument();
+    tokenList = [...tokenList, { ...baseToken, last_client_name: "claude-code", last_client_version: "2.1.0", last_client_at: new Date().toISOString() }];
+    expect(await within(dialog).findByText(/Claude Code 2.1.0, last seen just now/, {}, { timeout: 8000 })).toBeInTheDocument();
+  }, 15000);
 });

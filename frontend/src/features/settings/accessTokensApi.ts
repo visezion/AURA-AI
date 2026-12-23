@@ -22,6 +22,9 @@ export type AccessToken = {
   created_at: string;
   last_used_at: string | null;
   last_used_ip: string | null;
+  last_client_name?: string | null;
+  last_client_version?: string | null;
+  last_client_at?: string | null;
   revoked_at: string | null;
   created_by_me: boolean;
 };
@@ -35,6 +38,9 @@ export type AccessTokenCreated = {
   created_at: string;
   last_used_at: string | null;
   last_used_ip: string | null;
+  last_client_name?: string | null;
+  last_client_version?: string | null;
+  last_client_at?: string | null;
   revoked_at: string | null;
   created_by_me: boolean;
   token: string;
@@ -58,8 +64,8 @@ type Scope = { tenantId: string; workspaceId: string };
 const path = (s: Scope, rest = "") => workspacePath(s.tenantId, s.workspaceId, `/access-tokens${rest}`);
 const key = (s: Scope) => ["access-tokens", s.tenantId, s.workspaceId] as const;
 
-export function useAccessTokens(scope: Scope) {
-  return useQuery({ queryKey: key(scope), queryFn: ({ signal }) => api<AccessToken[]>("GET", path(scope), { signal }) });
+export function useAccessTokens(scope: Scope, refetchInterval: number | false = false) {
+  return useQuery({ queryKey: key(scope), refetchInterval, queryFn: ({ signal }) => api<AccessToken[]>("GET", path(scope), { signal }) });
 }
 
 export function useCreateAccessToken(scope: Scope) {

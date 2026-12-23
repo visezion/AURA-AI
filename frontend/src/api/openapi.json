@@ -7800,6 +7800,40 @@
       "title": "Id",
       "type": "string"
      },
+     "last_client_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Client At"
+     },
+     "last_client_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Client Name"
+     },
+     "last_client_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Client Version"
+     },
      "last_used_at": {
       "anyOf": [
        {
@@ -7901,6 +7935,40 @@
       "format": "uuid",
       "title": "Id",
       "type": "string"
+     },
+     "last_client_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Client At"
+     },
+     "last_client_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Client Name"
+     },
+     "last_client_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Client Version"
      },
      "last_used_at": {
       "anyOf": [

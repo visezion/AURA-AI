@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, KeyRound } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, errorMessage, tenantPath } from "../../../api/client";
 import type { AiPolicy, ProviderConfig } from "../../../api/types";
@@ -11,13 +11,13 @@ import { Badge, Button, Card, ErrorState, Notice, SegmentedControl, Skeleton, St
 import { useScope, useTenancy } from "../../../tenancy/TenancyProvider";
 import { useEmailSettings } from "../../email/api";
 import { useChannels } from "../../publishing/api";
-import { useCreateAccessToken, type AccessTokenCreated } from "../accessTokensApi";
+import { useAccessTokens, useCreateAccessToken, useRevokeAccessToken, type AccessToken, type AccessTokenCreated } from "../accessTokensApi";
 import { aiErrorMessage, toModelSpec, type AgentEntry, type CatalogPreset, type ProbeResult, type ProviderCatalog } from "../ai/aiApi";
 import { cleanModels } from "../ai/ModelsEditor";
 import { providersKey } from "../ai/ProvidersTab";
 import {
   CA_FILE, CLIENT_LABEL, CODEX_CA_ENV, NODE_CA_ENV, TRUST_COMMANDS, caUrl, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets,
-  mcpUrl, tokenName, tokenPlan, type Client,
+  connectionState, isConnectionToken, mcpUrl, tokenName, tokenPlan, type Client,
 } from "./snippets";
 
 export function ConnectionsPage() {
@@ -57,12 +57,66 @@ function SubscriptionCard() {
       </div>
       <p className="hint">Creates a 90-day access token that can read, research, draft and plan. It cannot approve or publish. Revoke it any time in Access tokens.</p>
       <Notice tone="info">The claude.ai and chatgpt.com web connectors cannot reach a server on a private network. Use the desktop apps or the command-line tools.</Notice>
-      {result && <ConnectDialog client={result.client} token={result.token.token} onClose={() => setResult(null)} />}
+      <ConnectionsList />
+      {result && <ConnectDialog client={result.client} token={result.token.token} tokenId={result.token.id} onClose={() => setResult(null)} />}
     </Card>
   );
 }
 
-function ConnectDialog({ client: initial, token, onClose }: { client: Client; token: string; onClose: () => void }) {
+/** Live list of connections: shows whether Claude or ChatGPT has actually connected, refreshed every 10 seconds. */
+function ConnectionsList() {
+  const scope = useScope();
+  const toast = useToast();
+  const tokens = useAccessTokens(scope, 10_000);
+  const revoke = useRevokeAccessToken(scope);
+  const [, tick] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 30_000); return () => window.clearInterval(t); }, []);
+  if (tokens.isPending) return <Skeleton lines={1} label="Loading connections" />;
+  if (tokens.isError) return <ErrorState error={tokens.error} onRetry={() => void tokens.refetch()} />;
+  const rows = tokens.data.filter((t) => isConnectionToken(t) && t.status === "active");
+  return (
+    <section aria-labelledby="conn-status-title" className="conn-status">
+      <h3 id="conn-status-title" className="h4">Your connections</h3>
+      {rows.length === 0 ? (
+        <p className="muted small">Nothing connected yet. Click Connect Claude or Connect ChatGPT above.</p>
+      ) : (
+        <ul className="plain conn-list" aria-live="polite">
+          {rows.map((t) => <ConnectionRow key={t.id} token={t} busy={revoke.isPending && revoke.variables === t.id}
+            onDisconnect={() => revoke.mutate(t.id, { onSuccess: () => toast.success(`${t.name} disconnected.`), onError: (e) => toast.error(errorMessage(e)) })} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ConnectionRow({ token, busy, onDisconnect }: { token: AccessToken; busy: boolean; onDisconnect: () => void }) {
+  const st = connectionState(token);
+  return (
+    <li className="conn-row">
+      <div>
+        <strong>{token.name}</strong> <StatusPill tone={st.tone}>{st.label}</StatusPill>
+        <p className="small muted">{st.detail}</p>
+      </div>
+      {token.created_by_me && <Button busy={busy} onClick={onDisconnect} aria-label={`Disconnect ${token.name}`}>Disconnect</Button>}
+    </li>
+  );
+}
+
+function LiveStatus({ tokenId, clientLabel }: { tokenId: string; clientLabel: string }) {
+  const scope = useScope();
+  const tokens = useAccessTokens(scope, 5_000);
+  const token = tokens.data?.find((t) => t.id === tokenId);
+  const st = token ? connectionState(token) : null;
+  return (
+    <div className="conn-live" role="status" aria-live="polite">
+      {st && st.state === "connected"
+        ? <Notice tone="success"><strong>Connected.</strong> {st.detail}. {clientLabel} can now work in AURA.</Notice>
+        : <Notice tone="info"><strong>Waiting for {clientLabel} to connect…</strong> Run the command below, then open {clientLabel}. This message turns green by itself.</Notice>}
+    </div>
+  );
+}
+
+function ConnectDialog({ client: initial, token, tokenId, onClose }: { client: Client; token: string; tokenId: string; onClose: () => void }) {
   const origin = window.location.origin;
   const url = mcpUrl(origin);
   const isCodex = initial === "codex";
@@ -71,6 +125,7 @@ function ConnectDialog({ client: initial, token, onClose }: { client: Client; to
   return (
     <Dialog open title={isCodex ? "Connect ChatGPT (Codex)" : "Connect Claude"} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
       <div className="form">
+        <LiveStatus tokenId={tokenId} clientLabel={client === "codex" ? "Codex" : CLIENT_LABEL[client]} />
         <Notice tone="warning">Copy this now. The token below is shown once and cannot be viewed again. Treat it like a password.</Notice>
         {!isCodex && (
           <SegmentedControl label="Which Claude app" value={client} onChange={setClient} options={[{ value: "claude-code", label: "Claude Code" }, { value: "claude-desktop", label: "Claude Desktop" }]} />

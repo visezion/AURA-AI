@@ -346,6 +346,9 @@ def _view(row: Any, user_id: UUID) -> dict[str, Any]:
         "created_at": row.created_at,
         "last_used_at": row.last_used_at,
         "last_used_ip": row.last_used_ip,
+        "last_client_name": row.last_client_name,
+        "last_client_version": row.last_client_version,
+        "last_client_at": row.last_client_at,
         "revoked_at": row.revoked_at,
         "created_by_me": row.created_by_user_id == user_id,
     }
@@ -353,7 +356,7 @@ def _view(row: Any, user_id: UUID) -> dict[str, Any]:
 
 _COLUMNS = (
     "id, name, role, scopes, expires_at, created_at, last_used_at, last_used_ip, revoked_at, "
-    "created_by_user_id"
+    "created_by_user_id, last_client_name, last_client_version, last_client_at"
 )
 
 
@@ -506,3 +509,46 @@ async def revoke_access_token(
                 resource_id=token_id,
                 idempotency_key=f"access-token-revoke:{token_id}",
             )
+
+
+# ---- MCP client identification -----------------------------------------------------------------
+_CLIENT_TEXT = re.compile(r"[^A-Za-z0-9 ._@()/+:-]")
+
+
+def clean_client_text(value: Any, limit: int) -> str | None:
+    """Self-reported client name/version: printable ASCII subset only, bounded, or None."""
+    if not isinstance(value, str):
+        return None
+    cleaned = _CLIENT_TEXT.sub("", value).strip()[:limit]
+    return cleaned or None
+
+
+async def record_mcp_client(
+    session: AsyncSession,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    token_id: UUID,
+    client_info: Any,
+) -> None:
+    """Remember which MCP client connected with a token (shown in Settings > Connections)."""
+    info = client_info if isinstance(client_info, dict) else {}
+    name = clean_client_text(info.get("name"), 80) or "unknown client"
+    version = clean_client_text(info.get("version"), 40)
+    try:
+        async with tenant_transaction(session, tenant_id, workspace_id):
+            await session.execute(
+                text(
+                    "UPDATE access_tokens SET last_client_name = :name, "
+                    "last_client_version = :version, last_client_at = now(), "
+                    "last_used_at = now() WHERE tenant_id = :t AND workspace_id = :w AND id = :id"
+                ),
+                {
+                    "name": name,
+                    "version": version,
+                    "t": tenant_id,
+                    "w": workspace_id,
+                    "id": token_id,
+                },
+            )
+    except Exception:  # noqa: BLE001 - connection tracking must never fail the MCP handshake
+        logger.warning("access_token.client_record_failed", extra={"token_id": str(token_id)})

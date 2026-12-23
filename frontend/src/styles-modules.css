@@ -156,3 +156,9 @@ details > summary { cursor: pointer; min-height: 32px; display: flex; align-item
 .inbox-list { gap: 0.75rem; }
 .inbox-item { display: grid; gap: 0.35rem; padding: 0.75rem 0.9rem; border-radius: var(--r-md); background: var(--glass-soft); border: 1px solid var(--border); }
 .inbox-text { margin: 0; padding: 0.4rem 0.7rem; border-left: 3px solid var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+
+/* Connections: live status of external AI clients */
+.conn-status { margin-top: 1rem; }
+.conn-list { display: grid; gap: 0.5rem; }
+.conn-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 0.9rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--glass-soft); flex-wrap: wrap; }
+.conn-row p { margin: 0.2rem 0 0; }

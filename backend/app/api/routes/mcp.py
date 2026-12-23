@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.access_tokens import TOKEN_PREFIX, authenticate_access_token
+from app.core.access_tokens import TOKEN_PREFIX, authenticate_access_token, record_mcp_client
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.core.middleware import client_ip
@@ -88,6 +88,15 @@ async def mcp_post(
         return JSONResponse(responses)
 
     response, initialized = await protocol.handle_message(message, context_for, scopes)
+    if initialized:
+        params = message.get("params") if isinstance(message.get("params"), dict) else {}
+        await record_mcp_client(
+            session,
+            identity.token_tenant_id,
+            identity.token_workspace_id,
+            identity.token_id,
+            params.get("clientInfo"),
+        )
     if response is None:
         return Response(status_code=202)
     headers = {}

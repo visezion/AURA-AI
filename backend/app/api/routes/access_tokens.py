@@ -49,6 +49,9 @@ class TokenView(BaseModel):
     created_at: datetime
     last_used_at: datetime | None
     last_used_ip: str | None
+    last_client_name: str | None = None
+    last_client_version: str | None = None
+    last_client_at: datetime | None = None
     revoked_at: datetime | None
     created_by_me: bool
 
