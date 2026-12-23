@@ -1,5 +1,6 @@
 """Job handler registrations. Domain features register their handlers by importing here."""
 
+import app.analytics.jobs  # noqa: F401 - registers analytics.rollup
 from app.core.jobs import JobContext, register_handler
 
 

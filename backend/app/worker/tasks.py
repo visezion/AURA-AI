@@ -63,6 +63,17 @@ def run_job_task(job_id: str, tenant_id: str, workspace_id: str) -> str:
     return asyncio.run(_run())
 
 
+@celery_app.task(name="aura.sweep_analytics")
+def sweep_analytics_task() -> int:
+    from app.analytics.jobs import sweep_analytics
+
+    async def _run() -> int:
+        async with _runtime() as (session_factory, _):
+            return await sweep_analytics(session_factory)
+
+    return asyncio.run(_run())
+
+
 @celery_app.task(name="aura.sweep_jobs")
 def sweep_jobs_task() -> int:
     async def _run() -> int:

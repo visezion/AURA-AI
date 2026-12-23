@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.routes.ai_gateway import router as ai_gateway_router
+from app.api.routes.analytics import router as analytics_router
+from app.api.routes.analytics_public import router as analytics_public_router
 from app.api.routes.browser_session import router as browser_session_router
 from app.api.routes.catalog import router as catalog_router
 from app.api.routes.emergency_stop import router as emergency_stop_router
@@ -22,3 +24,5 @@ api_router.include_router(workspaces_router)
 api_router.include_router(members_router)
 api_router.include_router(ai_gateway_router)
 api_router.include_router(emergency_stop_router)
+api_router.include_router(analytics_router)
+api_router.include_router(analytics_public_router)

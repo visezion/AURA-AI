@@ -21,6 +21,8 @@ from app.core.ratelimit import consume, route_class
 REQUEST_ID_HEADER = "x-request-id"
 _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9._\-]{8,64}$")
 EXEMPT_PATHS = frozenset({"/metrics", "/api/v1/health/live", "/api/v1/health/ready"})
+# Public analytics endpoints enforce their own salted per-IP/site limits (app.analytics).
+EXEMPT_PREFIXES = ("/api/v1/public/", "/l/")
 logger = logging.getLogger("aura.http")
 
 
@@ -102,7 +104,8 @@ class SecurityHeadersMiddleware:
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["X-Frame-Options"] = "DENY"
                 headers["Referrer-Policy"] = "no-referrer"
-                headers["Cross-Origin-Resource-Policy"] = "same-site"
+                if "cross-origin-resource-policy" not in headers:
+                    headers["Cross-Origin-Resource-Policy"] = "same-site"
                 headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
                 if not docs:
                     headers["Content-Security-Policy"] = (
@@ -134,6 +137,7 @@ class RateLimitMiddleware:
             scope["type"] != "http"
             or not self.settings.rate_limit_enabled
             or scope["path"] in EXEMPT_PATHS
+            or scope["path"].startswith(EXEMPT_PREFIXES)
         ):
             await self.app(scope, receive, send)
             return
