@@ -127,7 +127,7 @@ services:
   # Local model runtime. Internal network only: no host port, reached as http://ollama:11434.
   ollama:
     <<: *hardening
-    image: ollama/ollama:${OLLAMA_VERSION:-0.12.6}
+    image: ollama/ollama:${OLLAMA_VERSION:-0.40.24}
     environment:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-10m}
       OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-1}
@@ -152,7 +152,7 @@ services:
   # One-shot: pulls every model in AURA_OLLAMA_MODELS (comma or space separated). Re-run any time.
   ollama-pull:
     profiles: ["tools"]  # run explicitly: docker compose ... run --rm ollama-pull
-    image: ollama/ollama:${OLLAMA_VERSION:-0.12.6}
+    image: ollama/ollama:${OLLAMA_VERSION:-0.40.24}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |

@@ -110,7 +110,7 @@ One Linux Docker host on a LAN, no public domain, reached by IP or LAN name (for
 | Added service | Image | Role |
 |---|---|---|
 | `keycloak` | `quay.io/keycloak/keycloak:26.8.1` (`start`, production mode) | Login. Uses the existing PostgreSQL (database and role `keycloak`, created idempotently by the one-shot `keycloak-db-init`). Realm `aura` imported from `infrastructure/keycloak/aura-realm.template.json`. |
-| `ollama` | `ollama/ollama:0.12.6` (override with `OLLAMA_VERSION`) | Local models, internal network only (no host port), volume `ollama-data`. GPU block is commented in the overlay. |
+| `ollama` | `ollama/ollama:0.40.24` (override with `OLLAMA_VERSION`) | Local models, internal network only (no host port), volume `ollama-data`. GPU block is commented in the overlay. |
 | `ollama-pull` | same image, profile `tools` | One-shot model pull from `AURA_OLLAMA_MODELS` (default `qwen2.5:3b,nomic-embed-text`). |
 | `caddy` (changed) | `caddy:2.11.9-alpine` | Uses `infrastructure/caddy/Caddyfile.selfhost`: `tls internal`, `/api/*` and `/l/*` to the backend, `/auth/*` to Keycloak, everything else to the console. |
 
