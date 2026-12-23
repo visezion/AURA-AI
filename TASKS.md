@@ -29,6 +29,7 @@ Status date: 2026-12-23
 | AURA-033 | AI brains: stored keys, provider catalog, per-agent brains, spend cap (ADR-027) | Testing | AURA-010 | Migration `20261228_0020`; live suite 564 passed (2026-12-23) |
 | AURA-034 | Personal access tokens and AURA MCP server (`docs/MCP.md`) | Testing | AURA-033 | Migration `20261229_0021`; 9 live + 53 unit tests; MCP e2e passed on the server (scope filtering, real-model run, denials, revocation). Real Claude Code/Desktop/Codex/OpenClaw clients not yet exercised |
 | AURA-036 | Simpler console: Connections (Claude/ChatGPT via MCP, API-key brains), social inbox (0022), oversight (0023), 8-entry navigation | Testing | AURA-034, AURA-035 | Live suite 632 passed; frontend 78 tests; server deploy pending verification |
+| AURA-037 | Marketing experimentation engine (`docs/EXPERIMENTS.md`, migration `20261231_0028`) | Testing | AURA-024, AURA-027 | Unit + live PostgreSQL + Vitest pass locally (see `TESTING.md`); agent proposal hook and publication-engagement metric are follow-ups |
 | AURA-035 | Liquid-glass operator console redesign | Testing | AURA-029 | `npm run check` (162 calls, 65 types), 48 Vitest tests, build pass; no Safari/Firefox or axe pass yet |
 
 ## Pending

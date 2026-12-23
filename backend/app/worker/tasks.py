@@ -81,6 +81,17 @@ def sweep_analytics_task() -> int:
     return asyncio.run(_run())
 
 
+@celery_app.task(name="aura.sweep_experiments")
+def sweep_experiments_task() -> int:
+    from app.experiments.service import sweep_experiments
+
+    async def _run() -> int:
+        async with _runtime() as (session_factory, _):
+            return await sweep_experiments(session_factory)
+
+    return asyncio.run(_run())
+
+
 @celery_app.task(name="aura.sweep_metrics")
 def sweep_metrics_task() -> int:
     async def _run() -> int:

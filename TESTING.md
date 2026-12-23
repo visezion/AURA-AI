@@ -4,6 +4,22 @@
 
 Status date: 2026-12-23
 
+## 2026-12-31 marketing experiments (migration 0028)
+
+Local Windows host, PostgreSQL 18 without Docker (`aura_test_exp`, dropped afterward), Python 3.14 venv for live tests.
+
+| Command (from `backend/` unless noted) | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q tests/test_experiments.py` | 17 passed (known-value z-tests, adjusted alpha, stopping rules, verdicts, transitions, definition and request validation) |
+| `.venv/Scripts/python.exe -m pytest -q` (no live DB) | 506 passed, 176 skipped |
+| `AURA_TEST_*_DATABASE_URL=...aura_test_exp AURA_RATE_LIMIT_ENABLED=false .venv314/Scripts/python.exe -m pytest -q tests/integration/test_postgres_experiments.py` | 10 passed: CRUD, idempotent create/replay/conflict, viewer read-only, draft freeze, seeded click/landing/email results, frozen decision after readiness, beat sweep, insufficient data, stopped-early, DB RLS and API cross-tenant denial, tenant export |
+| same env, full `pytest -q` | 677 passed, 5 skipped |
+| `ruff check .` and `ruff format --check .` | clean |
+| `python scripts/export_openapi.py`; `npm run check` in `frontend/` | OpenAPI regenerated; contract 186 calls, 83 types OK |
+| `npx vitest run` / `npm run build` in `frontend/` | 105 passed (8 new in `experiments.test.tsx`) / build OK |
+
+Not verified: a real browser pass of the Experiments tab, the Celery beat schedule in a running worker (the sweep function is tested directly), experiments over real campaign data, and a single Alembic head after merging with parallel migrations (`0026`/`0027`).
+
 ## 2026-12-23 real MailBridge flow on the LAN server (local Ollama brain)
 
 Throwaway Keycloak user and `aura-e2e-*` org on https://172.16.43.152, driven through the public API with the same calls the console makes (script kept outside the repo; org and user deleted afterwards). Brain added exactly as the Connections "Use the free local model" button does it (catalog → probe → save discovered models → assign agents).

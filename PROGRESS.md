@@ -12,6 +12,8 @@ Status date: 2026-12-23
 
 The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: multi-tenancy is mandatory from the first schema. Phase 5 contributes the verified 6%; Phase 1 remains incomplete because the architecture has not been independently reviewed and the Docker development environment has not run on this host.
 
+- Marketing experiments (2026-12-31): experiment definitions, variants on real artifacts, significance testing, stopping rules, `ready_to_conclude` beat and console tab are implemented on a feature branch; evidence in `TESTING.md`.
+
 ## Completed this session
 
 - Completed AURA-002 through AURA-005: architecture context, trust boundaries, domain model, measurable requirements, threat model, initial deployment profile and stack decisions.

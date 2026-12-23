@@ -20,7 +20,7 @@ export const MODULES: ModuleDef[] = [
   m("command-center", "Home", "/", Gauge, true, "What AURA did, what needs you, and what is next."),
   m("products", "Products", "/products", Boxes, true, "Your products, their profiles and the knowledge agents cite."),
   m("research", "Research", "/market-intelligence", Radar, true, "Market, competitor and SEO research with sources.", [], ["/competitors", "/seo"]),
-  m("campaigns", "Campaigns", "/campaigns", Megaphone, true, "Plan campaigns and let autopilot run them."),
+  m("campaigns", "Campaigns", "/campaigns", Megaphone, true, "Plan campaigns, let autopilot run them and test variants.", [], ["/experiments"]),
   m("content", "Content", "/content", PenTool, true, "Drafts, approvals and the publishing calendar.", [], ["/calendar"]),
   m("audience", "Audience", "/leads", Users, true, "Leads, contacts and consent-based email.", [], ["/email"]),
   m("analytics", "Analytics", "/analytics", BarChart3, true, "Results from real, attributable data."),

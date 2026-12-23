@@ -23,6 +23,10 @@ export const CONTENT_TABS: SectionTab[] = [
   { to: "/content", label: "Drafts and approvals" },
   { to: "/calendar", label: "Calendar" },
 ];
+export const CAMPAIGN_TABS: SectionTab[] = [
+  { to: "/campaigns", label: "Campaigns" },
+  { to: "/experiments", label: "Experiments" },
+];
 export const AUDIENCE_TABS: SectionTab[] = [
   { to: "/leads", label: "Leads and contacts" },
   { to: "/email", label: "Email" },

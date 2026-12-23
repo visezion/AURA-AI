@@ -26,6 +26,10 @@ Next: owner decisions on `--grant-platform-admin` and `--lock-bootstrap`; run `s
 
 Ops notes: always call Compose with all three files (`-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.selfhost.yml --env-file .env`); running plain `docker compose` uses only the base file and stops services. Monitoring: add `--profile monitoring`.
 
+## Marketing experiments (2026-12-31)
+
+`app/experiments/` (`stats.py` pure tests, `rules.py` metric catalog, stopping rules and verdicts, `measure.py` event queries, `service.py` CRUD, lifecycle and beat evaluation), route `app/api/routes/experiments.py`, migration `20261231_0028` (down revision `20261231_0025`; the integrator must re-chain against parallel `0026`/`0027`), beat `aura.sweep_experiments` every 15 minutes, console under Campaigns > Experiments. Full design, limits and the agent-proposal follow-up are in `docs/EXPERIMENTS.md`. Verify after merge: single Alembic head, `npm run check`, live suite. Next: Marketing Director proposal hook (drafts only, `origin = agent`), UI picker for publication and content-asset variants (API already accepts them).
+
 ## Zero-click local AI (2026-12-31)
 
 Self-host organizations now get a "Local AI (Ollama)" provider with no clicks (`app/gateway/bundled.py`, ADR-052, migration `20261231_0025`). `deploy-selfhost.sh` runs `python -m app.cli provision-local-brain` after the stack is healthy (warns, never fails); beat retries every 10 minutes, so models still being pulled at deploy time are picked up later. Deleting the provider is respected (marker column). No routes are pinned. Not yet exercised against the real server Ollama: after deploying, check Settings > Connections shows the green brain and run one agent.
