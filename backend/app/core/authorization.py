@@ -15,12 +15,18 @@ class Permission(StrEnum):
     WORKSPACE_WRITE = "workspace:write"
     MEMBERSHIP_MANAGE = "membership:manage"
     BILLING_MANAGE = "billing:manage"
+    AI_MANAGE = "ai:manage"
 
 
 ROLE_PERMISSIONS: dict[MembershipRole, frozenset[Permission]] = {
     MembershipRole.OWNER: frozenset(Permission),
     MembershipRole.ADMIN: frozenset(
-        {Permission.WORKSPACE_READ, Permission.WORKSPACE_WRITE, Permission.MEMBERSHIP_MANAGE}
+        {
+            Permission.WORKSPACE_READ,
+            Permission.WORKSPACE_WRITE,
+            Permission.MEMBERSHIP_MANAGE,
+            Permission.AI_MANAGE,
+        }
     ),
     MembershipRole.OPERATOR: frozenset({Permission.WORKSPACE_READ, Permission.WORKSPACE_WRITE}),
     MembershipRole.VIEWER: frozenset({Permission.WORKSPACE_READ}),

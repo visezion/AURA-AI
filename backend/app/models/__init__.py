@@ -1,3 +1,4 @@
+from app.models.ai_gateway import AIAgentRoute, AIPolicy, AIProviderConfig, AIRequest
 from app.models.base import Base
 from app.models.commerce import (
     EntitlementDefinition,
@@ -22,6 +23,10 @@ from app.models.tenancy import (
 )
 
 __all__ = [
+    "AIAgentRoute",
+    "AIPolicy",
+    "AIProviderConfig",
+    "AIRequest",
     "Base",
     "AuditEvent",
     "EntitlementDefinition",
