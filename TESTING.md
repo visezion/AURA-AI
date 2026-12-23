@@ -4,6 +4,25 @@
 
 Status date: 2026-12-23
 
+## 2026-12-23 real MailBridge flow on the LAN server (local Ollama brain)
+
+Throwaway Keycloak user and `aura-e2e-*` org on https://172.16.43.152, driven through the public API with the same calls the console makes (script kept outside the repo; org and user deleted afterwards). Brain added exactly as the Connections "Use the free local model" button does it (catalog → probe → save discovered models → assign agents).
+
+| Step | Result |
+| --- | --- |
+| Catalog Ollama URL / probe | `http://ollama:11434`, healthy; models `qwen2.5:3b` (16384 ctx), `nomic-embed-text` |
+| Agents assigned | 8 (content writer/reviewer, marketing director, 4 research, embeddings) |
+| Knowledge source → index → search | ready; search hit for "DMARC" |
+| Research market / audience / competitor / SEO | succeeded in 24s / 32s / 76s / 52s; 1 / 3 / 2 / 2 findings; 4 keywords |
+| Content generate → submit → approve | succeeded in 40s; approved |
+| Campaign + Marketing Director strategy | succeeded in 24s; 3 planned slots |
+| Email list + CSV import → contacts | 2 contacts |
+| Lead create + stage move | contacted |
+
+Before the fixes the same research run was `blocked` (`gateway_policy_blocked`): first no brain, then `context_window_exceeded` with the 4096-token discovery default. Not covered: publishing to Mastodon/Bluesky and SMTP sending (need the owner's real accounts).
+
+Local: backend unit 481 passed / 159 skipped before the bundled-brain merge; `tests/integration/test_ai_pipeline_fake_ollama.py` 2 passed; frontend `npm run check` OK, vitest 97 passed, build OK.
+
 ## 2026-12-23 simpler console round (migrations 0022–0023)
 
 | Scope | Command | Result |

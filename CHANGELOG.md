@@ -2,10 +2,14 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
-## 2026-12-31 — zero-click local AI
+## 2026-12-23 — zero-click local AI, working local brain
 
 ### Added
 - Self-hosted deployments give every organization without an AI provider a "Local AI (Ollama)" provider automatically, with models and context windows discovered from the bundled Ollama (`AURA_AI_BUNDLED_LOCAL_BRAIN_URL`, migration `20261231_0025`, ADR-052). New organizations are provisioned by a Celery task, existing ones by `python -m app.cli provision-local-brain` (run by `deploy-selfhost.sh`, non-fatal) and a 10-minute sweep. Organizations that already have or once had a provider are never touched.
+
+### Fixed
+- The free local brain works on the self-hosted server: the Ollama preset defaults to the bundled container (`http://ollama:11434`) when it is an internal host instead of `localhost` (the backend itself), and the Connections "Use the free local model" button saves the models the probe found installed (the preset lists none).
+- Ollama discovery reads each chat model's real context window from `/api/show`, capped at 16K (Ollama allocates `num_ctx` up front), instead of 4096 for every model; research prompts were refused with `context_window_exceeded`.
 
 ## 2026-12-23 — simpler console, connections, oversight, social inbox
 
