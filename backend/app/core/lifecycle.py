@@ -1063,6 +1063,11 @@ async def export_tenant(
                 "status, handled_at, reply_content_id, created_at FROM social_engagements "
                 "WHERE tenant_id = :tenant_id ORDER BY created_at_remote, id LIMIT 10000"
             ),
+            "feedback_reports": await rows(
+                "SELECT id, workspace_id, submitted_by_user_id, kind AS type, severity, message, "
+                "page_url, status, status_changed_at, created_at FROM feedback_reports "
+                "WHERE tenant_id = :tenant_id ORDER BY created_at, id LIMIT 10000"
+            ),
             "audit_retention": await rows(
                 "SELECT retention_days, version, last_purged_at, last_purged_count "
                 "FROM audit_retention_policies WHERE tenant_id = :tenant_id"

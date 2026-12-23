@@ -1,10 +1,11 @@
-import { ChevronDown, Grid2x2, Layers, LogOut, Monitor, Moon, OctagonAlert, Search, Sun } from "lucide-react";
+import { ChevronDown, Grid2x2, Layers, LogOut, MessageSquare, Monitor, Moon, OctagonAlert, Search, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth, useIdentity } from "../auth/AuthProvider";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { useAdminProbe } from "../features/admin/api";
 import { AnnouncementBanner } from "../features/announcements/AnnouncementBanner";
+import { FeedbackDialog } from "../features/feedback/FeedbackDialog";
 import { HealthIndicator } from "../features/oversight/HealthIndicator";
 import { AuraMark } from "../features/home/AuraMark";
 import { useAutopilot } from "../features/home/autopilot";
@@ -39,7 +40,9 @@ function ThemeToggle() {
 function UserMenu() {
   const identity = useIdentity();
   const { signOut } = useAuth();
+  const { active } = useTenancy();
   const [open, setOpen] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -59,9 +62,11 @@ function UserMenu() {
         <div className="menu-pop">
           <ThemeToggle />
           <p className="small"><strong>{label}</strong>{identity.email && identity.email !== label ? <><br />{identity.email}</> : null}</p>
+          {active && <button type="button" className="btn btn-secondary" onClick={() => { setOpen(false); setFeedback(true); }}><MessageSquare size={16} aria-hidden="true" /> Send feedback</button>}
           <button type="button" className="btn btn-secondary" onClick={() => void signOut()}><LogOut size={16} aria-hidden="true" /> Sign out</button>
         </div>
       )}
+      {active && <FeedbackDialog open={feedback} tenantId={active.tenant_id} onClose={() => setFeedback(false)} />}
     </div>
   );
 }

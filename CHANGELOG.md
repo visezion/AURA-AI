@@ -2,6 +2,13 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — private beta program
+
+### Added
+- Public private-beta waitlist: `/beta` page and `POST /api/v1/public/beta` (name, work email, company, website, interest, versioned consent text, honeypot, per-IP rate limit, Origin allow-list, one row per email). Platform-level table `beta_requests` (no tenant, no runtime grant; SECURITY DEFINER functions only), migration `20261231_0026`. Double opt-in email when `AURA_PLATFORM_MAIL_*` is configured; otherwise requests are stored `unconfirmed` and the form says so. Applicant self-erasure link; admin export and erase.
+- Platform Admin > Beta requests (approve/decline with note, erase) and Feedback tabs. Approval records the decision only (no invitation flow invented; see `docs/BETA.md`).
+- In-app feedback and issue reports: user menu "Send feedback" dialog and Settings > Feedback; types feedback/bug/feature_request, optional severity and page; tenant-owned (`feedback_reports`, forced RLS), included in the tenant export; status new > triaged > resolved with tenant and platform audit events. Platform admins see metadata only unless a support-access grant is approved.
+
 ## 2026-12-23 — zero-click local AI, working local brain
 
 ### Added

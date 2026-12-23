@@ -4,6 +4,13 @@
 
 Status date: 2026-12-23
 
+## 2026-12-23 private beta program and feedback (migration 0026)
+
+- `backend`: `ruff format` + `ruff check` clean. Unit: `tests/test_beta.py` 9 passed; full backend suite without live services (`"D:/AURA AI/.venv/Scripts/python.exe" -m pytest -q` from `backend/`): 498 passed, 179 skipped (live/Valkey/Keycloak/Ollama tests skip).
+- Live PostgreSQL 18 (own database `aura_test_beta`, dropped afterwards; `AURA_TEST_ADMIN_DATABASE_URL`/`AURA_TEST_APP_DATABASE_URL` pointing at it, `AURA_RATE_LIMIT_ENABLED=false`, Python 3.14 venv): `tests/integration/test_postgres_beta.py` 13 passed (honeypot, Origin denial, consent errors, per-IP rate limit with a counting limiter, duplicate-email uniformity, double opt-in with in-memory fake transport, token expiry, erase by link and by admin, role boundaries readonly/support/tenant owner, audit rows, cross-tenant denial for feedback in API and RLS, support-grant gating of content, hourly limit, export bundle, cascade deletion, no direct runtime access to `beta_requests`). Regression run of the neighbouring live suites together with it (lifecycle, billing/admin, platform, tenant isolation, plus unit beta): 58 passed.
+- Frontend: `npm run check` (188 API call variants, 88 types), `npx vitest run` 102 passed (5 new in `src/test/beta.test.tsx`), `npm run build` pass.
+- Not verified: real SMTP delivery of the confirmation email (fake transport only); the real Valkey token bucket for `/public/beta` (counting stub only); the `/beta` route behind the production reverse proxy; browser/axe checks of the new pages.
+
 ## 2026-12-23 real MailBridge flow on the LAN server (local Ollama brain)
 
 Throwaway Keycloak user and `aura-e2e-*` org on https://172.16.43.152, driven through the public API with the same calls the console makes (script kept outside the repo; org and user deleted afterwards). Brain added exactly as the Connections "Use the free local model" button does it (catalog → probe → save discovered models → assign agents).

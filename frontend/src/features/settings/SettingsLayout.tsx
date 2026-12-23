@@ -13,6 +13,7 @@ const TABS: { to: string; label: string; show?: (role: string) => boolean }[] = 
   { to: "/settings/billing", label: "Billing" },
   { to: "/settings/support-access", label: "Support access" },
   { to: "/settings/access-tokens", label: "Access tokens" },
+  { to: "/settings/feedback", label: "Feedback" },
   { to: "/settings/emergency", label: "Emergency stop" },
   { to: "/settings/activity", label: "Activity", show: canSeeAudit },
   { to: "/settings/system", label: "System", show: canSeeHealth },

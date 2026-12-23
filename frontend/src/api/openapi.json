@@ -196,6 +196,30 @@
     "title": "ActiveAnnouncement",
     "type": "object"
    },
+   "AdminStatusChange": {
+    "properties": {
+     "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "triaged",
+       "resolved"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "reason"
+    ],
+    "title": "AdminStatusChange",
+    "type": "object"
+   },
    "AgentDirectoryEntry": {
     "properties": {
      "agent_key": {
@@ -953,6 +977,267 @@
     "title": "AutomationCycleView",
     "type": "object"
    },
+   "BetaAccepted": {
+    "properties": {
+     "confirmation_email": {
+      "title": "Confirmation Email",
+      "type": "boolean"
+     },
+     "status": {
+      "const": "received",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "confirmation_email"
+    ],
+    "title": "BetaAccepted",
+    "type": "object"
+   },
+   "BetaRequestIn": {
+    "additionalProperties": false,
+    "properties": {
+     "company": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Company",
+      "type": "string"
+     },
+     "consent": {
+      "title": "Consent",
+      "type": "boolean"
+     },
+     "consent_text_version": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Consent Text Version",
+      "type": "string"
+     },
+     "email": {
+      "maxLength": 254,
+      "minLength": 3,
+      "title": "Email",
+      "type": "string"
+     },
+     "hp": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Hp",
+      "type": "string"
+     },
+     "interest": {
+      "maxLength": 1500,
+      "minLength": 1,
+      "title": "Interest",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "website": {
+      "maxLength": 300,
+      "minLength": 3,
+      "title": "Website",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "email",
+     "company",
+     "website",
+     "interest",
+     "consent",
+     "consent_text_version"
+    ],
+    "title": "BetaRequestIn",
+    "type": "object"
+   },
+   "BetaRequestPage": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/BetaRequestView"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "BetaRequestPage",
+    "type": "object"
+   },
+   "BetaRequestView": {
+    "properties": {
+     "company": {
+      "title": "Company",
+      "type": "string"
+     },
+     "confirmation_sent_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirmation Sent At"
+     },
+     "confirmed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirmed At"
+     },
+     "consent_at": {
+      "format": "date-time",
+      "title": "Consent At",
+      "type": "string"
+     },
+     "consent_text_version": {
+      "title": "Consent Text Version",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "email": {
+      "title": "Email",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "interest": {
+      "title": "Interest",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "review_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Review Note"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed By"
+     },
+     "status": {
+      "enum": [
+       "unconfirmed",
+       "confirmed",
+       "approved",
+       "declined"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "website": {
+      "title": "Website",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "email",
+     "company",
+     "website",
+     "interest",
+     "consent_text_version",
+     "consent_at",
+     "status",
+     "confirmed_at",
+     "confirmation_sent_at",
+     "reviewed_by",
+     "reviewed_at",
+     "review_note",
+     "created_at"
+    ],
+    "title": "BetaRequestView",
+    "type": "object"
+   },
+   "BetaReviewResult": {
+    "properties": {
+     "applied": {
+      "title": "Applied",
+      "type": "boolean"
+     },
+     "idempotent_replay": {
+      "title": "Idempotent Replay",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "applied",
+     "idempotent_replay"
+    ],
+    "title": "BetaReviewResult",
+    "type": "object"
+   },
    "BillingMode": {
     "enum": [
      "local_no_incremental_cost",
@@ -1690,6 +1975,29 @@
     "title": "ConnectorManifest",
     "type": "object"
    },
+   "ConsentView": {
+    "properties": {
+     "confirmation_email": {
+      "title": "Confirmation Email",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version",
+     "text",
+     "confirmation_email"
+    ],
+    "title": "ConsentView",
+    "type": "object"
+   },
    "CrawlOptions": {
     "additionalProperties": false,
     "properties": {
@@ -2089,6 +2397,21 @@
     "title": "EntitlementUsage",
     "type": "object"
    },
+   "Erase": {
+    "properties": {
+     "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "title": "Erase",
+    "type": "object"
+   },
    "ErrorKind": {
     "enum": [
      "transient",
@@ -2185,6 +2508,298 @@
      "attempts"
     ],
     "title": "FailoverRecord",
+    "type": "object"
+   },
+   "FeedbackCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "message": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+     },
+     "page_url": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Url"
+     },
+     "severity": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "critical"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Severity"
+     },
+     "type": {
+      "enum": [
+       "feedback",
+       "bug",
+       "feature_request"
+      ],
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "message"
+    ],
+    "title": "FeedbackCreate",
+    "type": "object"
+   },
+   "FeedbackMeta": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "feedback",
+       "bug",
+       "feature_request"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "message_length": {
+      "title": "Message Length",
+      "type": "integer"
+     },
+     "severity": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "critical"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Severity"
+     },
+     "status": {
+      "enum": [
+       "new",
+       "triaged",
+       "resolved"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "status_changed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Changed At"
+     },
+     "tenant_id": {
+      "format": "uuid",
+      "title": "Tenant Id",
+      "type": "string"
+     },
+     "tenant_name": {
+      "title": "Tenant Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "tenant_id",
+     "tenant_name",
+     "kind",
+     "severity",
+     "status",
+     "message_length",
+     "created_at",
+     "status_changed_at"
+    ],
+    "title": "FeedbackMeta",
+    "type": "object"
+   },
+   "FeedbackMetaPage": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/FeedbackMeta"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "limit",
+     "offset"
+    ],
+    "title": "FeedbackMetaPage",
+    "type": "object"
+   },
+   "FeedbackStatusResult": {
+    "properties": {
+     "applied": {
+      "title": "Applied",
+      "type": "boolean"
+     },
+     "idempotent_replay": {
+      "title": "Idempotent Replay",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "applied",
+     "idempotent_replay"
+    ],
+    "title": "FeedbackStatusResult",
+    "type": "object"
+   },
+   "FeedbackView": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "page_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Url"
+     },
+     "severity": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "critical"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Severity"
+     },
+     "status": {
+      "enum": [
+       "new",
+       "triaged",
+       "resolved"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "status_changed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Changed At"
+     },
+     "submitted_by_user_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Submitted By User Id"
+     },
+     "type": {
+      "enum": [
+       "feedback",
+       "bug",
+       "feature_request"
+      ],
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "severity",
+     "message",
+     "page_url",
+     "status",
+     "submitted_by_user_id",
+     "status_changed_at",
+     "created_at"
+    ],
+    "title": "FeedbackView",
     "type": "object"
    },
    "FindingView": {
@@ -6295,6 +6910,30 @@
     "title": "RetentionView",
     "type": "object"
    },
+   "Review": {
+    "properties": {
+     "decision": {
+      "enum": [
+       "approved",
+       "declined"
+      ],
+      "title": "Decision",
+      "type": "string"
+     },
+     "note": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "note"
+    ],
+    "title": "Review",
+    "type": "object"
+   },
    "RouteExplanation": {
     "properties": {
      "candidates": {
@@ -7149,6 +7788,24 @@
      "expected_version"
     ],
     "title": "StatusBody",
+    "type": "object"
+   },
+   "StatusChange": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "triaged",
+       "resolved"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "title": "StatusChange",
     "type": "object"
    },
    "StopCapability": {
@@ -9062,6 +9719,258 @@
     ]
    }
   },
+  "/api/v1/admin/beta-requests": {
+   "get": {
+    "operationId": "list_requests_api_v1_admin_beta_requests_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "unconfirmed",
+          "confirmed",
+          "approved",
+          "declined"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 100000,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BetaRequestPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Requests",
+    "tags": [
+     "platform-admin"
+    ]
+   }
+  },
+  "/api/v1/admin/beta-requests/{request_id}/erase": {
+   "post": {
+    "operationId": "erase_request_api_v1_admin_beta_requests__request_id__erase_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Request Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Erase"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BetaReviewResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Erase Request",
+    "tags": [
+     "platform-admin"
+    ]
+   }
+  },
+  "/api/v1/admin/beta-requests/{request_id}/export": {
+   "get": {
+    "description": "Data-subject export of one applicant's stored record (audited).",
+    "operationId": "export_request_api_v1_admin_beta_requests__request_id__export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BetaRequestView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Export Request",
+    "tags": [
+     "platform-admin"
+    ]
+   }
+  },
+  "/api/v1/admin/beta-requests/{request_id}/review": {
+   "post": {
+    "description": "Approve or decline. Approval records the decision only: see docs/BETA.md for the gap.",
+    "operationId": "review_api_v1_admin_beta_requests__request_id__review_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Request Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Review"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BetaReviewResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Review",
+    "tags": [
+     "platform-admin"
+    ]
+   }
+  },
   "/api/v1/admin/emergency-stop": {
    "get": {
     "operationId": "list_stops_api_v1_admin_emergency_stop_get",
@@ -9276,6 +10185,165 @@
      }
     },
     "summary": "Set Flag",
+    "tags": [
+     "platform-admin"
+    ]
+   }
+  },
+  "/api/v1/admin/feedback": {
+   "get": {
+    "operationId": "admin_list_feedback_api_v1_admin_feedback_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "tenant_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tenant Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "new",
+          "triaged",
+          "resolved"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 100000,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackMetaPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin List Feedback",
+    "tags": [
+     "platform-admin"
+    ]
+   }
+  },
+  "/api/v1/admin/feedback/{feedback_id}/status": {
+   "post": {
+    "operationId": "admin_change_status_api_v1_admin_feedback__feedback_id__status_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feedback_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Feedback Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AdminStatusChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackStatusResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Change Status",
     "tags": [
      "platform-admin"
     ]
@@ -9538,6 +10606,60 @@
      }
     },
     "summary": "Get Tenant",
+    "tags": [
+     "platform-admin"
+    ]
+   }
+  },
+  "/api/v1/admin/tenants/{tenant_id}/feedback/{feedback_id}": {
+   "get": {
+    "description": "Message content; 403 ``support_access_required`` without an active grant.",
+    "operationId": "admin_read_feedback_api_v1_admin_tenants__tenant_id__feedback__feedback_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "feedback_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Feedback Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Read Feedback",
     "tags": [
      "platform-admin"
     ]
@@ -10698,6 +11820,193 @@
     "summary": "Tracking Script",
     "tags": [
      "analytics-public"
+    ]
+   }
+  },
+  "/api/v1/public/beta": {
+   "post": {
+    "operationId": "submit_api_v1_public_beta_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BetaRequestIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BetaAccepted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Submit",
+    "tags": [
+     "beta-public"
+    ]
+   }
+  },
+  "/api/v1/public/beta/confirm": {
+   "get": {
+    "operationId": "confirm_api_v1_public_beta_confirm_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 10,
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Confirm",
+    "tags": [
+     "beta-public"
+    ]
+   }
+  },
+  "/api/v1/public/beta/consent": {
+   "get": {
+    "operationId": "consent_api_v1_public_beta_consent_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConsentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Consent",
+    "tags": [
+     "beta-public"
+    ]
+   }
+  },
+  "/api/v1/public/beta/erase": {
+   "get": {
+    "description": "GET never changes state (link scanners prefetch); the form posts the erasure.",
+    "operationId": "erase_page_api_v1_public_beta_erase_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 10,
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Erase Page",
+    "tags": [
+     "beta-public"
+    ]
+   },
+   "post": {
+    "operationId": "erase_api_v1_public_beta_erase_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 10,
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Erase",
+    "tags": [
+     "beta-public"
     ]
    }
   },
@@ -12323,6 +13632,234 @@
     "summary": "Export Tenant",
     "tags": [
      "organizations"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/feedback": {
+   "get": {
+    "operationId": "list_feedback_api_v1_tenants__tenant_id__feedback_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "new",
+          "triaged",
+          "resolved"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 100000,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/FeedbackView"
+         },
+         "title": "Response List Feedback Api V1 Tenants  Tenant Id  Feedback Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Feedback",
+    "tags": [
+     "feedback"
+    ]
+   },
+   "post": {
+    "operationId": "create_feedback_api_v1_tenants__tenant_id__feedback_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FeedbackCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Feedback",
+    "tags": [
+     "feedback"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/feedback/{feedback_id}/status": {
+   "post": {
+    "operationId": "change_status_api_v1_tenants__tenant_id__feedback__feedback_id__status_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "feedback_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Feedback Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StatusChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Status",
+    "tags": [
+     "feedback"
     ]
    }
   },

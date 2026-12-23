@@ -43,6 +43,9 @@ KNOWN_ERRORS = {
     "subscription_not_found": 404,
     "job_not_found": 404,
     "invalid_status": 422,
+    "beta_request_not_found": 404,
+    "feedback_not_found": 404,
+    "invalid_transition": 409,
 }
 
 
