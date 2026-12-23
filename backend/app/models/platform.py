@@ -170,6 +170,7 @@ class StoredObject(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     content_type: Mapped[str] = mapped_column(String(120), nullable=False)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sha256: Mapped[str | None] = mapped_column(String(64))
+    expected_sha256: Mapped[str | None] = mapped_column(String(64))
     scan_status: Mapped[str] = mapped_column(String(10), nullable=False, server_default="pending")
     scan_signature: Mapped[str | None] = mapped_column(String(120))
     uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

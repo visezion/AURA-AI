@@ -508,16 +508,34 @@ async def test_mastodon_connect_registers_app_and_binds_state(world: World) -> N
                 "https://m.example",
                 "k1",
             )
-        url = await service.start_mastodon_connect(
+        url, binder = await service.start_mastodon_connect(
             s, deps, world.owner_a, world.tenant_a, world.workspace_a, "https://m.example", "k2"
         )
         state = httpx.URL(url).params["state"]
         assert httpx.URL(url).params["code_challenge_method"] == "S256"
         with pytest.raises(PublishingError):  # unknown state
-            await service.complete_mastodon_connect(s, deps, "code", "bogus")
-        view = await service.complete_mastodon_connect(s, deps, "code", state)
+            await service.complete_mastodon_connect(s, deps, "code", "bogus", binder)
+        # Login-CSRF: a victim browser without the initiating browser's binder is refused,
+        # and the attacker-started state is burned.
+        for i, bad in enumerate((None, "", "attacker-guess", binder)):
+            url2, binder2 = await service.start_mastodon_connect(
+                s,
+                deps,
+                world.owner_a,
+                world.tenant_a,
+                world.workspace_a,
+                "https://m.example",
+                f"k3{i}",
+            )
+            state2 = httpx.URL(url2).params["state"]
+            with pytest.raises(PublishingError) as err:
+                await service.complete_mastodon_connect(s, deps, "code", state2, bad)
+            assert err.value.code == "invalid_state"
+            with pytest.raises(PublishingError):  # state was consumed by the failed attempt
+                await service.complete_mastodon_connect(s, deps, "code", state2, binder2)
+        view = await service.complete_mastodon_connect(s, deps, "code", state, binder)
         with pytest.raises(PublishingError):  # single use
-            await service.complete_mastodon_connect(s, deps, "code", state)
+            await service.complete_mastodon_connect(s, deps, "code", state, binder)
     assert view.provider == "mastodon" and view.account_handle == "@bob@m.example"
     assert seen.count("/api/v1/apps") == 1
     # Tenant B cannot see the registered app or its secret.

@@ -213,15 +213,35 @@ def test_import_requires_substantive_attestation_and_schemas_forbid_extras() -> 
         )
 
 
+def _sign(secret: str, body: bytes, ts: str) -> str:
+    message = ts.encode() + b"." + body
+    return "sha256=" + hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+
+
 def test_webhook_signature_verifier() -> None:
     body = b'{"events": []}'
-    good = "sha256=" + hmac.new(b"secret", body, hashlib.sha256).hexdigest()
+    now = 1_800_000_000.0
+    ts = str(int(now))
+    good = _sign("secret", body, ts)
     verifier = HmacSha256Verifier()
-    assert verifier.verify("secret", body, good)
-    assert not verifier.verify("other", body, good)
-    assert not verifier.verify("secret", body + b" ", good)
-    assert not verifier.verify("secret", body, None)
-    assert not verifier.verify("secret", body, good.replace("sha256=", ""))
+    assert verifier.verify("secret", body, good, ts, now)
+    assert not verifier.verify("other", body, good, ts, now)
+    assert not verifier.verify("secret", body + b" ", good, ts, now)
+    assert not verifier.verify("secret", body, None, ts, now)
+    assert not verifier.verify("secret", body, good.replace("sha256=", ""), ts, now)
+    # Timestamp is part of the signed material and must be present and fresh (+-5 minutes).
+    assert not verifier.verify("secret", body, good, None, now)
+    assert not verifier.verify("secret", body, good, str(int(now) + 1), now)
+    assert not verifier.verify("secret", body, good, "abc", now)
+    old = str(int(now) - 301)
+    assert not verifier.verify("secret", body, _sign("secret", body, old), old, now)
+    future = str(int(now) + 301)
+    assert not verifier.verify("secret", body, _sign("secret", body, future), future, now)
+    edge = str(int(now) - 299)
+    assert verifier.verify("secret", body, _sign("secret", body, edge), edge, now)
+    # The old body-only signature no longer verifies.
+    legacy = "sha256=" + hmac.new(b"secret", body, hashlib.sha256).hexdigest()
+    assert not verifier.verify("secret", body, legacy, ts, now)
 
 
 def test_permissions_and_public_rate_class() -> None:

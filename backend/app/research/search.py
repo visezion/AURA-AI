@@ -18,7 +18,12 @@ import httpx
 
 from app.core.config import Settings
 from app.gateway.netpolicy import BaseUrlError, validate_base_url
-from app.knowledge.safefetch import FetchError, validate_url_syntax
+from app.knowledge.safefetch import (
+    FetchError,
+    Resolver,
+    build_guarded_client,
+    validate_url_syntax,
+)
 
 logger = logging.getLogger("aura.research")
 
@@ -90,13 +95,19 @@ class SearxngProvider:
         timeout_seconds: float,
         max_results: int,
         client: httpx.AsyncClient | None = None,
+        allow_private: bool = False,
+        resolver: Resolver | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._max_results = max_results
-        self._client = client or httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout_seconds, connect=min(5.0, timeout_seconds)),
-            follow_redirects=False,
-            trust_env=False,
+        # The default client resolves the host at connect time, validates every address and
+        # connects to the validated IP (no DNS-rebinding window). Private targets are allowed
+        # only when the deployment opted in (research_private_search_allowed).
+        self._client = client or build_guarded_client(
+            timeout_seconds,
+            *([resolver] if resolver else []),
+            allow_private=allow_private,
+            headers={},
         )
 
     async def search(self, query: str, *, limit: int) -> list[SearchResult]:
@@ -164,7 +175,10 @@ def validate_search_url(settings: Settings, url: str) -> str:
 
 
 def build_search_provider(
-    settings: Settings, *, client_factory: Callable[[], httpx.AsyncClient] | None = None
+    settings: Settings,
+    *,
+    client_factory: Callable[[], httpx.AsyncClient] | None = None,
+    resolver: Resolver | None = None,
 ) -> SearchProvider | None:
     """Returns None when search is disabled or misconfigured (fail closed to 'no search')."""
     if settings.research_search_provider != "searxng" or not settings.research_searxng_url:
@@ -179,4 +193,6 @@ def build_search_provider(
         timeout_seconds=settings.research_search_timeout_seconds,
         max_results=settings.research_search_max_results,
         client=client_factory() if client_factory else None,
+        allow_private=settings.research_private_search_allowed,
+        resolver=resolver,
     )

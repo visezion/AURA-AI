@@ -6,6 +6,7 @@ turn into path traversal or cross-tenant access.
 """
 
 import asyncio
+import base64
 import re
 import shutil
 from dataclasses import dataclass
@@ -73,7 +74,12 @@ class StoragePort(Protocol):
     async def delete_prefix(self, prefix: str) -> None: ...
     async def presign_get(self, key: str, ttl_seconds: int) -> PresignedRequest: ...
     async def presign_put(
-        self, key: str, ttl_seconds: int, content_type: str, size_bytes: int
+        self,
+        key: str,
+        ttl_seconds: int,
+        content_type: str,
+        size_bytes: int,
+        sha256_hex: str | None = None,
     ) -> PresignedRequest: ...
 
 
@@ -128,7 +134,12 @@ class LocalFilesystemStorage:
         raise PresignUnsupportedError("local storage does not issue presigned URLs")
 
     async def presign_put(
-        self, key: str, ttl_seconds: int, content_type: str, size_bytes: int
+        self,
+        key: str,
+        ttl_seconds: int,
+        content_type: str,
+        size_bytes: int,
+        sha256_hex: str | None = None,
     ) -> PresignedRequest:
         raise PresignUnsupportedError("local storage does not issue presigned URLs")
 
@@ -224,26 +235,30 @@ class S3Storage:
         return PresignedRequest(url, "GET", {}, ttl_seconds)
 
     async def presign_put(
-        self, key: str, ttl_seconds: int, content_type: str, size_bytes: int
+        self,
+        key: str,
+        ttl_seconds: int,
+        content_type: str,
+        size_bytes: int,
+        sha256_hex: str | None = None,
     ) -> PresignedRequest:
         validate_object_key(key)
+        params: dict[str, Any] = {
+            "Bucket": self.bucket,
+            "Key": key,
+            "ContentType": content_type,
+            "ContentLength": size_bytes,
+        }
+        headers = {"Content-Type": content_type, "Content-Length": str(size_bytes)}
+        if sha256_hex:
+            # The store rejects a body whose SHA-256 differs from the one we registered.
+            checksum = base64.b64encode(bytes.fromhex(sha256_hex)).decode()
+            params["ChecksumSHA256"] = checksum
+            headers["x-amz-checksum-sha256"] = checksum
         url = await asyncio.to_thread(
-            self._s3().generate_presigned_url,
-            "put_object",
-            Params={
-                "Bucket": self.bucket,
-                "Key": key,
-                "ContentType": content_type,
-                "ContentLength": size_bytes,
-            },
-            ExpiresIn=ttl_seconds,
+            self._s3().generate_presigned_url, "put_object", Params=params, ExpiresIn=ttl_seconds
         )
-        return PresignedRequest(
-            url,
-            "PUT",
-            {"Content-Type": content_type, "Content-Length": str(size_bytes)},
-            ttl_seconds,
-        )
+        return PresignedRequest(url, "PUT", headers, ttl_seconds)
 
 
 def build_storage(settings: Settings) -> StoragePort:

@@ -119,10 +119,13 @@ async def email_events(
     request: Request,
     session: Session,
     signature: Annotated[str | None, Header(alias="X-Aura-Signature")] = None,
+    timestamp: Annotated[str | None, Header(alias="X-Aura-Timestamp")] = None,
 ) -> dict[str, int]:
     if len(webhook_token) > 100:
         raise EmailError("not_found", 404)
     body = await request.body()
     if len(body) > 256 * 1024:
         raise EmailError("payload_too_large", 413)
-    return await public.ingest_webhook(session, get_settings(), webhook_token, body, signature)
+    return await public.ingest_webhook(
+        session, get_settings(), webhook_token, body, signature, timestamp
+    )

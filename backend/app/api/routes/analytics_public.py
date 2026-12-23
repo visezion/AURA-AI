@@ -5,6 +5,7 @@
 ``app.main`` so that ``GET /l/{slug}`` is served outside /api/v1.
 """
 
+import hashlib
 import re
 from functools import lru_cache
 from typing import Annotated
@@ -28,6 +29,7 @@ from app.core.config import get_settings
 from app.core.database import get_engine
 from app.core.metrics import ANALYTICS_EVENTS
 from app.core.middleware import client_ip
+from app.core.ratelimit import consume
 
 router = APIRouter(prefix="/public", tags=["analytics-public"])
 redirect_router = APIRouter(tags=["analytics-public"])
@@ -106,6 +108,26 @@ async def tracking_script() -> Response:
     )
 
 
+async def _throttle_link(request: Request, deps: CollectorDeps) -> None:
+    """Per-client-IP limit. /l/ is exempt from the global bucket, so it needs its own.
+
+    Valkey outage behaviour is that of ``consume`` for safe methods: fail open, so redirects keep
+    working while the cache is down.
+    """
+    settings = deps.settings
+    if not settings.rate_limit_enabled:
+        return
+    ip = client_ip(request.scope, trust_forwarded_for=settings.rate_limit_trust_forwarded_for)
+    subject = "link-" + hashlib.sha256(ip.encode()).hexdigest()[:32]
+    decision = await consume(deps.redis, settings, subject, "public", "GET")
+    if not decision.allowed:
+        raise HTTPException(
+            429,
+            detail={"code": "rate_limited"},
+            headers={"Retry-After": str(max(1, decision.retry_after_seconds))},
+        )
+
+
 @redirect_router.api_route("/l/{slug}", methods=["GET", "HEAD"], include_in_schema=False)
 async def follow_tracked_link(
     slug: str, request: Request, background: BackgroundTasks, deps: Deps
@@ -113,6 +135,7 @@ async def follow_tracked_link(
     """First-party 302 redirect that records one anonymous click (never blocks the redirect)."""
     if not SLUG_PATTERN.fullmatch(slug):
         raise HTTPException(404, detail={"code": "link_not_found"})
+    await _throttle_link(request, deps)
     try:
         target = await resolve_link(deps, slug)
     except Exception as exc:
