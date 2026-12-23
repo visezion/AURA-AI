@@ -1,5 +1,6 @@
 from enum import StrEnum
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, model_validator
@@ -55,6 +56,7 @@ class Settings(BaseSettings):
     ai_credential_env_prefixes: list[str] = Field(default_factory=lambda: ["AURA_AI_KEY_"])
     ai_connect_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     ai_request_timeout_seconds: float = Field(default=120.0, gt=0, le=900)
+    content_llm_review_enabled: bool = False
     ai_max_retries: int = Field(default=2, ge=0, le=5)
     ai_max_failover_providers: int = Field(default=3, ge=1, le=10)
     ai_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)
@@ -86,6 +88,15 @@ class Settings(BaseSettings):
         ]
     )
     storage_presign_ttl_seconds: int = Field(default=300, ge=10, le=900)
+    # --- knowledge ingestion (docs/KNOWLEDGE.md) ---
+    knowledge_fetch_max_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=25 * 1024 * 1024)
+    knowledge_fetch_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
+    knowledge_fetch_delay_seconds: float = Field(default=1.0, ge=0, le=30)
+    knowledge_default_max_pages: int = Field(default=10, ge=1, le=50)
+    knowledge_hard_max_pages: int = Field(default=50, ge=1, le=50)
+    knowledge_text_max_chars: int = Field(default=200_000, ge=1000, le=2_000_000)
+    knowledge_github_max_files: int = Field(default=30, ge=1, le=100)
+    knowledge_embedding_batch_size: int = Field(default=16, ge=1, le=64)
     s3_endpoint_url: str | None = None
     s3_bucket: str | None = None
     s3_region: str = "us-east-1"
@@ -118,6 +129,21 @@ class Settings(BaseSettings):
     rate_limit_write_per_minute: int = Field(default=60, ge=1)
     rate_limit_auth_per_minute: int = Field(default=20, ge=1)
     rate_limit_trust_forwarded_for: bool = False
+    # --- secret store (ADR-014) and publishing ---
+    secrets_master_keys: SecretStr | None = None
+    secrets_active_key_id: str | None = None
+    console_url: str = "http://localhost:5173"
+    public_api_url: str = "http://localhost:8000"
+    publishing_rate_per_connection_per_hour: int = Field(default=30, ge=1, le=1000)
+    publishing_quiet_hours: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}-\d{2}:\d{2}$")
+    publishing_max_attempts: int = Field(default=6, ge=1, le=20)
+    metrics_collection_days: int = Field(default=7, ge=1, le=30)
+    # --- research (search port; default disabled = knowledge + manual competitors only) ---
+    research_search_provider: Literal["none", "searxng"] = "none"
+    research_searxng_url: str | None = Field(default=None, max_length=500)
+    research_search_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    research_search_max_results: int = Field(default=8, ge=1, le=20)
+    research_allow_private_search_host: bool | None = None
     # --- feature flag defaults (ADR-025); database rows override these ---
     feature_flag_defaults: dict[str, bool] = Field(default_factory=dict)
     cors_origins: list[str] = Field(
@@ -132,6 +158,12 @@ class Settings(BaseSettings):
     def ai_private_hosts_allowed(self) -> bool:
         if self.ai_allow_private_provider_hosts is not None:
             return self.ai_allow_private_provider_hosts
+        return self.deployment_model is not DeploymentModel.CLOUD_SAAS
+
+    @property
+    def research_private_search_allowed(self) -> bool:
+        if self.research_allow_private_search_host is not None:
+            return self.research_allow_private_search_host
         return self.deployment_model is not DeploymentModel.CLOUD_SAAS
 
     @property

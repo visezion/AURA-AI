@@ -25,6 +25,9 @@ const FRIENDLY: Record<string, string> = {
   slug_conflict: "That slug is already in use.",
   product_conflict: "A product with that slug already exists in this workspace.",
   emergency_stop_active: "An emergency stop is active for this capability.",
+  qa_failed: "Quality checks failed. Fix the flagged issues in the draft before continuing.",
+  self_approval_disabled: "You cannot approve content you submitted. Ask another reviewer.",
+  policy_blocked: "A workspace policy blocked this action.",
   network_error: "Cannot reach the AURA API. Check your connection and try again.",
 };
 

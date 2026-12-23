@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, tenantPath, workspacePath } from "../../api/client";
-import type { AiPolicy, Member, ProductPage, Workspace } from "../../api/types";
+import type { AiPolicy, ContentPage, Member, ProductPage, Publication, Workspace } from "../../api/types";
 import { Badge, Card, PageHeader, Skeleton } from "../../components/ui";
 import { useScope, useTenancy } from "../../tenancy/TenancyProvider";
 import { useEmergencyStops } from "../settings/EmergencySettings";
@@ -24,6 +24,11 @@ export function CommandCenter() {
   const workspaces = useQuery({ queryKey: ["workspaces", scope.tenantId], queryFn: ({ signal }) => api<Workspace[]>("GET", tenantPath(scope.tenantId, "/workspaces"), { signal }) });
   const members = useQuery({ queryKey: ["members", scope.tenantId], queryFn: ({ signal }) => api<Member[]>("GET", tenantPath(scope.tenantId, "/members"), { signal }), enabled: isAdmin });
   const policy = useQuery({ queryKey: ["ai-policy", scope.tenantId], queryFn: ({ signal }) => api<AiPolicy>("GET", tenantPath(scope.tenantId, "/ai-policy"), { signal }), enabled: isAdmin });
+  const review = useQuery({ queryKey: ["content", scope.tenantId, scope.workspaceId, "count", "in_review"], queryFn: ({ signal }) => api<ContentPage>("GET", workspacePath(scope.tenantId, scope.workspaceId, "/content"), { signal, query: { status: "in_review", limit: 100 } }) });
+  const upcoming = useQuery({
+    queryKey: ["publications", scope.tenantId, scope.workspaceId, "upcoming"],
+    queryFn: ({ signal }) => api<Publication[]>("GET", workspacePath(scope.tenantId, scope.workspaceId, "/publications"), { signal, query: { from: new Date().toISOString(), status: "scheduled" } }),
+  });
   const stops = useEmergencyStops(scope.tenantId, isAdmin);
 
   const restricted = <span className="stat-value muted">Admins only</span>;
@@ -37,6 +42,8 @@ export function CommandCenter() {
       )}
       <div className="stats">
         <Stat label="Active products" to="/products" query={products} render={(d: ProductPage) => (d.next_cursor ? `${d.items.length}+` : d.items.length)} />
+        <Stat label="Content awaiting review" to="/content" query={review} render={(d: ContentPage) => (d.next_cursor ? `${d.items.length}+` : d.items.length)} />
+        <Stat label="Upcoming publications" to="/calendar" query={upcoming} render={(d: Publication[]) => d.length} hint="Scheduled, not yet published" />
         <Stat label="Workspaces" to="/settings/workspaces" query={workspaces} render={(d: Workspace[]) => d.filter((w) => w.status === "active").length} hint="Active in this organization" />
         {isAdmin ? <Stat label="Members" to="/settings/members" query={members} render={(d: Member[]) => d.length} /> : <div className="stat"><span className="stat-label">Members</span>{restricted}</div>}
         {isAdmin ? (
@@ -44,9 +51,11 @@ export function CommandCenter() {
         ) : <div className="stat"><span className="stat-label">Zero-cost AI mode</span>{restricted}</div>}
       </div>
       <Card title="Getting started">
-        <p className="muted">Only data reported by the platform is shown here. Campaign, content and analytics modules appear in the sidebar and will show real figures once their backends ship.</p>
+        <p className="muted">Only data reported by the platform is shown here. Modules without a backend yet show no figures.</p>
         <ul className="plain">
           <li><Link to="/products">Register a product</Link> and complete its marketing profile.</li>
+          <li>Add knowledge sources to a product, then <Link to="/content">generate content</Link> for review.</li>
+          {isAdmin && <li><Link to="/settings/channels">Connect a Mastodon or Bluesky account</Link> to publish.</li>}
           {isAdmin && <li><Link to="/settings/ai">Connect an AI provider</Link> and review the AI policy.</li>}
           {isAdmin && <li><Link to="/settings/members">Invite teammates</Link> to this organization.</li>}
         </ul>

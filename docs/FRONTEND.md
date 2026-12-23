@@ -38,6 +38,14 @@ React 19 + TypeScript + Vite. Runtime dependencies: `react-router-dom`, `@tansta
 4. Use `useScope()` for tenant/workspace IDs and `useTenancy().isAdmin` to gate admin-only UI (the server remains the authority).
 5. Add a test for non-trivial logic.
 
+## Content, publishing and knowledge (frontend assumptions)
+
+- Features: `features/knowledge` (product Knowledge tab), `features/content` (Content Studio; pure logic in `logic.ts`), `features/publishing` (calendar, analytics, shared channel/publication hooks), `features/settings/ChannelsSettings`.
+- Reviewer roles (approve, reject, schedule): owner, admin, operator. Channel management: `isAdmin`. Viewers are read-only. The server stays authoritative.
+- Thread edits send `body` as the thread items joined with a blank line; confirm with the backend contract.
+- Generation runs are polled via `GET /agent-runs/{id}` (2s, backing off to 10s); the new draft IDs are taken from `asset_ids`.
+- Mastodon connect redirects to the provider; the return `?connected=` / `?error=` query is consumed once and removed from the URL.
+
 ## Backend assumptions to verify
 
 Role names (`owner`, `admin`, `member`, `viewer`), data classifications, billing modes (`zero_cost`, `metered`), the GET `/emergency-stop` response shape and `DELETE ...?capability=` clearing are inferred from the contract and isolated in `features/settings` for easy adjustment.
