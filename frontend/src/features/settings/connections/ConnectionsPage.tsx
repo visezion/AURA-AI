@@ -211,7 +211,7 @@ function LanCertificate({ client, origin }: { client: Client; origin: string }) 
 const BRAINS: { preset: string; label: string; help: string }[] = [
   { preset: "anthropic", label: "Add Claude API key", help: "Anthropic API key" },
   { preset: "openai", label: "Add OpenAI API key", help: "OpenAI API key" },
-  { preset: "ollama", label: "Use the free local model (Ollama)", help: "Runs on your own computer" },
+  { preset: "ollama", label: "Use the free local model (Ollama)", help: "Runs on your AURA server at no cost" },
 ];
 
 function BrainCard() {
@@ -276,7 +276,9 @@ function AddBrainDialog({ tenantId, preset, onClose }: { tenantId: string; prese
           });
         }
       }
-      const models = cleanModels(preset.models.map(toModelSpec));
+      // Local runtimes (Ollama) list no fixed models: use what the probe found installed.
+      const models = cleanModels(preset.models.length > 0 ? preset.models.map(toModelSpec) : probe.models.map((d) => d.model));
+      if (models.length === 0) throw new Error(`${preset.display_name} is running but has no models installed yet.`);
       const created = await api<ProviderConfig>("POST", tenantPath(tenantId, "/ai/providers"), {
         body: { ...common, credential_ref: null, models, enabled: true }, idempotencyKey: crypto.randomUUID(),
       });

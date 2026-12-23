@@ -8,6 +8,7 @@ A preset with ``verified=False`` has a request shape inferred from documentation
 been exercised against the live service by the maintainers; the console labels it.
 """
 
+from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -554,10 +555,24 @@ def get_preset(key: str | None) -> ProviderPreset | None:
     return _BY_KEY.get(key) if key else None
 
 
-def build_catalog(*, private_hosts_allowed: bool) -> ProviderCatalog:
-    """Return the catalog with deployment-dependent availability resolved."""
+# Compose service names whose presets should point at the bundled container instead of localhost.
+_BUNDLED_LOCAL_URLS = {"ollama": "http://ollama:11434"}
+
+
+def build_catalog(
+    *, private_hosts_allowed: bool, internal_hosts: Sequence[str] = ()
+) -> ProviderCatalog:
+    """Return the catalog with deployment-dependent availability resolved.
+
+    When the deployment bundles a local runtime (its service name is an allowed internal
+    host, as in the self-hosted compose overlay), that preset defaults to the container URL:
+    "localhost" inside the backend container is the backend itself, not the runtime.
+    """
     presets = []
     for preset in PRESETS:
+        bundled = _BUNDLED_LOCAL_URLS.get(preset.key)
+        if bundled and preset.key in internal_hosts:
+            preset = preset.model_copy(update={"base_url": bundled})
         if preset.category in {"local"} and not private_hosts_allowed:
             preset = preset.model_copy(
                 update={

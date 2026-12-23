@@ -166,7 +166,10 @@ async def provider_catalog(
     await _guard(
         service.authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
     )
-    return build_catalog(private_hosts_allowed=settings.ai_private_hosts_allowed)
+    return build_catalog(
+        private_hosts_allowed=settings.ai_private_hosts_allowed,
+        internal_hosts=settings.ai_internal_hosts,
+    )
 
 
 @router.post("/tenants/{tenant_id}/ai/providers/probe", response_model=service.ProbeView)

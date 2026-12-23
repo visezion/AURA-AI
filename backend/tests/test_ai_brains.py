@@ -138,6 +138,21 @@ def test_catalog_marks_local_presets_unavailable_where_private_hosts_are_disable
     assert all(p.available for p in selfhost.presets)
 
 
+def test_ollama_preset_points_at_the_bundled_container_only_when_it_is_an_internal_host() -> None:
+    def ollama(catalog):
+        return next(p for p in catalog.presets if p.key == "ollama")
+
+    bundled = build_catalog(private_hosts_allowed=True, internal_hosts=["ollama"])
+    assert ollama(bundled).base_url == "http://ollama:11434"
+    assert ollama(build_catalog(private_hosts_allowed=True)).base_url == "http://localhost:11434"
+    # Other local presets keep their defaults; the static catalog is never mutated.
+    assert (
+        next(p for p in bundled.presets if p.key == "lm_studio").base_url
+        == "http://localhost:1234/v1"
+    )
+    assert next(p for p in PRESETS if p.key == "ollama").base_url == "http://localhost:11434"
+
+
 def test_unverified_presets_are_labelled_and_never_carry_secrets() -> None:
     unverified = {p.key for p in PRESETS if not p.verified}
     assert {"azure_openai", "xai", "perplexity"} <= unverified
