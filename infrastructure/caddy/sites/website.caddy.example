@@ -1,0 +1,28 @@
+# Copy to website.caddy and replace the host and upstream. Files named *.caddy are imported by the
+# main Caddyfile; this .example file is ignored.
+# The website host also serves short links (/l/*) so tracked links can use the website domain
+# (set AURA_PUBLIC_BASE_URL accordingly).
+www.example.com {
+	encode zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	@internal path /metrics /metrics/* /docs /docs/* /openapi.json /api/*
+	respond @internal 404
+
+	handle /l/* {
+		reverse_proxy backend:8000 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	handle {
+		# Replace with your static website container or origin.
+		reverse_proxy frontend:8080
+	}
+}

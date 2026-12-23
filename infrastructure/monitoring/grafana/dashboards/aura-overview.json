@@ -1,0 +1,65 @@
+{
+  "uid": "aura-overview",
+  "title": "AURA AI overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "tags": ["aura"],
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Readiness (1 = ready)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "aura-prometheus" },
+      "targets": [ { "refId": "A", "expr": "min(probe_success{job=\"aura-readiness\"})" } ]
+    },
+    {
+      "id": 2, "type": "stat", "title": "Requests / s",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "aura-prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum(rate(aura_http_requests_total[5m]))" } ]
+    },
+    {
+      "id": 3, "type": "stat", "title": "5xx ratio",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "datasource": { "type": "prometheus", "uid": "aura-prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum(rate(aura_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(aura_http_requests_total[5m])), 1e-9)" } ]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Dead-lettered jobs (24h)",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "aura-prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum(increase(aura_jobs_total{outcome=\"dead_lettered\"}[24h]))" } ]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Requests by status class",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "aura-prometheus" },
+      "targets": [ { "refId": "A", "legendFormat": "{{status}}", "expr": "sum by (status) (rate(aura_http_requests_total[5m]))" } ]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "API latency p50 / p95 / p99",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "datasource": { "type": "prometheus", "uid": "aura-prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "p50", "expr": "histogram_quantile(0.50, sum by (le) (rate(aura_http_request_duration_seconds_bucket[5m])))" },
+        { "refId": "B", "legendFormat": "p95", "expr": "histogram_quantile(0.95, sum by (le) (rate(aura_http_request_duration_seconds_bucket[5m])))" },
+        { "refId": "C", "legendFormat": "p99", "expr": "histogram_quantile(0.99, sum by (le) (rate(aura_http_request_duration_seconds_bucket[5m])))" }
+      ]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Job outcomes",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "aura-prometheus" },
+      "targets": [ { "refId": "A", "legendFormat": "{{outcome}}", "expr": "sum by (outcome) (rate(aura_jobs_total[5m]))" } ]
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Rate-limited requests",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "aura-prometheus" },
+      "targets": [ { "refId": "A", "legendFormat": "{{route_class}} {{reason}}", "expr": "sum by (route_class, reason) (rate(aura_rate_limited_total[5m]))" } ]
+    }
+  ]
+}
