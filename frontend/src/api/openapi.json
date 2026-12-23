@@ -2204,6 +2204,32 @@
     "title": "ComponentHealth",
     "type": "object"
    },
+   "ConcludeBody": {
+    "additionalProperties": false,
+    "properties": {
+     "decision": {
+      "enum": [
+       "adopt_winner",
+       "keep_control",
+       "inconclusive"
+      ],
+      "title": "Decision",
+      "type": "string"
+     },
+     "note": {
+      "maxLength": 4000,
+      "minLength": 10,
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "note"
+    ],
+    "title": "ConcludeBody",
+    "type": "object"
+   },
    "ConnectorManifest": {
     "properties": {
      "auth_modes": {
@@ -2833,6 +2859,548 @@
     ],
     "title": "ErrorKind",
     "type": "string"
+   },
+   "ExperimentCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "alpha": {
+      "default": 0.05,
+      "exclusiveMinimum": 0.0,
+      "maximum": 0.2,
+      "title": "Alpha",
+      "type": "number"
+     },
+     "ends_at": {
+      "format": "date-time",
+      "title": "Ends At",
+      "type": "string"
+     },
+     "goal_name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal Name"
+     },
+     "hypothesis": {
+      "maxLength": 2000,
+      "minLength": 10,
+      "title": "Hypothesis",
+      "type": "string"
+     },
+     "metric": {
+      "enum": [
+       "link_clicks",
+       "landing_conversion_rate",
+       "email_click_rate",
+       "email_open_rate"
+      ],
+      "title": "Metric",
+      "type": "string"
+     },
+     "min_sample": {
+      "maximum": 10000000.0,
+      "minimum": 20.0,
+      "title": "Min Sample",
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "product_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Id"
+     },
+     "starts_at": {
+      "format": "date-time",
+      "title": "Starts At",
+      "type": "string"
+     },
+     "stop_rule": {
+      "default": "end_date",
+      "enum": [
+       "end_date",
+       "min_sample"
+      ],
+      "title": "Stop Rule",
+      "type": "string"
+     },
+     "variants": {
+      "items": {
+       "$ref": "#/components/schemas/VariantInput"
+      },
+      "maxItems": 4,
+      "minItems": 2,
+      "title": "Variants",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "hypothesis",
+     "metric",
+     "min_sample",
+     "starts_at",
+     "ends_at",
+     "variants"
+    ],
+    "title": "ExperimentCreate",
+    "type": "object"
+   },
+   "ExperimentUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "alpha": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0.0,
+        "maximum": 0.2,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Alpha"
+     },
+     "ends_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ends At"
+     },
+     "goal_name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal Name"
+     },
+     "hypothesis": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "minLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hypothesis"
+     },
+     "metric": {
+      "anyOf": [
+       {
+        "enum": [
+         "link_clicks",
+         "landing_conversion_rate",
+         "email_click_rate",
+         "email_open_rate"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Metric"
+     },
+     "min_sample": {
+      "anyOf": [
+       {
+        "maximum": 10000000.0,
+        "minimum": 20.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Sample"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 160,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "product_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Id"
+     },
+     "starts_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Starts At"
+     },
+     "stop_rule": {
+      "anyOf": [
+       {
+        "enum": [
+         "end_date",
+         "min_sample"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Rule"
+     },
+     "variants": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/VariantInput"
+        },
+        "maxItems": 4,
+        "minItems": 2,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variants"
+     },
+     "version": {
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version"
+    ],
+    "title": "ExperimentUpdate",
+    "type": "object"
+   },
+   "ExperimentView": {
+    "properties": {
+     "alpha": {
+      "title": "Alpha",
+      "type": "number"
+     },
+     "concluded_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Concluded At"
+     },
+     "concluded_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Concluded By"
+     },
+     "conclusion_decision": {
+      "anyOf": [
+       {
+        "enum": [
+         "adopt_winner",
+         "keep_control",
+         "inconclusive"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conclusion Decision"
+     },
+     "conclusion_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conclusion Note"
+     },
+     "conclusion_variant_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conclusion Variant Id"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "created_by": {
+      "format": "uuid",
+      "title": "Created By",
+      "type": "string"
+     },
+     "ends_at": {
+      "format": "date-time",
+      "title": "Ends At",
+      "type": "string"
+     },
+     "goal_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal Name"
+     },
+     "hypothesis": {
+      "title": "Hypothesis",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "metric": {
+      "enum": [
+       "link_clicks",
+       "landing_conversion_rate",
+       "email_click_rate",
+       "email_open_rate"
+      ],
+      "title": "Metric",
+      "type": "string"
+     },
+     "min_sample": {
+      "title": "Min Sample",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "origin": {
+      "enum": [
+       "human",
+       "agent"
+      ],
+      "title": "Origin",
+      "type": "string"
+     },
+     "product_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Id"
+     },
+     "ready_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ready At"
+     },
+     "ready_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ready Reason"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "starts_at": {
+      "format": "date-time",
+      "title": "Starts At",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "draft",
+       "running",
+       "ready_to_conclude",
+       "stopped",
+       "concluded"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "stop_rule": {
+      "enum": [
+       "end_date",
+       "min_sample"
+      ],
+      "title": "Stop Rule",
+      "type": "string"
+     },
+     "stopped_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stopped At"
+     },
+     "tenant_id": {
+      "format": "uuid",
+      "title": "Tenant Id",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     },
+     "variants": {
+      "items": {
+       "$ref": "#/components/schemas/VariantView"
+      },
+      "title": "Variants",
+      "type": "array"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
+     "workspace_id": {
+      "format": "uuid",
+      "title": "Workspace Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "tenant_id",
+     "workspace_id",
+     "product_id",
+     "name",
+     "hypothesis",
+     "metric",
+     "goal_name",
+     "alpha",
+     "min_sample",
+     "stop_rule",
+     "starts_at",
+     "ends_at",
+     "status",
+     "origin",
+     "started_at",
+     "ready_at",
+     "ready_reason",
+     "stopped_at",
+     "concluded_at",
+     "conclusion_decision",
+     "conclusion_variant_id",
+     "conclusion_note",
+     "concluded_by",
+     "version",
+     "created_by",
+     "created_at",
+     "updated_at",
+     "variants"
+    ],
+    "title": "ExperimentView",
+    "type": "object"
    },
    "ExternalDraftBody": {
     "additionalProperties": false,
@@ -5621,6 +6189,71 @@
     "title": "Message",
     "type": "object"
    },
+   "MetricInfo": {
+    "properties": {
+     "artifact_kinds": {
+      "items": {
+       "enum": [
+        "tracked_link",
+        "publication",
+        "content_asset",
+        "email_campaign"
+       ],
+       "type": "string"
+      },
+      "title": "Artifact Kinds",
+      "type": "array"
+     },
+     "caveats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Caveats",
+      "type": "array"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "key": {
+      "enum": [
+       "link_clicks",
+       "landing_conversion_rate",
+       "email_click_rate",
+       "email_open_rate"
+      ],
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "proportion",
+       "count"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "requires_goal": {
+      "title": "Requires Goal",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "key",
+     "label",
+     "kind",
+     "artifact_kinds",
+     "requires_goal",
+     "description",
+     "caveats"
+    ],
+    "title": "MetricInfo",
+    "type": "object"
+   },
    "MetricsView": {
     "properties": {
      "collected_at": {
@@ -7686,6 +8319,50 @@
      "product_id"
     ],
     "title": "ReplyDraftBody",
+    "type": "object"
+   },
+   "ResultsView": {
+    "properties": {
+     "experiment_id": {
+      "format": "uuid",
+      "title": "Experiment Id",
+      "type": "string"
+     },
+     "frozen": {
+      "title": "Frozen",
+      "type": "boolean"
+     },
+     "result": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Result"
+     },
+     "status": {
+      "enum": [
+       "draft",
+       "running",
+       "ready_to_conclude",
+       "stopped",
+       "concluded"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "experiment_id",
+     "status",
+     "frozen",
+     "result"
+    ],
+    "title": "ResultsView",
     "type": "object"
    },
    "RetentionBody": {
@@ -9818,6 +10495,102 @@
      "type"
     ],
     "title": "ValidationError",
+    "type": "object"
+   },
+   "VariantInput": {
+    "additionalProperties": false,
+    "properties": {
+     "artifact_id": {
+      "format": "uuid",
+      "title": "Artifact Id",
+      "type": "string"
+     },
+     "artifact_kind": {
+      "enum": [
+       "tracked_link",
+       "publication",
+       "content_asset",
+       "email_campaign"
+      ],
+      "title": "Artifact Kind",
+      "type": "string"
+     },
+     "is_control": {
+      "default": false,
+      "title": "Is Control",
+      "type": "boolean"
+     },
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "artifact_kind",
+     "artifact_id"
+    ],
+    "title": "VariantInput",
+    "type": "object"
+   },
+   "VariantView": {
+    "properties": {
+     "artifact_id": {
+      "format": "uuid",
+      "title": "Artifact Id",
+      "type": "string"
+     },
+     "artifact_kind": {
+      "enum": [
+       "tracked_link",
+       "publication",
+       "content_asset",
+       "email_campaign"
+      ],
+      "title": "Artifact Kind",
+      "type": "string"
+     },
+     "artifact_label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Artifact Label"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "is_control": {
+      "title": "Is Control",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "is_control",
+     "artifact_kind",
+     "artifact_id",
+     "artifact_label",
+     "position"
+    ],
+    "title": "VariantView",
     "type": "object"
    },
    "VersionedAction": {
@@ -22359,6 +23132,766 @@
     "summary": "Rotate Webhook",
     "tags": [
      "email"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/experiments": {
+   "get": {
+    "operationId": "list_experiments_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "draft",
+          "running",
+          "ready_to_conclude",
+          "stopped",
+          "concluded"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "product_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Product Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 300,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ExperimentView"
+         },
+         "title": "Response List Experiments Api V1 Tenants  Tenant Id  Workspaces  Workspace Id  Experiments Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Experiments",
+    "tags": [
+     "experiments"
+    ]
+   },
+   "post": {
+    "operationId": "create_experiment_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExperimentCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Experiment",
+    "tags": [
+     "experiments"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/experiments/metrics": {
+   "get": {
+    "operationId": "supported_metrics_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments_metrics_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/MetricInfo"
+         },
+         "title": "Response Supported Metrics Api V1 Tenants  Tenant Id  Workspaces  Workspace Id  Experiments Metrics Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Supported Metrics",
+    "tags": [
+     "experiments"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/experiments/{experiment_id}": {
+   "delete": {
+    "operationId": "delete_experiment_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments__experiment_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Experiment",
+    "tags": [
+     "experiments"
+    ]
+   },
+   "get": {
+    "operationId": "get_experiment_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments__experiment_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Experiment",
+    "tags": [
+     "experiments"
+    ]
+   },
+   "patch": {
+    "operationId": "update_experiment_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments__experiment_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExperimentUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Update Experiment",
+    "tags": [
+     "experiments"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/experiments/{experiment_id}/conclude": {
+   "post": {
+    "operationId": "conclude_experiment_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments__experiment_id__conclude_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConcludeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Conclude Experiment",
+    "tags": [
+     "experiments"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/experiments/{experiment_id}/results": {
+   "get": {
+    "operationId": "experiment_results_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments__experiment_id__results_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResultsView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experiment Results",
+    "tags": [
+     "experiments"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/experiments/{experiment_id}/start": {
+   "post": {
+    "operationId": "start_experiment_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments__experiment_id__start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Experiment",
+    "tags": [
+     "experiments"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/experiments/{experiment_id}/stop": {
+   "post": {
+    "operationId": "stop_experiment_api_v1_tenants__tenant_id__workspaces__workspace_id__experiments__experiment_id__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stop Experiment",
+    "tags": [
+     "experiments"
     ]
    }
   },

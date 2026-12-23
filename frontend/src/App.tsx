@@ -20,6 +20,8 @@ import { CampaignDetailPage } from "./features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "./features/campaigns/CampaignsPage";
 import { BetaPage } from "./features/beta/BetaPage";
 import { FeedbackSettings } from "./features/feedback/FeedbackSettings";
+import { ExperimentDetailPage } from "./features/experiments/ExperimentDetailPage";
+import { ExperimentsPage } from "./features/experiments/ExperimentsPage";
 import { EmailPage } from "./features/email/EmailPage";
 import { EmailSettings } from "./features/email/EmailSettings";
 import { ContactDetailPage } from "./features/leads/ContactDetailPage";
@@ -27,7 +29,7 @@ import { LeadsPage } from "./features/leads/LeadsPage";
 import { CompetitorsPage, MarketIntelligencePage, SeoPage } from "./features/research/ResearchPages";
 import { BillingSettings, SupportAccessSettings } from "./features/settings/BillingSettings";
 import { CalendarPage } from "./features/publishing/CalendarPage";
-import { ANALYTICS_TABS, AUDIENCE_TABS, CONTENT_TABS, RESEARCH_TABS, SectionTabs } from "./routes/SectionTabs";
+import { ANALYTICS_TABS, AUDIENCE_TABS, CAMPAIGN_TABS, CONTENT_TABS, RESEARCH_TABS, SectionTabs } from "./routes/SectionTabs";
 import { ChannelsSettings } from "./features/settings/ChannelsSettings";
 import { ProductDetailPage } from "./features/products/ProductDetailPage";
 import { ProductsPage } from "./features/products/ProductsPage";
@@ -107,7 +109,11 @@ function AuthedRoutes() {
             <Route path="analytics" element={<AnalyticsHub />} />
             <Route path="analytics/growth" element={<GrowthPage />} />
           </Route>
-          <Route path="campaigns" element={<CampaignsPage />} />
+          <Route element={<SectionTabs label="Campaign sections" tabs={CAMPAIGN_TABS} />}>
+            <Route path="campaigns" element={<CampaignsPage />} />
+            <Route path="experiments" element={<ExperimentsPage />} />
+          </Route>
+          <Route path="experiments/:experimentId" element={<ExperimentDetailPage />} />
           <Route path="campaigns/:campaignId" element={<CampaignDetailPage />} />
           <Route element={<SectionTabs label="Research sections" tabs={RESEARCH_TABS} />}>
             <Route path="market-intelligence" element={<MarketIntelligencePage />} />

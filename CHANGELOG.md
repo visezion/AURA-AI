@@ -17,6 +17,11 @@ All notable project changes are recorded here. The project has not yet published
 
 ### Added
 - Per-agent scorecards for the AI workforce: `GET /tenants/{t}/workspaces/{w}/agent-performance?days=&product_id=` (viewer and above) and Settings > AI workforce. Completion, failure and blocked rates, run time median/p90, steps, tokens, cost (with estimate flag), model mix, content QA outcomes, human approvals, published assets and tracked clicks, each "Not recorded" when the data is not recorded, with a previous-period trend and deterministic advisory suggestions that never change policy, credentials, billing, routing or prompts. No migration. See `AGENT_PERFORMANCE.md`.
+## 2026-12-31 — marketing experiments
+
+### Added
+- Experiments (migration `20261231_0028`, `docs/EXPERIMENTS.md`): compare 2 to 4 variants, each linked to a real tracked link, publication, content asset or email campaign, on a metric AURA records (tracked-link clicks, landing conversion on a goal event, email click rate, email open rate). Pooled two-proportion z-test or an equal-exposure count test, Bonferroni-adjusted against the control, confidence intervals shown, "insufficient data" below the minimum sample. A winner is declared only when the stopping condition (end date, or minimum sample with the end date as cap) is met; the beat task `aura.sweep_experiments` marks running experiments `ready_to_conclude` and freezes the result without applying any change. Concluding records a documented decision only. Included in tenant export and cascade deletion.
+- Console: Campaigns > Experiments tab with list, create dialog, and detail with live results and frozen decisions.
 
 ## 2026-12-23 — zero-click local AI, working local brain
 

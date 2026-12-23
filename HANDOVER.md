@@ -37,6 +37,9 @@ Ops notes: always call Compose with all three files (`-f docker-compose.yml -f d
 ## Private beta program (2026-12-23)
 
 Public `/beta` waitlist (platform table `beta_requests`, no tenant, SECURITY DEFINER access only), Platform Admin > Beta requests / Feedback tabs, and tenant-owned in-app feedback (`feedback_reports`, user menu and Settings > Feedback). Migration `20261231_0026` (re-chain if another migration landed first). Design record, roles, audit, export/erase and the approval gap: `docs/BETA.md`. Config: `AURA_PLATFORM_MAIL_HOST/FROM/PORT/SECURITY/USERNAME/PASSWORD` (optional; without it requests stay `unconfirmed`), `AURA_BETA_RATE_IP_PER_MINUTE`, `AURA_FEEDBACK_MAX_PER_USER_PER_HOUR`. Not verified: real SMTP delivery, the `/beta` route behind the production reverse proxy (the page is a console route, so the SPA fallback must serve it unauthenticated and `/api/v1/public/` must stay reachable without a session).
+## Marketing experiments (2026-12-31)
+
+`app/experiments/` (`stats.py` pure tests, `rules.py` metric catalog, stopping rules and verdicts, `measure.py` event queries, `service.py` CRUD, lifecycle and beat evaluation), route `app/api/routes/experiments.py`, migration `20261231_0028` (down revision `20261231_0025`; the integrator must re-chain against parallel `0026`/`0027`), beat `aura.sweep_experiments` every 15 minutes, console under Campaigns > Experiments. Full design, limits and the agent-proposal follow-up are in `docs/EXPERIMENTS.md`. Verify after merge: single Alembic head, `npm run check`, live suite. Next: Marketing Director proposal hook (drafts only, `origin = agent`), UI picker for publication and content-asset variants (API already accepts them).
 
 ## Zero-click local AI (2026-12-31)
 

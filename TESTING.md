@@ -15,6 +15,21 @@ Status date: 2026-12-23
 - Live PostgreSQL 18 (own database `aura_test_beta`, dropped afterwards; `AURA_TEST_ADMIN_DATABASE_URL`/`AURA_TEST_APP_DATABASE_URL` pointing at it, `AURA_RATE_LIMIT_ENABLED=false`, Python 3.14 venv): `tests/integration/test_postgres_beta.py` 13 passed (honeypot, Origin denial, consent errors, per-IP rate limit with a counting limiter, duplicate-email uniformity, double opt-in with in-memory fake transport, token expiry, erase by link and by admin, role boundaries readonly/support/tenant owner, audit rows, cross-tenant denial for feedback in API and RLS, support-grant gating of content, hourly limit, export bundle, cascade deletion, no direct runtime access to `beta_requests`). Regression run of the neighbouring live suites together with it (lifecycle, billing/admin, platform, tenant isolation, plus unit beta): 58 passed.
 - Frontend: `npm run check` (188 API call variants, 88 types), `npx vitest run` 102 passed (5 new in `src/test/beta.test.tsx`), `npm run build` pass.
 - Not verified: real SMTP delivery of the confirmation email (fake transport only); the real Valkey token bucket for `/public/beta` (counting stub only); the `/beta` route behind the production reverse proxy; browser/axe checks of the new pages.
+## 2026-12-31 marketing experiments (migration 0028)
+
+Local Windows host, PostgreSQL 18 without Docker (`aura_test_exp`, dropped afterward), Python 3.14 venv for live tests.
+
+| Command (from `backend/` unless noted) | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q tests/test_experiments.py` | 17 passed (known-value z-tests, adjusted alpha, stopping rules, verdicts, transitions, definition and request validation) |
+| `.venv/Scripts/python.exe -m pytest -q` (no live DB) | 506 passed, 176 skipped |
+| `AURA_TEST_*_DATABASE_URL=...aura_test_exp AURA_RATE_LIMIT_ENABLED=false .venv314/Scripts/python.exe -m pytest -q tests/integration/test_postgres_experiments.py` | 10 passed: CRUD, idempotent create/replay/conflict, viewer read-only, draft freeze, seeded click/landing/email results, frozen decision after readiness, beat sweep, insufficient data, stopped-early, DB RLS and API cross-tenant denial, tenant export |
+| same env, full `pytest -q` | 677 passed, 5 skipped |
+| `ruff check .` and `ruff format --check .` | clean |
+| `python scripts/export_openapi.py`; `npm run check` in `frontend/` | OpenAPI regenerated; contract 186 calls, 83 types OK |
+| `npx vitest run` / `npm run build` in `frontend/` | 105 passed (8 new in `experiments.test.tsx`) / build OK |
+
+Not verified: a real browser pass of the Experiments tab, the Celery beat schedule in a running worker (the sweep function is tested directly), experiments over real campaign data, and a single Alembic head after merging with parallel migrations (`0026`/`0027`).
 
 ## 2026-12-23 real MailBridge flow on the LAN server (local Ollama brain)
 

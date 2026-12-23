@@ -16,6 +16,7 @@ from app.api.routes.content import router as content_router
 from app.api.routes.email import router as email_router
 from app.api.routes.email_public import router as email_public_router
 from app.api.routes.emergency_stop import router as emergency_stop_router
+from app.api.routes.experiments import router as experiments_router
 from app.api.routes.feedback import admin_router as feedback_admin_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.growth import router as growth_router
@@ -56,6 +57,7 @@ api_router.include_router(knowledge_router)
 api_router.include_router(publishing_router)
 api_router.include_router(social_router)
 api_router.include_router(campaigns_router)
+api_router.include_router(experiments_router)
 api_router.include_router(research_router)
 api_router.include_router(access_tokens_router)
 api_router.include_router(beta_public_router)

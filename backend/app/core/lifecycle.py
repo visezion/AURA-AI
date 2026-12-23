@@ -1068,6 +1068,18 @@ async def export_tenant(
                 "page_url, status, status_changed_at, created_at FROM feedback_reports "
                 "WHERE tenant_id = :tenant_id ORDER BY created_at, id LIMIT 10000"
             ),
+            "experiments": await rows(
+                "SELECT id, workspace_id, product_id, name, hypothesis, metric, goal_name, alpha, "
+                "min_sample, stop_rule, starts_at, ends_at, status, origin, started_at, ready_at, "
+                "ready_reason, stopped_at, concluded_at, result_snapshot, conclusion_decision, "
+                "conclusion_variant_id, conclusion_note, created_at FROM experiments "
+                "WHERE tenant_id = :tenant_id ORDER BY created_at, id LIMIT 10000"
+            ),
+            "experiment_variants": await rows(
+                "SELECT id, workspace_id, experiment_id, name, is_control, artifact_kind, "
+                "artifact_id, position FROM experiment_variants "
+                "WHERE tenant_id = :tenant_id ORDER BY experiment_id, position LIMIT 40000"
+            ),
             "audit_retention": await rows(
                 "SELECT retention_days, version, last_purged_at, last_purged_count "
                 "FROM audit_retention_policies WHERE tenant_id = :tenant_id"
