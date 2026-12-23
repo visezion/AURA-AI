@@ -60,6 +60,9 @@ jobs:
         working-directory: backend
       - run: python -m pytest -q
         working-directory: backend
+      - name: OpenAPI contract snapshot is current
+        run: python scripts/export_openapi.py && git diff --exit-code -- ../frontend/src/api/openapi.json
+        working-directory: backend
 
   frontend:
     runs-on: ubuntu-24.04
