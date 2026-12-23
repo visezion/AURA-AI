@@ -62,12 +62,31 @@ class RoutingPolicy:
     zero_cost_mode: bool
     allowed_classifications: frozenset[DataClassification]
     allowance_max_age: timedelta = timedelta(hours=1)
+    # Applies only when zero_cost_mode is off: estimated paid spend this month is capped.
+    monthly_spend_cap_usd: Decimal | None = None
+    month_spend_usd: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
 class AgentPin:
+    """A workspace admin's brain assignment: a primary and ordered fallbacks.
+
+    Every target still passes the policy, capability, spend and health gates; an assignment
+    narrows and orders the candidates, it never bypasses a gate.
+    """
+
     provider_config_id: UUID
     model: str | None = None
+    fallbacks: tuple[AgentPin, ...] = ()
+
+    def targets(self) -> tuple[AgentPin, ...]:
+        return (AgentPin(self.provider_config_id, self.model), *self.fallbacks)
+
+    def rank_of(self, provider_config_id: UUID, model: str) -> int | None:
+        for index, target in enumerate(self.targets()):
+            if target.provider_config_id == provider_config_id and target.model in (None, model):
+                return index
+        return None
 
 
 @dataclass(frozen=True)
@@ -112,6 +131,28 @@ def _capability_gate(c: RouteCandidate, request: GatewayRequest, input_tokens: i
         return "max_output_tokens_exceeds_model_limit"
     if input_tokens + request.max_output_tokens > c.model.context_tokens:
         return "context_window_exceeded"
+    return None
+
+
+def _spend_cap_gate(
+    c: RouteCandidate, policy: RoutingPolicy, input_tokens: int, max_output_tokens: int
+) -> str | None:
+    cap = policy.monthly_spend_cap_usd
+    if cap is None or c.billing_mode is BillingMode.LOCAL_NO_INCREMENTAL_COST:
+        return None
+    if c.billing_mode is BillingMode.UNKNOWN:
+        return "spend_cap_billing_unknown"
+    if policy.month_spend_usd >= cap:
+        return "monthly_spend_cap_reached"
+    if c.billing_mode is BillingMode.PAY_AS_YOU_GO:
+        if c.model.input_cost_per_mtok_usd is None or c.model.output_cost_per_mtok_usd is None:
+            return "spend_cap_model_price_unknown"
+        worst_case = (
+            Decimal(input_tokens) * c.model.input_cost_per_mtok_usd
+            + Decimal(max_output_tokens) * c.model.output_cost_per_mtok_usd
+        ) / Decimal(1_000_000)
+        if policy.month_spend_usd + worst_case > cap:
+            return "monthly_spend_cap_would_be_exceeded"
     return None
 
 
@@ -199,10 +240,7 @@ def route(
             "connector_type": c.connector_type,
             "model": c.model.id,
         }
-        if pin is not None and (
-            c.provider_config_id != pin.provider_config_id
-            or (pin.model is not None and c.model.id != pin.model)
-        ):
+        if pin is not None and pin.rank_of(c.provider_config_id, c.model.id) is None:
             decisions.append(
                 CandidateDecision(
                     **base, eligible=False, stage=RouteStage.RESTRICTION, reason="not_pinned"
@@ -212,7 +250,11 @@ def route(
         gates = (
             (RouteStage.POLICY, _policy_gate(c, request, policy)),
             (RouteStage.CAPABILITY, _capability_gate(c, request, input_tokens)),
-            (RouteStage.SPEND, _spend_gate(c, policy, now)),
+            (
+                RouteStage.SPEND,
+                _spend_gate(c, policy, now)
+                or _spend_cap_gate(c, policy, input_tokens, request.max_output_tokens),
+            ),
             (RouteStage.HEALTH, _health_gate(c)),
         )
         failed = next(((stage, reason) for stage, reason in gates if reason), None)
@@ -225,9 +267,18 @@ def route(
         survivors.append(ScoredCandidate(c, score, components))
 
     # Deterministic: score desc, then stable identifiers.
-    survivors.sort(
-        key=lambda s: (-s.score, str(s.candidate.provider_config_id), s.candidate.model.id)
-    )
+    def order(s: ScoredCandidate) -> tuple[int, float, str, str]:
+        # An explicit assignment fixes the order (primary, then fallbacks); score breaks ties
+        # among the models of one assigned provider. Without one, score decides.
+        rank = pin.rank_of(s.candidate.provider_config_id, s.candidate.model.id) if pin else 0
+        return (
+            rank or 0,
+            -s.score,
+            str(s.candidate.provider_config_id),
+            s.candidate.model.id,
+        )
+
+    survivors.sort(key=order)
     for s in survivors:
         decisions.append(
             CandidateDecision(
@@ -249,6 +300,7 @@ def route(
         zero_cost_mode=policy.zero_cost_mode,
         data_classification=request.data_classification,
         pinned_provider_config_id=pin.provider_config_id if pin else None,
+        fallback_provider_config_ids=[f.provider_config_id for f in pin.fallbacks] if pin else [],
         candidates=decisions,
         selected_provider_config_id=top.provider_config_id if top else None,
         selected_model=top.model.id if top else None,

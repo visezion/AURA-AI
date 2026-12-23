@@ -1,11 +1,14 @@
 from collections.abc import AsyncIterator
+from decimal import Decimal
+from functools import lru_cache
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.profiles import PROFILES
 from app.api.deps import request_identity as product_identity
 from app.core.authentication import IdentityPrincipal
 from app.core.authorization import AuthorizationDeniedError, Permission
@@ -13,7 +16,9 @@ from app.core.cache import get_cache
 from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.core.entitlements import EntitlementDeniedError, IdempotencyConflictError
+from app.core.secrets import SecretStore
 from app.gateway import service
+from app.gateway.catalog import ProviderCatalog, build_catalog
 from app.gateway.connectors import ConnectorTimeouts, build_registry
 from app.gateway.contracts import (
     Capability,
@@ -28,6 +33,7 @@ from app.gateway.contracts import (
     QualityTarget,
 )
 from app.gateway.credentials import CredentialBroker
+from app.gateway.embed import EMBEDDING_AGENT_KEY
 from app.gateway.executor import GatewayRuntime
 from app.gateway.resilience import CircuitBreaker, ValkeyCircuitStateStore
 from app.knowledge.safefetch import build_guarded_client
@@ -81,6 +87,18 @@ async def get_gateway_runtime(settings: SettingsDep) -> AsyncIterator[GatewayRun
 RuntimeDep = Annotated[GatewayRuntime, Depends(get_gateway_runtime)]
 
 
+@lru_cache(maxsize=1)
+def _secret_store() -> SecretStore:
+    return SecretStore()
+
+
+async def get_secret_store() -> SecretStore:
+    return _secret_store()
+
+
+StoreDep = Annotated[SecretStore, Depends(get_secret_store)]
+
+
 def _key(value: str) -> str:
     stripped = value.strip()
     if not stripped:
@@ -123,8 +141,66 @@ class ProviderCreate(service.ProviderInput):
     connector_type: str = Field(min_length=1, max_length=40)
 
 
-class ProviderUpdate(service.ProviderInput):
+class ProviderUpdate(service.ProviderFields):
+    """Update never carries key material: rotate the key through the dedicated endpoint."""
+
     expected_version: int = Field(ge=1)
+
+
+class ProviderProbe(service.ProviderInput):
+    display_name: str = Field(default="probe", min_length=1, max_length=120)
+    connector_type: str = Field(min_length=1, max_length=40)
+
+
+class KeyRotation(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    # Write-only; length is validated in the service so an error never echoes the key.
+    api_key: SecretStr = Field(repr=False)
+
+
+@router.get("/tenants/{tenant_id}/ai/catalog", response_model=ProviderCatalog)
+async def provider_catalog(
+    tenant_id: UUID, identity: IdentityDep, session: SessionDep, settings: SettingsDep
+) -> ProviderCatalog:
+    await _guard(
+        service.authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
+    )
+    return build_catalog(private_hosts_allowed=settings.ai_private_hosts_allowed)
+
+
+@router.post("/tenants/{tenant_id}/ai/providers/probe", response_model=service.ProbeView)
+async def probe_provider(
+    tenant_id: UUID,
+    payload: ProviderProbe,
+    response: Response,
+    identity: IdentityDep,
+    session: SessionDep,
+    runtime: RuntimeDep,
+    settings: SettingsDep,
+    idempotency_key: IdempotencyKey,
+) -> service.ProbeView:
+    manifest = (
+        runtime.registry.get(payload.connector_type).manifest
+        if payload.connector_type in runtime.registry
+        else None
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return await _guard(
+        service.probe_provider(
+            session,
+            identity,
+            tenant_id,
+            payload.connector_type,
+            manifest,
+            service.ProviderInput.model_validate(
+                {k: v for k, v in payload if k != "connector_type"}
+            ),
+            _key(idempotency_key),
+            settings,
+            runtime,
+        )
+    )
 
 
 @router.get("/tenants/{tenant_id}/ai/connectors", response_model=list[ConnectorManifest])
@@ -150,6 +226,7 @@ async def create_provider(
     session: SessionDep,
     runtime: RuntimeDep,
     settings: SettingsDep,
+    store: StoreDep,
     idempotency_key: IdempotencyKey,
 ) -> service.ProviderView:
     manifest = (
@@ -164,11 +241,15 @@ async def create_provider(
             tenant_id,
             payload.connector_type,
             manifest,
-            service.ProviderInput.model_validate(payload.model_dump(exclude={"connector_type"})),
+            service.ProviderInput.model_validate(
+                {k: v for k, v in payload if k != "connector_type"}
+            ),
             _key(idempotency_key),
             settings,
+            store,
         )
     )
+    response.headers["Cache-Control"] = "no-store"
     if view.idempotent_replay:
         response.status_code = status.HTTP_200_OK
     return view
@@ -197,6 +278,7 @@ async def update_provider(
     session: SessionDep,
     runtime: RuntimeDep,
     settings: SettingsDep,
+    store: StoreDep,
     idempotency_key: IdempotencyKey,
 ) -> service.ProviderView:
     def manifest_lookup(connector_type: str) -> ConnectorManifest | None:
@@ -213,10 +295,13 @@ async def update_provider(
             tenant_id,
             provider_id,
             manifest_lookup,
-            service.ProviderInput.model_validate(payload.model_dump(exclude={"expected_version"})),
+            service.ProviderInput.model_validate(
+                {k: v for k, v in payload if k != "expected_version"}
+            ),
             payload.expected_version,
             _key(idempotency_key),
             settings,
+            store,
         )
     )
 
@@ -229,12 +314,63 @@ async def delete_provider(
     provider_id: UUID,
     identity: IdentityDep,
     session: SessionDep,
+    store: StoreDep,
     idempotency_key: IdempotencyKey,
 ) -> Response:
     await _guard(
-        service.delete_provider(session, identity, tenant_id, provider_id, _key(idempotency_key))
+        service.delete_provider(
+            session, identity, tenant_id, provider_id, _key(idempotency_key), store
+        )
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/tenants/{tenant_id}/ai/providers/{provider_id}/rotate-key",
+    response_model=service.ProviderView,
+)
+async def rotate_provider_key(
+    tenant_id: UUID,
+    provider_id: UUID,
+    payload: KeyRotation,
+    response: Response,
+    identity: IdentityDep,
+    session: SessionDep,
+    store: StoreDep,
+    idempotency_key: IdempotencyKey,
+) -> service.ProviderView:
+    response.headers["Cache-Control"] = "no-store"
+    return await _guard(
+        service.rotate_provider_key(
+            session,
+            identity,
+            tenant_id,
+            provider_id,
+            payload.api_key,
+            _key(idempotency_key),
+            store,
+        )
+    )
+
+
+@router.post(
+    "/tenants/{tenant_id}/ai/providers/{provider_id}/discover-models",
+    response_model=service.ProbeView,
+)
+async def discover_provider_models(
+    tenant_id: UUID,
+    provider_id: UUID,
+    identity: IdentityDep,
+    session: SessionDep,
+    runtime: RuntimeDep,
+    store: StoreDep,
+    idempotency_key: IdempotencyKey,
+) -> service.ProbeView:
+    return await _guard(
+        service.discover_provider_models(
+            session, identity, tenant_id, provider_id, _key(idempotency_key), runtime, store
+        )
+    )
 
 
 @router.post(
@@ -246,11 +382,12 @@ async def provider_health(
     identity: IdentityDep,
     session: SessionDep,
     runtime: RuntimeDep,
+    store: StoreDep,
     idempotency_key: IdempotencyKey,
 ) -> service.HealthView:
     return await _guard(
         service.check_provider_health(
-            session, identity, tenant_id, provider_id, _key(idempotency_key), runtime
+            session, identity, tenant_id, provider_id, _key(idempotency_key), runtime, store
         )
     )
 
@@ -265,6 +402,12 @@ class AIPolicyUpdate(BaseModel):
     allowed_classifications: tuple[DataClassification, ...] = Field(min_length=1)
     redact_emails: bool = False
     expected_version: int = Field(ge=0)
+    # Only used when zero_cost_mode is false (paid providers allowed).
+    monthly_spend_cap_usd: Decimal | None = Field(
+        default=None, gt=0, max_digits=14, decimal_places=2
+    )
+    acknowledge_paid_providers: bool = False
+    allow_uncapped_spend: bool = False
 
 
 @router.get("/tenants/{tenant_id}/ai-policy", response_model=service.AIPolicyView)
@@ -292,6 +435,9 @@ async def put_ai_policy(
             redact_emails=payload.redact_emails,
             expected_version=payload.expected_version,
             idempotency_key=_key(idempotency_key),
+            monthly_spend_cap_usd=payload.monthly_spend_cap_usd,
+            acknowledge_paid_providers=payload.acknowledge_paid_providers,
+            allow_uncapped_spend=payload.allow_uncapped_spend,
         )
     )
 
@@ -299,6 +445,66 @@ async def put_ai_policy(
 class AgentRoutePin(BaseModel):
     provider_config_id: UUID
     model: str | None = Field(default=None, max_length=200)
+    fallbacks: tuple[service.AgentTarget, ...] = Field(default=(), max_length=service.MAX_FALLBACKS)
+    expected_version: int | None = Field(default=None, ge=0)
+
+
+class AgentDirectoryEntry(BaseModel):
+    agent_key: str
+    display_name: str
+    purpose: str
+    task_class: str
+    required_capabilities: list[Capability]
+    assignment: service.AgentRouteView | None = None
+
+
+_AGENT_NAMES = {
+    "content.writer": "Content writer",
+    "marketing.director": "Marketing director",
+    "content.reviewer": "Quality reviewer (QA)",
+    "research.market": "Market research",
+    "research.audience": "Audience research",
+    "research.competitor": "Competitor research",
+    "research.seo": "SEO research",
+}
+
+
+def agent_directory() -> list[AgentDirectoryEntry]:
+    entries = [
+        AgentDirectoryEntry(
+            agent_key=profile.key,
+            display_name=_AGENT_NAMES.get(profile.key, profile.key),
+            purpose=profile.purpose,
+            task_class=profile.task_class,
+            required_capabilities=list(profile.capabilities),
+        )
+        for profile in PROFILES.values()
+    ]
+    entries.append(
+        AgentDirectoryEntry(
+            agent_key=EMBEDDING_AGENT_KEY,
+            display_name="Knowledge embeddings",
+            purpose="Vector embeddings for knowledge ingestion and retrieval.",
+            task_class="embed",
+            required_capabilities=[Capability.EMBEDDINGS],
+        )
+    )
+    return entries
+
+
+@router.get("/tenants/{tenant_id}/ai/agents", response_model=list[AgentDirectoryEntry])
+async def list_agents(
+    tenant_id: UUID, identity: IdentityDep, session: SessionDep
+) -> list[AgentDirectoryEntry]:
+    """Every agent that calls an AI brain, with its current assignment (None = automatic)."""
+    routes = {
+        r.agent_key: r
+        for r in await _guard(service.list_agent_routes(session, identity, tenant_id))
+    }
+    return [
+        entry.model_copy(update={"assignment": routes.get(entry.agent_key)})
+        for entry in agent_directory()
+    ]
 
 
 @router.get("/tenants/{tenant_id}/ai/agent-routes", response_model=list[service.AgentRouteView])
@@ -328,8 +534,26 @@ async def put_agent_route(
             payload.provider_config_id,
             payload.model,
             _key(idempotency_key),
+            payload.fallbacks,
+            payload.expected_version,
         )
     )
+
+
+@router.delete(
+    "/tenants/{tenant_id}/ai/agent-routes/{agent_key}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_agent_route(
+    tenant_id: UUID,
+    agent_key: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_.-]*$", max_length=80)],
+    identity: IdentityDep,
+    session: SessionDep,
+    idempotency_key: IdempotencyKey,
+) -> Response:
+    await _guard(
+        service.delete_agent_route(session, identity, tenant_id, agent_key, _key(idempotency_key))
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ------------------------------------------------------------------ generate
@@ -361,6 +585,7 @@ async def generate(
     session: SessionDep,
     runtime: RuntimeDep,
     settings: SettingsDep,
+    store: StoreDep,
     idempotency_key: IdempotencyKey,
 ) -> GatewayResult:
     request = GatewayRequest(
@@ -369,6 +594,6 @@ async def generate(
         idempotency_key=_key(idempotency_key),
         **payload.model_dump(),
     )
-    result = await _guard(service.generate(session, identity, request, runtime, settings))
+    result = await _guard(service.generate(session, identity, request, runtime, settings, store))
     response.headers["Cache-Control"] = "no-store"
     return result

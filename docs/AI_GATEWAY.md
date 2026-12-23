@@ -64,15 +64,59 @@ Redaction masks private keys, bearer tokens, JWTs, `sk-`/AWS/GitHub/Google/Slack
 
 ## Credentials and egress safety
 
-`credential_ref` is opaque and only `env:VAR_NAME` is supported (ADR-007), restricted to variables starting with an entry of `AURA_AI_CREDENTIAL_ENV_PREFIXES` (default `AURA_AI_KEY_`), so a tenant administrator cannot aim a provider at platform secrets. The broker resolves the value inside the connector at call time; API responses expose only `credential_configured`. `base_url` is validated (http/https, no userinfo/query/fragment, link-local/metadata addresses always rejected, loopback/private rejected in `cloud_saas` unless `AURA_AI_ALLOW_PRIVATE_PROVIDER_HOSTS`, https required for non-private hosts in production). DNS names are not resolved at validation time (known limitation: DNS rebinding needs an egress proxy/network policy).
+`credential_ref` is opaque and has two schemes. `secret:<uuid>` (preferred, console flow) points at a tenant-owned key stored in `encrypted_secrets` (see "Stored provider keys"). `env:VAR_NAME` (self-hosted operators) is supported (ADR-007), restricted to variables starting with an entry of `AURA_AI_CREDENTIAL_ENV_PREFIXES` (default `AURA_AI_KEY_`), so a tenant administrator cannot aim a provider at platform secrets. The broker resolves the value inside the connector at call time; API responses expose only `credential_configured`. `base_url` is validated (http/https, no userinfo/query/fragment, link-local/metadata addresses always rejected, loopback/private rejected in `cloud_saas` unless `AURA_AI_ALLOW_PRIVATE_PROVIDER_HOSTS`, https required for non-private hosts in production). DNS names are not resolved at validation time (known limitation: DNS rebinding needs an egress proxy/network policy).
 
-## Persistence (migration `20261224_0009`)
+## Stored provider keys (`secret:` references)
 
-`ai_provider_configs` (connector, base_url, credential_ref, billing_mode, locality, allowed_classifications, models, allowance, enabled, version, health), `ai_policy` (one row per tenant; absent row means zero_cost_mode=true, classes public+internal), `ai_agent_routes`, `ai_requests` (hashes, tokens, outcome, route explanation JSON; unique `(tenant_id, idempotency_key)`; no text columns). All have tenant RLS forced; `ai_requests` is insert/update only for the runtime role.
+The console sends the raw API key once, in a write-only `api_key` field on provider create, the key-rotation endpoint, or the pre-save probe. The service seals it with the existing envelope store (AES-256-GCM data key wrapped by the active master key; AAD = tenant id + secret id + purpose `ai_provider_api_key`) inside the same tenant transaction as the provider row, and stores `credential_ref = secret:<id>`. The key is never returned, logged, audited or put in an error: views expose `credential_configured` and `credential_kind` (`none|env|secret`) only; the global 422 handler omits rejected input; sizes are validated in the service so an error cannot echo the key.
+
+- A client can never supply a `secret:` reference (it could name another secret); `PUT` keeps the existing one. `api_key` together with an `env:` reference is rejected.
+- Resolution (`service.resolve_credentials`) happens just before a call, for the providers that may actually be tried, in a tenant-scoped transaction: RLS and `tenant_id` filter the read and the tenant id is part of the AAD, so a reference copied to another organization never resolves. The plaintext lives in a `ContextVar` scope (`credentials.credential_scope`) for that one gateway call; `CredentialBroker.resolve` reads only from that scope and the connector asks it for the key per request. Unreadable keys (master key removed, tampering) fail closed as `auth/credential_unavailable` with no network call.
+- Rotation: `POST .../providers/{id}/rotate-key` re-seals in place (same secret id, `rotated_at` set, audited `ai_provider.key_rotated`). Master-key rotation uses `python -m app.cli rotate-secrets` (DEK re-wrap only) and keeps stored provider keys working.
+- Deleting a provider deletes its secret in the same transaction. Secrets are bound to the workspace of the admin who stored them; deleting that workspace deletes the key (re-enter it).
+- Workers that run agents need `AURA_SECRETS_MASTER_KEYS` too (same as publishing/email), otherwise stored keys are `credential_unavailable`.
+- `env:` references keep the SaaS confinement rule (`AURA_AI_KEY_T<TENANT_HEX>_` prefix in `cloud_saas`).
+
+## Provider catalog and presets
+
+`GET /tenants/{t}/ai/catalog` serves `app/gateway/catalog.py` (versioned static data, `CATALOG_VERSION`). A preset carries connector type, default base URL (or a template with URL parameters, e.g. the Azure resource name), auth style, key hint, default billing mode and locality, allow-listed connector `settings`, suggested models with context/output limits and capabilities, discovery support, a docs link, `verified` and notes. Local presets are marked `available=false` where private hosts are disabled (`cloud_saas`). Presets are only form defaults: the stored provider record and the router never trust them.
+
+| Preset | Connector | Auth | Notes / verification |
+|---|---|---|---|
+| Anthropic Claude | `anthropic` | `x-api-key` + `anthropic-version` | Messages API; discovery via `GET /v1/models` (ids only; limits from the preset). Verified against documentation. |
+| OpenAI | `openai_compatible` | Bearer | `max_completion_tokens`; temperature omitted for `o1/o3/o4/gpt-5` prefixes; embeddings supported. |
+| Google Gemini | `openai_compatible` | Bearer | `https://generativelanguage.googleapis.com/v1beta/openai`; `models/` id prefix stripped on discovery. |
+| Mistral, Groq, DeepSeek, Together, Fireworks, OpenRouter | `openai_compatible` | Bearer | OpenRouter and Together discovery also return context length and prices. |
+| xAI Grok | `openai_compatible` | Bearer | `verified: false`: model limits unconfirmed. |
+| Perplexity | `openai_compatible` | Bearer | `verified: false`; no `/models`, so Test connection sends a one-token chat (`health_mode=chat_probe`); JSON mode not advertised. |
+| Azure OpenAI | `openai_compatible` | `api-key` header | `verified: false` (documented api-version `2024-10-21`, not exercised on a live resource). `url_style=azure_deployments`: `{base}/deployments/{model}/chat/completions?api-version=...`; the deployment name is the model id; no discovery. |
+| Ollama | `ollama` | none | local, `local_no_incremental_cost`; discovery `/api/tags`. |
+| LM Studio, vLLM | `openai_compatible` | none / optional bearer | `verified: false`; local; models usually entered or discovered. |
+| Any OpenAI-compatible URL | `openai_compatible` | optional bearer | billing defaults to `unknown` (blocked in zero-cost mode); locality selectable. |
+
+Connector settings (`ai_provider_configs.settings`, allow-listed in `catalog.ALLOWED_SETTINGS`): `auth_style` (`bearer|api-key|none`), `url_style` (`standard|azure_deployments`), `api_version`, `max_tokens_param`, `no_temperature_prefixes`, `health_mode` (`models|chat_probe`), `probe_model`, `anthropic_version`.
+
+Model discovery: `POST .../providers/probe` (before saving; body = provider config incl. `api_key`; nothing is persisted, audited as `ai_provider.probed`) and `POST .../providers/{id}/discover-models` (saved provider, audited `ai_provider.models_discovered`) return health plus discovered models. Non-chat ids (speech, image, moderation) are skipped; limits come from the catalog (exact/prefix match), the provider if it publishes them, else a conservative 8192-token default flagged `limits_known=false`. Discovery is advisory: the admin picks models and saves them with `PUT`. Probe calls use the same SSRF-guarded client (connect-time pinning), no redirects, short timeouts, no retries.
+
+## Brains: per-agent assignment
+
+`GET /tenants/{t}/ai/agents` lists every agent that calls AI (profiles `content.writer`, `marketing.director`, `content.reviewer` (QA), `research.market|audience|competitor|seo`, and `knowledge-embeddings`) with its required capabilities and current assignment. `PUT /tenants/{t}/ai/agent-routes/{agent_key}` sets a primary `provider_config_id` (+ optional `model`) and up to 3 ordered `fallbacks`, versioned (`expected_version`, 0 for new), audited (`ai_agent_route.pinned`), idempotent; `DELETE` returns the agent to automatic routing (`ai_agent_route.cleared`). Providers and models are validated against the tenant's own providers.
+
+Routing with an assignment: candidates outside the assignment are dropped (`not_pinned`); every remaining candidate still passes the policy, capability, spend and health gates, and the survivors are ordered primary, then fallbacks in the listed order (score only orders the models of one assigned provider). If everything assigned is blocked the request is refused with `policy_blocked` and the per-candidate reasons in `route.candidates`; it never silently falls back to unassigned providers. The executor attempts at most `AURA_AI_MAX_FAILOVER_PROVIDERS` (default 3) candidates. Deleting a primary provider cascades the assignment away (automatic routing).
+
+## Cost policy: zero-cost mode and spend cap
+
+`ai_policy.zero_cost_mode` defaults to on. Turning it off (`PUT /ai-policy` with `zero_cost_mode=false`) needs `acknowledge_paid_providers=true` and either `monthly_spend_cap_usd` or `allow_uncapped_spend=true`; it is audited as `ai_policy.zero_cost_disabled` (`ai_policy.zero_cost_enabled` when switched back; plain edits `ai_policy.updated`). With the mode off and a cap set, non-local candidates are gated (`spend` stage): `spend_cap_billing_unknown` (billing `unknown` fails closed), `monthly_spend_cap_reached` (estimated spend of succeeded requests this UTC month >= cap), `spend_cap_model_price_unknown` (pay-as-you-go model without prices), `monthly_spend_cap_would_be_exceeded` (month spend + worst case for this request). Limitations: spend is estimated from configured prices and reported tokens (provider invoice is authoritative), embeddings are not ledgered, and concurrent requests may overshoot slightly.
+
+## Persistence (migrations `20261224_0009`, `20261228_0020`)
+
+`ai_provider_configs` (connector, base_url, credential_ref, `settings`, `preset_key`, billing_mode, locality, allowed_classifications, models, allowance, enabled, version, health), `ai_policy` (one row per tenant; `monthly_spend_cap_usd`; absent row means zero_cost_mode=true, classes public+internal), `ai_agent_routes` (primary + `fallbacks`), `ai_requests` (hashes, tokens, outcome, route explanation JSON; unique `(tenant_id, idempotency_key)`; no text columns). All have tenant RLS forced; `ai_requests` is insert/update only for the runtime role.
 
 ## API (`/api/v1`)
 
-- `GET /tenants/{t}/ai/connectors`
+- `GET /tenants/{t}/ai/connectors`, `GET /tenants/{t}/ai/catalog`
+- `POST /tenants/{t}/ai/providers/probe`, `POST /tenants/{t}/ai/providers/{id}/rotate-key`, `POST /tenants/{t}/ai/providers/{id}/discover-models`
+- `GET /tenants/{t}/ai/agents`, `DELETE /tenants/{t}/ai/agent-routes/{agent_key}`
 - `POST|GET /tenants/{t}/ai/providers`, `GET|PUT|DELETE /tenants/{t}/ai/providers/{id}` (PUT carries `expected_version`)
 - `POST /tenants/{t}/ai/providers/{id}/health` (probes; ollama discovery refreshes the model list)
 - `GET|PUT /tenants/{t}/ai-policy` (PUT carries `expected_version`; 0 creates)
@@ -86,8 +130,8 @@ All mutations require `Idempotency-Key` and return 403 `access_denied` (opaque) 
 | Type | Billing | Locality | Notes |
 |---|---|---|---|
 | `ollama` | local_no_incremental_cost only | local | `/api/tags`, `/api/chat` (stream and non-stream, `format: json`), tokens from `prompt_eval_count`/`eval_count`; discovery assumes a 4096-token context until edited |
-| `openai_compatible` | configured, default `unknown` (ineligible in zero-cost mode) | remote by default, configurable | `{base_url}/chat/completions`; usage not guaranteed |
-| `anthropic` | pay_as_you_go default | remote | `{base_url}/v1/messages`; model ids and limits come from the provider record; confidential max |
+| `openai_compatible` | configured, default `unknown` (ineligible in zero-cost mode) | remote by default, configurable | `{base_url}/chat/completions` (Azure: deployments URL + `api-version`); auth bearer / `api-key` / none; `/models` discovery; usage not guaranteed |
+| `anthropic` | pay_as_you_go default | remote | `{base_url}/v1/messages`; `/v1/models` discovery (ids only); limits come from the provider record; confidential max |
 | `fake` | local | local | deterministic; refused when `environment=production` |
 
 Not implemented and not claimed: ChatGPT/Claude subscription OAuth routes, workload identities, AEGIS (blocked). Extension points: a new `AuthMode`, a new connector registered in `build_registry`, and a separate telemetry/revocation path per ADR-013.

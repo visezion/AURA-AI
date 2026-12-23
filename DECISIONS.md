@@ -144,6 +144,11 @@ Status date: 2026-12-22
 - Decision: Integration credentials (channel tokens, OAuth client secrets) are stored in the tenant-scoped, forced-RLS `encrypted_secrets` table using envelope encryption: a random AES-256-GCM data key per secret, wrapped by an AES-256-GCM master key chosen by `key_id` from `AURA_SECRETS_MASTER_KEYS` / `AURA_SECRETS_ACTIVE_KEY_ID`. AAD binds tenant id, secret id and purpose. Rotation is `python -m app.cli rotate-secrets` (re-wraps data keys only). Production fails closed without keys; development uses a loud ephemeral key. Secrets are internal-only and never returned over HTTP, logged or audited.
 - Consequence: no mandatory commercial service. The `KeyWrapper` port (see `app/core/secrets.py`) allows a later Vault Transit or cloud KMS adapter without schema change. Master keys live in the deployment environment, so compromise of the app host exposes them; Vault/KMS remains the recommended upgrade for regulated deployments.
 
+### ADR-027 — Tenant-owned AI provider keys use `secret:<uuid>` references on the envelope secret store
+
+- Decision: The console may send a provider API key once (write-only). It is sealed with the ADR-014 store (purpose `ai_provider_api_key`, AAD binds tenant and secret ids) in the same transaction as the provider row; `credential_ref` becomes `secret:<uuid>`. Clients can never supply a `secret:` reference. Keys are decrypted just before a gateway call inside a tenant-scoped transaction and exposed to connectors only through a per-call context scope. `env:` references stay for self-hosted operators with the existing SaaS namespace rule. Deleting a provider deletes its secret; rotation re-seals in place.
+- Consequence: no commercial service or restart is needed to add Claude or OpenAI. A compromised app host still exposes master keys (ADR-014 limitation). Per-agent assignments (primary plus up to three fallbacks) and a monthly spend cap are routing inputs only: every policy gate still applies.
+
 ## Open decisions
 
 | ID | Decision needed | Key questions |

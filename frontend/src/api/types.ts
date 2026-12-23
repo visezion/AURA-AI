@@ -48,6 +48,14 @@ export type Product = {
 };
 export type ProductPage = { items: Product[]; next_cursor: string | null };
 
+export type ModelSpecView = {
+  id: string;
+  context_tokens: number;
+  max_output_tokens: number | null;
+  capabilities: string[];
+  input_cost_per_mtok_usd: string | number | null;
+  output_cost_per_mtok_usd: string | number | null;
+};
 export type ConnectorType = "ollama" | "openai_compatible" | "anthropic" | "fake";
 export type ProviderConfig = {
   id: string;
@@ -55,10 +63,13 @@ export type ProviderConfig = {
   display_name: string;
   base_url: string | null;
   credential_configured: boolean;
+  credential_kind: string;
+  preset_key: string | null;
+  settings: Record<string, string>;
   billing_mode: string;
   locality: string;
   allowed_classifications: string[];
-  models: unknown[];
+  models: ModelSpecView[];
   allowance_remaining: string | number | null;
   enabled: boolean;
   version: number;
@@ -66,7 +77,14 @@ export type ProviderConfig = {
   last_health_at: string | null;
 };
 export type ProviderHealth = { provider_id: string; healthy: boolean; detail: string | null; latency_ms: number | null; models_discovered: number };
-export type AiPolicy = { zero_cost_mode: boolean; allowed_classifications: string[]; redact_emails?: boolean; version: number };
+export type AiPolicy = {
+  zero_cost_mode: boolean;
+  monthly_spend_cap_usd: string | null;
+  month_spend_usd: string;
+  allowed_classifications: string[];
+  redact_emails?: boolean;
+  version: number;
+};
 export type GenerateResult = {
   request_id: string;
   idempotent_replay: boolean;
