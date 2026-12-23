@@ -483,7 +483,7 @@ def test_login_remembers_only_validated_invite_return_path() -> None:
             bad = [
                 "https://evil.example/invite/" + INVITE_ID,
                 "//evil.example/invite/" + INVITE_ID,
-                "/\evil.example",
+                "/\\evil.example",
                 "/invite/../admin",
                 "/invite/short",
                 "/settings",
