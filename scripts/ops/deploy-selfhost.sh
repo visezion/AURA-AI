@@ -188,6 +188,9 @@ log "Running migrations and seeding the default plan"
 # --- 4. start everything ---
 log "Starting the stack"
 "${COMPOSE[@]}" up -d
+# The Caddyfile is a single-file bind mount: an updated release replaces the file, and a running
+# container keeps the old inode. Restart so routing changes in this release take effect.
+"${COMPOSE[@]}" restart caddy
 
 wait_healthy() { # service
   local svc="$1" cid status waited=0
