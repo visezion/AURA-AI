@@ -4,12 +4,11 @@ Status date: 2026-12-23
 
 ## Current status
 
-- Verified project completion: **6%**.
-- Active implementation milestone: **Phase 4 — Organizations, workspaces and products**; Phase 5 is complete.
-- Product code: foundation API, operator shell, entitlement/usage kernel and authenticated product registration are verified; browser session and remaining product lifecycle work are next.
-- Automated tests (local, 2026-12-23 after merge): 117 backend tests pass and 41 live PostgreSQL/Keycloak/e2e/Ollama tests skip; frontend type check, build and 7 Vitest tests pass. Last green CI: run `51274879584` (before the parallel merge).
-- Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
-- Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
+- Latest (2026-12-23): all Round 1–3 modules, AI brains, personal access tokens + MCP server and the liquid-glass console are merged on `main` and deployed on the LAN self-host server.
+- Automated tests (local): 434 unit passed; live PostgreSQL suite 564 passed / 5 skipped; console contract check, 48 Vitest tests and build pass.
+- Deployment: `deploy-selfhost.sh` runs cleanly on Docker 29 / Compose v5; smoke, login (TOTP), real-model AI, MCP, embedding, backup-restore, load and monitoring drills pass (see `TESTING.md`).
+- Open before calling production verified: CI run on pushed `main`, live suite inside the server stack, owner platform-admin grant and bootstrap lock, real external MCP clients, cross-browser/accessibility pass.
+- Historical: verified completion figure below (6%) predates Rounds 1–3 and has not been recalculated against the roadmap phases.
 
 The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: multi-tenancy is mandatory from the first schema. Phase 5 contributes the verified 6%; Phase 1 remains incomplete because the architecture has not been independently reviewed and the Docker development environment has not run on this host.
 

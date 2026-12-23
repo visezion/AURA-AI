@@ -4,6 +4,36 @@
 
 Status date: 2026-12-23
 
+## 2026-12-23 production verification (merged `main`, LAN self-host server)
+
+Local (Windows, PostgreSQL 18.7 portable, `.venv314`):
+
+| Scope | Command | Result |
+|---|---|---|
+| Backend unit | `..\.venv\Scripts\python.exe -m pytest tests -q -p no:cacheprovider` (backend) | 434 passed, 135 skipped |
+| Backend live | same with `AURA_TEST_ADMIN_DATABASE_URL`/`AURA_TEST_APP_DATABASE_URL` on a fresh DB, `AURA_RATE_LIMIT_ENABLED=false`, `.venv314` | 564 passed, 5 skipped (Playwright, Keycloak live, Ollama live x2, pgvector) |
+| Lint | `ruff check .`, `ruff format --check .` | pass |
+| Frontend | `npm.cmd run check`, `npx.cmd vitest run`, `npm.cmd run build` | contract 162 calls / 65 types OK; 48 passed; build OK |
+
+Server (Ubuntu 24.04, 6 CPU, 11 GB, Docker 29 / Compose v5; `deploy-selfhost.sh`):
+
+| Scope | Method | Result |
+|---|---|---|
+| Deploy | `AURA_DOMAIN=<host> scripts/ops/deploy-selfhost.sh` | exit 0; all services healthy; Alembic `20261229_0021` |
+| Smoke | `AURA_SMOKE_CACERT=<root.crt> scripts/ops/smoke-test.sh https://<host>` | 12/12 pass (health, SPA, denials of /docs, /openapi.json, /metrics; HSTS/CSP/nosniff) |
+| Login | browser-flow script: password, forced TOTP enrolment, AURA session; second browser prompted for OTP | pass |
+| Real AI | public API script: org, product, knowledge, Ollama brain, Content Agent, Marketing Director | pass: draft QA pass in 48 s; strategy succeeded, 3 planned slots |
+| MCP | public API script: PAT issue, `/mcp` initialize, tools/list, tools/call | pass: 401 without/forged token; 17 tools for the scope set; `search_knowledge` hit; external draft QA pass; real-model `generate_content` succeeded; `approve_content` refused without scope; token refused on admin, foreign-tenant and token-minting routes; revoked token 401 |
+| Embeddings | `knowledge_chunks.embedding` after ingestion | 768-d vectors stored via `nomic-embed-text` |
+| Scheduler | beat and worker logs | sweep-jobs, campaign, billing-grace tasks succeed each minute |
+| Backup/restore | `scripts/ops/backup-restore-drill.sh` | pass in 6 s; 71 forced-RLS tables, 98 policies restored |
+| Load | `scripts/ops/load-test.sh` (50 workers, 60 s) | 25,588 requests, 425.8 rps, p50 87 ms, p95 322 ms, p99 486 ms, 0.00% errors; 429s on `/plans` from rate limiting |
+| Monitoring | `--profile monitoring up -d --wait`; Prometheus targets API | backend, worker, readiness probe and Prometheus up; 11 alert rules loaded |
+
+Defects found and fixed during these drills: Prometheus v3 rejected `--web.enable-lifecycle=false`; a replaced Caddyfile single-file bind mount was not picked up until Caddy restarted (deploy now restarts Caddy); smoke test could not trust a local CA; flaky token tamper test.
+
+Not run: live pytest suite inside the server stack (`scripts/ops/run-live-tests-docker.sh`; needs operator approval to run a root test container), SearXNG research (provider `none`), ClamAV (scanner disabled), Stripe, real external MCP clients, Safari/Firefox and automated accessibility checks.
+
 ## Current evidence
 
 Foundation code and tests now exist. Tenant isolation, OIDC verification, membership authorization and the entitlement/usage kernel are live-verified in CI. PostgreSQL, Docker and Keycloak execution remain unavailable locally. No marketing or AI-provider feature is verified.

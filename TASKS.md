@@ -23,9 +23,12 @@ Status date: 2026-12-23
 | AURA-027 | First-party analytics, tracked links, insights | Testing | AURA-023 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
 | AURA-028 | Billing adapters, subscription lifecycle, platform admin | Testing | AURA-014 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
 | AURA-029 | Console screens for Rounds 1–2 and admin console | Testing | AURA-021..028 | All screens merged; OpenAPI route + type contract check (151 calls, 49 types) passes in `npm run check` |
-| AURA-030 | Self-hosted LAN deployment (Keycloak, Ollama, Caddy `tls internal`, `scripts/ops/deploy-selfhost.sh`) | Testing | AURA-019 | Written and statically validated; never executed on Docker — blocked on SSH to target server |
-| AURA-031 | Real-model end-to-end AI pipeline verification | Testing | AURA-010, AURA-022, AURA-024 | Passes against a strict fake Ollama + live PostgreSQL; `test_ai_pipeline_live.py` awaits a real Ollama model |
-| AURA-032 | Pre-production security review and remediation | Testing | all | 18 findings fixed with regression tests (migration 0019); live suite 463 passed; `p_admin` trust in admin SQL functions remains a documented design limit |
+| AURA-030 | Self-hosted LAN deployment (Keycloak, Ollama, Caddy `tls internal`, `scripts/ops/deploy-selfhost.sh`) | Testing | AURA-019 | Deployed on a LAN Docker host (Ubuntu 24.04, Compose v5): deploy exit 0, head `20261229_0021`, smoke 12/12, backup-restore drill pass, load test 425.8 rps / p95 322 ms / 0% errors, monitoring profile 4/4 targets up (2026-12-23) |
+| AURA-031 | Real-model end-to-end AI pipeline verification | Testing | AURA-010, AURA-022, AURA-024 | Real `qwen2.5:3b` + `nomic-embed-text` on the server via the public API: Content Agent draft QA pass (48 s), Marketing Director strategy succeeded (3 slots), 768-d embeddings stored (2026-12-23) |
+| AURA-032 | Pre-production security review and remediation | Testing | all | 18 findings fixed with regression tests (migration 0019); link-provenance QA and route-template logging added; `p_admin` trust in admin SQL functions remains a documented design limit |
+| AURA-033 | AI brains: stored keys, provider catalog, per-agent brains, spend cap (ADR-027) | Testing | AURA-010 | Migration `20261228_0020`; live suite 564 passed (2026-12-23) |
+| AURA-034 | Personal access tokens and AURA MCP server (`docs/MCP.md`) | Testing | AURA-033 | Migration `20261229_0021`; 9 live + 53 unit tests; MCP e2e passed on the server (scope filtering, real-model run, denials, revocation). Real Claude Code/Desktop/Codex/OpenClaw clients not yet exercised |
+| AURA-035 | Liquid-glass operator console redesign | Testing | AURA-029 | `npm run check` (162 calls, 65 types), 48 Vitest tests, build pass; no Safari/Firefox or axe pass yet |
 
 ## Pending
 

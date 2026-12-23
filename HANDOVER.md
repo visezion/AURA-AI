@@ -20,6 +20,14 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 ## Current focus (2026-12-23, latest)
 
+`main` contains AI brains (`0020`), personal access tokens and the MCP server (`0021`, `docs/MCP.md`) and the liquid-glass console. The self-hosted stack runs on the LAN server with all drills recorded in `TESTING.md` (smoke, login with TOTP, real-model Content Agent and Marketing Director, MCP end to end, embeddings, backup-restore, load, monitoring). Local live suite: 564 passed / 5 skipped.
+
+Next: owner decisions on `--grant-platform-admin` and `--lock-bootstrap`; run `scripts/ops/run-live-tests-docker.sh` on the server once approved; configure SearXNG and ClamAV if wanted; exercise real MCP clients (Claude Code, Codex, OpenClaw) against `/mcp`; Safari/Firefox and axe passes of the console; GitHub Actions run on the pushed `main`.
+
+Ops notes: always call Compose with all three files (`-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.selfhost.yml --env-file .env`); running plain `docker compose` uses only the base file and stops services. Monitoring: add `--profile monitoring`.
+
+## Previous focus (2026-12-23)
+
 All Round 1–2 modules, console screens, security review, AI pipeline verification and self-hosted deployment bundle are merged on `main`. Local evidence: live suite 463 passed / 5 skipped (head `20261227_0019`); unit 348 passed; console check, contract check, 35 tests and build pass. Next: deploy with `AURA_DOMAIN=<host> scripts/ops/deploy-selfhost.sh` on a Docker host (target 172.16.43.128 was unreachable on SSH port 22), then run `test_ai_pipeline_live.py` and the Keycloak/e2e tests on the server, and record results. Remaining security items are listed in `SECURITY.md`.
 
 ## Earlier focus (2026-12-23, later)
