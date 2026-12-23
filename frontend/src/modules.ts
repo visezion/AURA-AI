@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Bot, Boxes, CalendarDays, Gauge, HeartPulse, Mail, Megaphone, PenTool, Plug, Radar, ScrollText, Search, Settings, Share2, Swords, Users, Workflow, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, Boxes, CalendarDays, Gauge, Mail, Megaphone, PenTool, Plug, Radar, Search, Settings, Share2, Swords, Users, Workflow, type LucideIcon } from "lucide-react";
 
 export type ModuleDef = {
   key: string;
@@ -16,7 +16,6 @@ const m = (key: string, label: string, path: string, icon: LucideIcon, available
 /** UI modules from PROJECT.md section 7, in order (plus Email). */
 export const MODULES: ModuleDef[] = [
   m("command-center", "Command Center", "/", Gauge, true, "Operational overview of the active workspace."),
-  m("agents", "AI Agents", "/agents", Bot, false, "Configure and supervise the AI agents that research, plan, write and report.", ["Agent roster with roles and permissions", "Run history and approvals", "Per-agent budgets and model routing"]),
   m("products", "Products", "/products", Boxes, true, "Products and their marketing profiles."),
   m("market-intelligence", "Market Intelligence", "/market-intelligence", Radar, true, "Collect and summarize market signals for each product."),
   m("competitors", "Competitor Analysis", "/competitors", Swords, true, "Track competitors and compare positioning."),
@@ -31,8 +30,6 @@ export const MODULES: ModuleDef[] = [
   m("automation", "Automation Workflows", "/automation", Workflow, false, "Compose policy-controlled automations.", ["Triggers and actions", "Approval gates", "Run logs"]),
   m("integrations", "Integrations", "/integrations", Plug, false, "Connect third-party services through official authentication.", ["Provider catalog", "Connection health", "Scoped credentials by reference"]),
   m("knowledge", "Knowledge Base", "/knowledge", BookOpen, false, "Store product knowledge that agents can cite.", ["Document ingestion", "Semantic search", "Per-tenant isolation"]),
-  m("audit", "Activity and Audit Logs", "/audit", ScrollText, false, "Review who did what, and what automation did.", ["Searchable audit trail", "Export", "Retention controls"]),
-  m("health", "System Health", "/health", HeartPulse, false, "Operational health of services, queues and providers.", ["Service status", "Queue depth", "Provider health history"]),
   m("settings", "Settings", "/settings", Settings, true, "Workspaces, members, AI providers and emergency stop."),
 ];
 

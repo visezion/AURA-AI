@@ -26,7 +26,7 @@ from app.core.authorization import (
     Permission,
     authorize_membership,
 )
-from app.core.config import DeploymentModel, Settings
+from app.core.config import DeploymentModel, Settings, get_settings
 from app.core.entitlements import (
     EntitlementDeniedError,
     commit_reservation,
@@ -60,6 +60,7 @@ from app.gateway.credentials import (
     validate_credential_ref,
 )
 from app.gateway.executor import GatewayRuntime, circuit_key, execute
+from app.gateway.health_history import record_health_check
 from app.gateway.netpolicy import BaseUrlError, validate_base_url
 from app.gateway.privacy import estimate_input_tokens
 from app.gateway.resilience import CircuitState
@@ -861,6 +862,16 @@ async def check_provider_health(
                 "tenant_id": tenant_id,
                 "id": provider_id,
             },
+        )
+        await record_health_check(
+            session,
+            tenant_id,
+            provider_id,
+            healthy=report.healthy,
+            latency_ms=report.latency_ms,
+            detail=report.detail,
+            source="manual",
+            history_days=get_settings().ai_health_history_days,
         )
         await _audit(
             session,

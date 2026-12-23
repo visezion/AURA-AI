@@ -332,6 +332,145 @@
     "title": "AgentRouteView",
     "type": "object"
    },
+   "AgentRunStat": {
+    "properties": {
+     "agent_key": {
+      "title": "Agent Key",
+      "type": "string"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "last_run_at": {
+      "format": "date-time",
+      "title": "Last Run At",
+      "type": "string"
+     },
+     "last_status": {
+      "title": "Last Status",
+      "type": "string"
+     },
+     "runs": {
+      "title": "Runs",
+      "type": "integer"
+     },
+     "succeeded": {
+      "title": "Succeeded",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "agent_key",
+     "runs",
+     "succeeded",
+     "failed",
+     "last_run_at",
+     "last_status"
+    ],
+    "title": "AgentRunStat",
+    "type": "object"
+   },
+   "AgentRunSummary": {
+    "properties": {
+     "agent_key": {
+      "title": "Agent Key",
+      "type": "string"
+     },
+     "asset_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "Asset Ids",
+      "type": "array"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "product_id": {
+      "format": "uuid",
+      "title": "Product Id",
+      "type": "string"
+     },
+     "product_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Name"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "step_count": {
+      "title": "Step Count",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "agent_key",
+     "status",
+     "error_code",
+     "product_id",
+     "product_name",
+     "step_count",
+     "created_at",
+     "started_at",
+     "finished_at",
+     "asset_ids"
+    ],
+    "title": "AgentRunSummary",
+    "type": "object"
+   },
    "AgentTarget": {
     "properties": {
      "model": {
@@ -518,6 +657,101 @@
      "version"
     ],
     "title": "ApproveBody",
+    "type": "object"
+   },
+   "AuditEventView": {
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "actor_email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Actor Email"
+     },
+     "actor_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Actor Name"
+     },
+     "actor_user_id": {
+      "format": "uuid",
+      "title": "Actor User Id",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "resource_id": {
+      "format": "uuid",
+      "title": "Resource Id",
+      "type": "string"
+     },
+     "resource_type": {
+      "title": "Resource Type",
+      "type": "string"
+     },
+     "via_token_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Via Token Id"
+     },
+     "via_token_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Via Token Name"
+     },
+     "workspace_id": {
+      "format": "uuid",
+      "title": "Workspace Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "workspace_id",
+     "actor_user_id",
+     "action",
+     "resource_type",
+     "resource_id",
+     "via_token_id",
+     "via_token_name",
+     "created_at"
+    ],
+    "title": "AuditEventView",
     "type": "object"
    },
    "AuditView": {
@@ -2147,6 +2381,232 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "HealthAgentRuns": {
+    "properties": {
+     "failed_24h": {
+      "title": "Failed 24H",
+      "type": "integer"
+     },
+     "failure_rate_24h": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failure Rate 24H"
+     },
+     "runs_24h": {
+      "title": "Runs 24H",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "runs_24h",
+     "failed_24h",
+     "failure_rate_24h"
+    ],
+    "title": "HealthAgentRuns",
+    "type": "object"
+   },
+   "HealthChannel": {
+    "properties": {
+     "display_name": {
+      "title": "Display Name",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "provider": {
+      "title": "Provider",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "provider",
+     "display_name",
+     "status"
+    ],
+    "title": "HealthChannel",
+    "type": "object"
+   },
+   "HealthHistoryPoint": {
+    "properties": {
+     "checked_at": {
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+     },
+     "healthy": {
+      "title": "Healthy",
+      "type": "boolean"
+     },
+     "latency_ms": {
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "checked_at",
+     "healthy",
+     "latency_ms",
+     "source"
+    ],
+    "title": "HealthHistoryPoint",
+    "type": "object"
+   },
+   "HealthJobFailure": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "attempts": {
+      "title": "Attempts",
+      "type": "integer"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "status",
+     "attempts",
+     "error_code",
+     "at"
+    ],
+    "title": "HealthJobFailure",
+    "type": "object"
+   },
+   "HealthProvider": {
+    "properties": {
+     "avg_latency_ms_24h": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Avg Latency Ms 24H"
+     },
+     "checks_24h": {
+      "title": "Checks 24H",
+      "type": "integer"
+     },
+     "connector_type": {
+      "title": "Connector Type",
+      "type": "string"
+     },
+     "display_name": {
+      "title": "Display Name",
+      "type": "string"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/HealthHistoryPoint"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "last_health_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Health At"
+     },
+     "last_health_status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Health Status"
+     },
+     "uptime_24h": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uptime 24H"
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "connector_type",
+     "enabled",
+     "last_health_status",
+     "last_health_at",
+     "checks_24h",
+     "uptime_24h",
+     "avg_latency_ms_24h",
+     "history"
+    ],
+    "title": "HealthProvider",
+    "type": "object"
+   },
    "HealthResponse": {
     "properties": {
      "components": {
@@ -2181,6 +2641,39 @@
      "status"
     ],
     "title": "HealthResponse",
+    "type": "object"
+   },
+   "HealthStop": {
+    "properties": {
+     "capability": {
+      "title": "Capability",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "scope": {
+      "enum": [
+       "tenant",
+       "platform"
+      ],
+      "title": "Scope",
+      "type": "string"
+     },
+     "since": {
+      "format": "date-time",
+      "title": "Since",
+      "type": "string"
+     }
+    },
+    "required": [
+     "scope",
+     "capability",
+     "reason",
+     "since"
+    ],
+    "title": "HealthStop",
     "type": "object"
    },
    "HealthView": {
@@ -5431,6 +5924,98 @@
     "title": "RejectBody",
     "type": "object"
    },
+   "RetentionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "expected_version": {
+      "minimum": 0.0,
+      "title": "Expected Version",
+      "type": "integer"
+     },
+     "retention_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null keeps events forever",
+      "title": "Retention Days"
+     }
+    },
+    "required": [
+     "expected_version"
+    ],
+    "title": "RetentionBody",
+    "type": "object"
+   },
+   "RetentionView": {
+    "properties": {
+     "idempotent_replay": {
+      "default": false,
+      "title": "Idempotent Replay",
+      "type": "boolean"
+     },
+     "last_purged_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Purged At"
+     },
+     "last_purged_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Purged Count"
+     },
+     "max_days": {
+      "default": 3650,
+      "title": "Max Days",
+      "type": "integer"
+     },
+     "min_days": {
+      "default": 90,
+      "title": "Min Days",
+      "type": "integer"
+     },
+     "retention_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retention Days"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "retention_days",
+     "version",
+     "last_purged_at",
+     "last_purged_count"
+    ],
+    "title": "RetentionView",
+    "type": "object"
+   },
    "RouteExplanation": {
     "properties": {
      "candidates": {
@@ -7283,6 +7868,105 @@
      "slug"
     ],
     "title": "WorkspaceCreate",
+    "type": "object"
+   },
+   "WorkspaceHealthView": {
+    "properties": {
+     "agent_runs": {
+      "$ref": "#/components/schemas/HealthAgentRuns"
+     },
+     "attention": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Attention",
+      "type": "array"
+     },
+     "channels": {
+      "items": {
+       "$ref": "#/components/schemas/HealthChannel"
+      },
+      "title": "Channels",
+      "type": "array"
+     },
+     "dependencies": {
+      "additionalProperties": {
+       "enum": [
+        "up",
+        "down"
+       ],
+       "type": "string"
+      },
+      "title": "Dependencies",
+      "type": "object"
+     },
+     "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+     },
+     "jobs": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Jobs",
+      "type": "object"
+     },
+     "oldest_queued_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oldest Queued Seconds"
+     },
+     "providers": {
+      "items": {
+       "$ref": "#/components/schemas/HealthProvider"
+      },
+      "title": "Providers",
+      "type": "array"
+     },
+     "recent_failures": {
+      "items": {
+       "$ref": "#/components/schemas/HealthJobFailure"
+      },
+      "title": "Recent Failures",
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "attention"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "stops": {
+      "items": {
+       "$ref": "#/components/schemas/HealthStop"
+      },
+      "title": "Stops",
+      "type": "array"
+     }
+    },
+    "required": [
+     "generated_at",
+     "status",
+     "attention",
+     "stops",
+     "dependencies",
+     "providers",
+     "channels",
+     "jobs",
+     "oldest_queued_seconds",
+     "recent_failures",
+     "agent_runs"
+    ],
+    "title": "WorkspaceHealthView",
     "type": "object"
    },
    "WorkspaceUpdate": {
@@ -12009,6 +12693,237 @@
     ]
    }
   },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/agent-run-stats": {
+   "get": {
+    "operationId": "agent_run_stats_api_v1_tenants__tenant_id__workspaces__workspace_id__agent_run_stats_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 90,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AgentRunStat"
+         },
+         "title": "Response Agent Run Stats Api V1 Tenants  Tenant Id  Workspaces  Workspace Id  Agent Run Stats Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Agent Run Stats",
+    "tags": [
+     "oversight"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/agent-runs": {
+   "get": {
+    "operationId": "list_agent_runs_api_v1_tenants__tenant_id__workspaces__workspace_id__agent_runs_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "agent_key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent Key"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "blocked",
+          "cancelled"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "product_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Product Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Since"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 300,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AgentRunSummary"
+         },
+         "title": "Response List Agent Runs Api V1 Tenants  Tenant Id  Workspaces  Workspace Id  Agent Runs Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Agent Runs",
+    "tags": [
+     "oversight"
+    ]
+   }
+  },
   "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/agent-runs/{run_id}": {
    "get": {
     "operationId": "get_agent_run_api_v1_tenants__tenant_id__workspaces__workspace_id__agent_runs__run_id__get",
@@ -13268,6 +14183,538 @@
     "summary": "Archive Workspace",
     "tags": [
      "workspaces"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/audit-events": {
+   "get": {
+    "operationId": "list_audit_events_api_v1_tenants__tenant_id__workspaces__workspace_id__audit_events_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 300,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "workspace",
+       "enum": [
+        "workspace",
+        "tenant"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "action",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 120,
+         "pattern": "^[a-z0-9_.:-]+$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Action"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "actor_user_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Actor User Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_type",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "pattern": "^[a-z0-9_]+$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Resource Type"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Resource Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "From"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "To"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AuditEventView"
+         },
+         "title": "Response List Audit Events Api V1 Tenants  Tenant Id  Workspaces  Workspace Id  Audit Events Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Audit Events",
+    "tags": [
+     "oversight"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/audit-events/export": {
+   "get": {
+    "operationId": "export_audit_events_api_v1_tenants__tenant_id__workspaces__workspace_id__audit_events_export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "workspace",
+       "enum": [
+        "workspace",
+        "tenant"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "action",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 120,
+         "pattern": "^[a-z0-9_.:-]+$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Action"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "actor_user_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Actor User Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_type",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "pattern": "^[a-z0-9_]+$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Resource Type"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Resource Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "From"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "To"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Export Audit Events",
+    "tags": [
+     "oversight"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/audit-retention": {
+   "get": {
+    "operationId": "get_audit_retention_api_v1_tenants__tenant_id__workspaces__workspace_id__audit_retention_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Audit Retention",
+    "tags": [
+     "oversight"
+    ]
+   },
+   "put": {
+    "operationId": "put_audit_retention_api_v1_tenants__tenant_id__workspaces__workspace_id__audit_retention_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RetentionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Audit Retention",
+    "tags": [
+     "oversight"
     ]
    }
   },
@@ -17745,6 +19192,59 @@
     "summary": "Rotate Webhook",
     "tags": [
      "email"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/health": {
+   "get": {
+    "operationId": "get_workspace_health_api_v1_tenants__tenant_id__workspaces__workspace_id__health_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkspaceHealthView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Workspace Health",
+    "tags": [
+     "oversight"
     ]
    }
   },
