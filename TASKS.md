@@ -15,14 +15,17 @@ Status date: 2026-12-23
 | AURA-019 | Durable tenant jobs, emergency stop, flags, observability, rate limits, TLS and backups | Testing | AURA-012 | Unit tests pass; Compose, Celery broker, Caddy and backup scripts unexecuted |
 
 | AURA-021 | Knowledge ingestion and grounded retrieval | Testing | AURA-015, AURA-019 | Live PostgreSQL tests pass locally |
-| AURA-022 | Agent runtime, Content Agent, QA and approvals | Testing | AURA-010, AURA-021 | Live fixes in progress |
-| AURA-023 | Secret store, Mastodon/Bluesky publishing and metrics | Testing | AURA-022 | Live fixes in progress |
-| AURA-024 | Campaigns and Marketing Director autonomous cycle | Testing | AURA-022, AURA-023 | Live fixes in progress |
-| AURA-025 | Research agents (market, audience, competitor, SEO) | Testing | AURA-021 | Live fixes in progress |
-| AURA-026 | Consent-based email and leads | Testing | AURA-022 | Live tests pending |
-| AURA-027 | First-party analytics, tracked links, insights | Testing | AURA-023 | Live fixes in progress |
-| AURA-028 | Billing adapters, subscription lifecycle, platform admin | Testing | AURA-014 | Live tests pending |
-| AURA-029 | Console screens for Rounds 1–2 and admin console | In progress | AURA-021..028 | Round 1 screens merged; Round 2 in progress |
+| AURA-022 | Agent runtime, Content Agent, QA and approvals | Testing | AURA-010, AURA-021 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
+| AURA-023 | Secret store, Mastodon/Bluesky publishing and metrics | Testing | AURA-022 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
+| AURA-024 | Campaigns and Marketing Director autonomous cycle | Testing | AURA-022, AURA-023 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
+| AURA-025 | Research agents (market, audience, competitor, SEO) | Testing | AURA-021 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
+| AURA-026 | Consent-based email and leads | Testing | AURA-022 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
+| AURA-027 | First-party analytics, tracked links, insights | Testing | AURA-023 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
+| AURA-028 | Billing adapters, subscription lifecycle, platform admin | Testing | AURA-014 | Live PostgreSQL suite passes locally (458 passed, 2026-12-23) |
+| AURA-029 | Console screens for Rounds 1–2 and admin console | Testing | AURA-021..028 | All screens merged; OpenAPI route + type contract check (151 calls, 49 types) passes in `npm run check` |
+| AURA-030 | Self-hosted LAN deployment (Keycloak, Ollama, Caddy `tls internal`, `scripts/ops/deploy-selfhost.sh`) | Testing | AURA-019 | Written and statically validated; never executed on Docker — blocked on SSH to target server |
+| AURA-031 | Real-model end-to-end AI pipeline verification | Testing | AURA-010, AURA-022, AURA-024 | Passes against a strict fake Ollama + live PostgreSQL; `test_ai_pipeline_live.py` awaits a real Ollama model |
+| AURA-032 | Pre-production security review and remediation | In progress | all | 12 findings fixed with regression tests; remaining 6 being fixed |
 
 ## Pending
 

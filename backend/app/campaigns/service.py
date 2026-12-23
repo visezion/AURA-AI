@@ -35,6 +35,7 @@ from app.core.tenancy import tenant_transaction
 CAMPAIGN_ENTITLEMENT = "campaigns.active"
 MAX_STRATEGY_HORIZON_DAYS = 30
 EDITABLE_STATUSES = frozenset({"draft", "active", "paused"})
+CLEARABLE_FIELDS = frozenset({"end_date", "audience_notes"})
 SLOT_EDITABLE = frozenset({"planned", "drafted", "approved"})
 AUTONOMY_LEVELS = ("manual", "assisted", "autopilot")
 
@@ -342,7 +343,11 @@ async def update_campaign(
             if row.version != version:
                 raise CampaignError("version_conflict")
             current = _campaign_view(row)
-            merged = {**current, **{k: v for k, v in changes.items() if v is not None}}
+            # Explicit null clears optional fields; it is ignored for required ones.
+            merged = {
+                **current,
+                **{k: v for k, v in changes.items() if v is not None or k in CLEARABLE_FIELDS},
+            }
             if "objective" in changes and merged["objective"] not in OBJECTIVES:
                 raise CampaignError("invalid_objective", 422)
             validate_channel_plan(merged["channels"], merged["cadence"], merged["success_metrics"])

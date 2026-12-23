@@ -416,6 +416,21 @@ async def test_lifecycle_versions_and_active_entitlement(world: World) -> None:
             current["version"], "patch-key",
         )  # fmt: skip
     assert updated["name"] == "Renamed" and replay["version"] == updated["version"]
+    async with world.sessions() as s:
+        dated = await service.update_campaign(
+            s, world.owner_a, world.ta, world.wa, ids[1],
+            {"end_date": updated["start_date"], "audience_notes": "founders"},
+            updated["version"], str(uuid4()),
+        )  # fmt: skip
+        assert dated["end_date"] is not None and dated["audience_notes"] == "founders"
+        cleared = await service.update_campaign(
+            s, world.owner_a, world.ta, world.wa, ids[1],
+            {"end_date": None, "audience_notes": None, "name": None},
+            dated["version"], str(uuid4()),
+        )  # fmt: skip
+    # explicit null clears optional fields but never blanks a required one
+    assert cleared["end_date"] is None and cleared["audience_notes"] is None
+    assert cleared["name"] == "Renamed"
 
 
 async def test_plan_slots_can_be_skipped_and_rescheduled_but_not_collide(world: World) -> None:

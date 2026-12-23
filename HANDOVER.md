@@ -18,7 +18,11 @@ The multi-provider AI Gateway is now a required architectural subsystem. No prov
 
 Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before making architectural or progress claims.
 
-## Current focus (2026-12-23, later)
+## Current focus (2026-12-23, latest)
+
+All Round 1–2 modules, console screens, security review, AI pipeline verification and self-hosted deployment bundle are merged on `main`. Local evidence: live suite 458 passed / 5 skipped; unit 348 passed; console check, contract check, 35 tests and build pass. Next: deploy with `AURA_DOMAIN=<host> scripts/ops/deploy-selfhost.sh` on a Docker host (target 172.16.43.128 was unreachable on SSH port 22), then run `test_ai_pipeline_live.py` and the Keycloak/e2e tests on the server, and record results. Remaining security items are listed in `SECURITY.md`.
+
+## Earlier focus (2026-12-23, later)
 
 Rounds 1–2 merged locally. Run `scripts/dev/run-live-tests.ps1` (PostgreSQL 18.7 at C:/claude-tmp/aura-pg, Python 3.14 venv `.venv314`) for live evidence. Remaining before production: green live suite, Round 2 console, CI access, Round 3 (security review, load/restore tests, staging with TLS/monitoring, public website, onboarding wizard, MFA/social login).
 

@@ -2,6 +2,19 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — production hardening
+
+### Added
+- Self-hosted LAN deployment: `docker-compose.selfhost.yml` (Keycloak 26.8.1, Ollama 0.40.24, model pull), production realm template, Caddy `tls internal`, `scripts/ops/deploy-selfhost.sh`.
+- Live real-model AI pipeline test (`test_ai_pipeline_live.py`) plus a strict fake-Ollama run of the same scenario.
+- OpenAPI export and console route/type contract checks; CI fails on a stale snapshot.
+
+### Fixed
+- Agents crashed on any retrieved knowledge chunk (string sanitizer); Ollama `num_ctx` now sent; Content Agent output budget fits small local context windows.
+- Security: connect-time SSRF pinning for Mastodon/Bluesky/AI providers/SMTP/embedding, NAT64 guard bypass, SaaS credential-ref confinement, request body limit, invitation binding to verified email, unverified-email squatting, upload authorization order, public email throttling, Stripe signature 500.
+- Console contract mismatches (provider health, error codes, idempotency-key rotation, invitation/emergency-stop shapes, content/campaign/product/email edge cases).
+- Deterministic `subscription_events` order; campaign end date and audience notes can be cleared.
+
 ## 2026-12-23 — Rounds 1–2 (knowledge → billing)
 
 ### Added

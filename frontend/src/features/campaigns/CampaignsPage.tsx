@@ -103,7 +103,6 @@ export function CampaignFormDialog({ products, campaign, onClose }: { products: 
     if (channels.length === 0) return setFormError("Select at least one channel.");
     if (messages.length > 8) return setFormError("Use at most 8 key messages.");
     if (end && end < start) return setFormError("The end date must not be before the start date.");
-    if (campaign?.end_date && !end) return setFormError("An end date cannot be removed once set. Choose a new end date instead.");
     const cadenceOut: Partial<Record<CampaignChannel, number>> = {};
     for (const c of channels) {
       const raw = cadence[c];
