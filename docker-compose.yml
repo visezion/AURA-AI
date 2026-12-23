@@ -188,6 +188,28 @@ services:
     restart: unless-stopped
     networks: [aura-internal]
 
+  # Optional public marketing website: docker compose --profile website up website
+  website:
+    build:
+      context: .
+      dockerfile: website/Dockerfile
+      args:
+        VITE_SITE_URL: ${WEBSITE_SITE_URL:-http://localhost:8080}
+        VITE_CONSOLE_URL: ${WEBSITE_CONSOLE_URL:-http://localhost:5173}
+        VITE_AURA_API_BASE: ${WEBSITE_AURA_API_BASE:-}
+        VITE_AURA_SITE_KEY: ${WEBSITE_AURA_SITE_KEY:-}
+        VITE_NEWSLETTER_FORM_TOKEN: ${WEBSITE_NEWSLETTER_FORM_TOKEN:-}
+    profiles: ["website"]
+    ports:
+      - "127.0.0.1:8080:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks: [aura-internal]
+
 networks:
   aura-internal:
     driver: bridge

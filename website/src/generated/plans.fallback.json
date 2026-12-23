@@ -1,0 +1,22 @@
+[
+  {
+    "code": "community",
+    "name": "Community",
+    "version": 1,
+    "prices": [],
+    "entitlements": [
+      {"key": "products.count", "unit": "product", "description": "Registered products", "enabled": true, "limit": 25, "unlimited": false},
+      {"key": "workspaces.count", "unit": "workspace", "description": "Workspaces per organization", "enabled": true, "limit": 5, "unlimited": false},
+      {"key": "members.count", "unit": "member", "description": "Members per organization", "enabled": true, "limit": 25, "unlimited": false},
+      {"key": "campaigns.active", "unit": "campaign", "description": "Concurrently active campaigns", "enabled": true, "limit": 5, "unlimited": false},
+      {"key": "knowledge.sources.count", "unit": "source", "description": "Knowledge sources per billing period", "enabled": true, "limit": 50, "unlimited": false},
+      {"key": "ai.requests.monthly", "unit": "request", "description": "AI requests per billing period", "enabled": true, "limit": 1000, "unlimited": false},
+      {"key": "content.generations.monthly", "unit": "generation", "description": "Content generation runs per billing period", "enabled": true, "limit": 200, "unlimited": false},
+      {"key": "research.runs.monthly", "unit": "run", "description": "Research runs per billing period", "enabled": true, "limit": 30, "unlimited": false},
+      {"key": "publications.monthly", "unit": "publication", "description": "Publications per billing period", "enabled": true, "limit": 300, "unlimited": false},
+      {"key": "emails.monthly", "unit": "email", "description": "Emails sent per billing period", "enabled": true, "limit": 5000, "unlimited": false},
+      {"key": "analytics.events.monthly", "unit": "event", "description": "Analytics events per billing period", "enabled": true, "limit": 100000, "unlimited": false},
+      {"key": "storage.bytes", "unit": "byte", "description": "Object storage capacity", "enabled": true, "limit": 1073741824, "unlimited": false}
+    ]
+  }
+]

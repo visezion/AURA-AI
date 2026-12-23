@@ -233,3 +233,24 @@ jobs:
           path: e2e-artifacts
           if-no-files-found: ignore
 
+
+  website:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: website
+      - run: npm run check
+        working-directory: website
+      - run: npm run build
+        working-directory: website
+      - name: Verify prerendered routes
+        working-directory: website
+        run: test -f dist/index.html && test -f dist/pricing/index.html && test -f dist/sitemap.xml && test -f dist/robots.txt && test -f dist/404.html
+      - run: npm audit --audit-level=high
+        working-directory: website
