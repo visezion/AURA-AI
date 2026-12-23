@@ -13,6 +13,7 @@ All notable project changes are recorded here. The project has not yet published
 - Settings > Connections shows live status per connection (Connected / Set up, idle / Not connected yet) from the MCP client's self-reported name, recorded on the token at `initialize` (migration `20261231_0024`); the setup dialog turns green when the client connects.
 
 ### Changed
+- Home shows only the AURA Core dashboard; the Workspace details, At a glance and Getting started sections were removed (the Core activity panel, next steps and module nodes cover them). Icon-rail tooltips stay fully hidden until hover.
 - Navigation reduced to eight entries (Home, Products, Research, Campaigns, Content, Audience, Analytics, Settings); related pages are tabs; all "Not available yet" placeholder modules removed.
 - Mastodon connections request `read:notifications`; existing connections must be reconnected for the inbox.
 
