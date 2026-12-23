@@ -62,6 +62,10 @@ Every mutation writes an audit event in the same transaction. Contract verified 
 
 Personal and service API keys are hashed at rest, shown once, scoped, expiring where possible and revocable. A prefix may identify the key record without being a secret. Keys bind to a tenant and optionally a workspace; they cannot acquire more permissions than their owner/grant.
 
+### Personal access tokens (workspace API and MCP)
+
+`POST|GET /tenants/{t}/workspaces/{w}/access-tokens`, `DELETE .../access-tokens/{id}` (browser session only; a token can never manage tokens). Create `{name, role: viewer|operator|admin, scopes[], expires_in_days 1-365}` returns the `aura_pat_...` secret exactly once (`Cache-Control: no-store`). Role is capped at the creator's role; viewer tokens may only hold read scopes; 25 active tokens per user per workspace. `Authorization: Bearer aura_pat_...` is accepted on an allow-listed set of workspace routes only (default deny; see `app/core/access_tokens.py`) and on `POST /mcp`. Error codes: 401 `invalid_access_token|access_token_revoked|access_token_expired`, 403 `token_route_denied|token_scope_denied`, 429 `rate_limited`. `POST /tenants/{t}/workspaces/{w}/products/{p}/content/external-draft` stores externally authored text as a draft with `external_agent:<token name>` provenance. See [docs/MCP.md](docs/MCP.md).
+
 ## Webhooks
 
 Outbound webhooks use versioned event envelopes, unique event IDs, timestamps, tenant-specific signing secrets, bounded retries and delivery logs. Secrets rotate with overlap. Receivers can deduplicate by event ID.

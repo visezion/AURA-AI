@@ -49,6 +49,10 @@ def route_class(method: str, path: str) -> str:
         return "auth"
     if path.startswith("/api/v1/public/"):
         return "public"
+    if path == "/mcp" or path.startswith("/mcp/"):
+        # The MCP endpoint is metered per access token; each tool call then hits the
+        # ordinary API routes, which apply their own read/write classes.
+        return "read"
     return "read" if method in SAFE_METHODS else "write"
 
 

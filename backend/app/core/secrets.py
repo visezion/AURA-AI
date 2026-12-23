@@ -27,7 +27,9 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,6 +85,17 @@ class LocalKeyWrapper:
             return AESGCM(self._keys[key_id])
         except KeyError as exc:
             raise SecretStoreError("master_key_unknown") from exc
+
+    def derive_subkey(self, key_id: str, purpose: str) -> bytes:
+        """HKDF-SHA256 sub-key for a non-encryption purpose (for example token HMACs)."""
+        try:
+            master = self._keys[key_id]
+        except KeyError as exc:
+            raise SecretStoreError("master_key_unknown") from exc
+        return HKDF(
+            algorithm=hashes.SHA256(), length=KEY_BYTES, salt=None,
+            info=f"aura-subkey:v1|{purpose}".encode(),
+        ).derive(master)  # fmt: skip
 
     def wrap(self, key_id: str, dek: bytes, aad: bytes) -> bytes:
         nonce = os.urandom(NONCE_BYTES)

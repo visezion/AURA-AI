@@ -1,13 +1,31 @@
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.browser_session import get_browser_session_service
+from app.core.access_tokens import TOKEN_PREFIX, authenticate_access_token
 from app.core.authentication import IdentityPrincipal, bearer_scheme, get_oidc_verifier
 from app.core.browser_session import COOKIE_NAME, BrowserSessionService
+from app.core.config import get_settings
+from app.core.database import get_database_session
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+@asynccontextmanager
+async def _token_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """A short-lived session for token lookup (opened only for bearer-token requests)."""
+    factory = request.app.dependency_overrides.get(get_database_session, get_database_session)
+    generator = factory()
+    session = await anext(generator)
+    try:
+        yield session
+    finally:
+        await generator.aclose()
 
 
 async def request_identity(
@@ -18,12 +36,18 @@ async def request_identity(
 
     Browser-session mutations require an allowed Origin and the session CSRF token; safe reads
     only require a valid session. Bearer clients are not cookie-authenticated, so no CSRF check
-    applies to them.
+    applies to them. A bearer value starting with ``aura_pat_`` is a personal access token: it
+    resolves to a workspace-bound, role- and scope-capped principal (see app.core.access_tokens).
     """
     credentials = await bearer_scheme(request)
     if credentials is not None:
         if credentials.scheme.lower() != "bearer":
             raise HTTPException(401, detail={"code": "invalid_access_token"})
+        if credentials.credentials.startswith(TOKEN_PREFIX):
+            async with _token_session(request) as session:
+                return await authenticate_access_token(
+                    credentials.credentials, request, session, get_settings()
+                )
         verifier = get_oidc_verifier()
         return await verifier.verify(credentials.credentials)
     if not request.cookies.get(COOKIE_NAME):

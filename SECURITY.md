@@ -21,6 +21,7 @@ The initial structured threat model and data classification are in `docs/THREAT_
 - Tenant-scoped cache keys, object paths, task envelopes, vector queries, usage records and audit events.
 - Encryption in transit and at rest, with secrets kept outside source control and application logs.
 - Scoped integration tokens, rotation and revocation. Channel tokens and OAuth client secrets are envelope-encrypted (AES-256-GCM, AAD = tenant + secret + purpose; ADR-014), never returned by any API, and master keys rotate via `python -m app.cli rotate-secrets`. Bluesky app passwords are never stored.
+- Personal access tokens for external agents/MCP: workspace-bound, role-capped at the creator's current role, scoped (approve/publish only by explicit scope), mandatory expiry, HMAC-SHA256 digest at rest keyed from the secret-store master key, default-deny route allow-list, per-token rate limit, audit with `via_token_id`; never valid for platform-admin, tenant or member administration (see `docs/MCP.md`).
 - OAuth Authorization Code with PKCE, state and nonce validation where supported; encrypted refresh tokens and exact redirect URI controls.
 - OIDC API tokens require an allow-listed algorithm, signature, issuer, audience, expiry, issue time and subject; production trust URLs require HTTPS.
 - Provider-specific data-egress policies enforced before routing, including classification, redaction, residency and retention constraints.
