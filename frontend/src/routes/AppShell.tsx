@@ -1,4 +1,4 @@
-import { ChevronsLeft, ChevronsRight, LogOut, Menu, Monitor, Moon, OctagonAlert, ShieldCheck, Sparkles, Sun, User } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, Grid2x2, LogOut, Monitor, Moon, OctagonAlert, Search, Sparkles, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth, useIdentity } from "../auth/AuthProvider";
@@ -6,7 +6,9 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 import { useAdminProbe } from "../features/admin/api";
 import { AnnouncementBanner } from "../features/announcements/AnnouncementBanner";
 import { ActivateDialog, useEmergencyStops } from "../features/settings/EmergencySettings";
-import { MODULES } from "../modules";
+import { SegmentedControl } from "../components/ui";
+import { CommandPalette } from "./CommandPalette";
+import { buildNav, DOCK_KEYS } from "./nav";
 import { useTenancy } from "../tenancy/TenancyProvider";
 import { useTheme, type ThemePreference } from "../theme/ThemeProvider";
 
@@ -19,13 +21,13 @@ const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
 function ThemeToggle() {
   const { preference, setPreference } = useTheme();
   return (
-    <div className="seg" role="radiogroup" aria-label="Theme">
-      {THEMES.map(({ value, label, icon: Icon }) => (
-        <button key={value} type="button" role="radio" aria-checked={preference === value} aria-label={label} title={label} className={preference === value ? "on" : ""} onClick={() => setPreference(value)}>
-          <Icon size={15} aria-hidden="true" />
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      label="Theme"
+      iconOnly
+      value={preference}
+      onChange={setPreference}
+      options={THEMES.map(({ value, label, icon: Icon }) => ({ value, label, icon: <Icon size={16} aria-hidden="true" /> }))}
+    />
   );
 }
 
@@ -45,11 +47,12 @@ function UserMenu() {
   const label = identity.display_name || identity.email || identity.subject;
   return (
     <div className="menu" ref={ref}>
-      <button type="button" className="btn btn-ghost" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
-        <User size={16} aria-hidden="true" /><span className="hide-sm">{label}</span>
+      <button type="button" className="btn btn-ghost" aria-label={`Account menu: ${label}`} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
+        <span className="avatar" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span><span className="hide-sm">{label}</span>
       </button>
       {open && (
         <div className="menu-pop">
+          <ThemeToggle />
           <p className="small"><strong>{label}</strong>{identity.email && identity.email !== label ? <><br />{identity.email}</> : null}</p>
           <button type="button" className="btn btn-secondary" onClick={() => void signOut()}><LogOut size={16} aria-hidden="true" /> Sign out</button>
         </div>
@@ -92,39 +95,37 @@ function EmergencyControl() {
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("aura.sidebar") === "collapsed");
   const [drawer, setDrawer] = useState(false);
+  const [palette, setPalette] = useState(false);
   const location = useLocation();
   useEffect(() => setDrawer(false), [location.pathname]);
   useEffect(() => {
-    if (!drawer) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawer(false);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(true); }
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [drawer]);
+  }, []);
   const adminProbe = useAdminProbe();
+  const nav = buildNav({ admin: adminProbe.isSuccess });
+  const dock = DOCK_KEYS.map((k) => nav.find((n) => n.key === k)).filter((n): n is NonNullable<typeof n> => !!n);
   const toggleCollapsed = () => { const next = !collapsed; setCollapsed(next); localStorage.setItem("aura.sidebar", next ? "collapsed" : "expanded"); };
 
   return (
     <div className={`shell${collapsed ? " collapsed" : ""}${drawer ? " drawer-open" : ""}`}>
       <a className="skip" href="#main">Skip to content</a>
-      <aside className="sidebar" id="sidebar">
-        <div className="brand"><span className="brand-mark"><Sparkles size={18} aria-hidden="true" /></span><span className="label">AURA AI</span></div>
+      <aside className="sidebar" id="sidebar" aria-label="Primary">
+        <div className="brand"><span className="brand-mark"><Sparkles size={20} aria-hidden="true" /></span><span className="label">AURA AI</span></div>
         <nav aria-label="Modules">
           <ul>
-            {MODULES.map(({ key, label, path, icon: Icon, available }) => (
+            {nav.map(({ key, label, path, icon: Icon, available, end }) => (
               <li key={key}>
-                <NavLink to={path} end={path === "/"} className="nav-item" title={collapsed ? label : undefined}>
-                  <Icon size={18} aria-hidden="true" /><span className="label">{label}</span>
+                <NavLink to={path} end={end} className="nav-item" title={collapsed ? label : undefined}>
+                  <Icon size={19} aria-hidden="true" /><span className="label">{label}</span>
                   {!available && <span className="soon label" title="Not available yet">soon</span>}
                 </NavLink>
               </li>
             ))}
-            {adminProbe.isSuccess && (
-              <li>
-                <NavLink to="/admin" className="nav-item" title={collapsed ? "Platform Admin" : undefined}>
-                  <ShieldCheck size={18} aria-hidden="true" /><span className="label">Platform Admin</span>
-                </NavLink>
-              </li>
-            )}
           </ul>
         </nav>
         <button type="button" className="collapse-btn" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
@@ -135,17 +136,26 @@ export function AppShell() {
       <div className="main-col">
         <AnnouncementBanner />
         <header className="topbar">
-          <button type="button" className="icon-btn mobile-only" aria-label="Open navigation" aria-controls="sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={20} /></button>
           <WorkspaceSwitcher />
           <div className="spacer" />
+          <button type="button" className="btn btn-secondary search-btn" onClick={() => setPalette(true)} aria-label="Jump to a page" aria-keyshortcuts="Control+K Meta+K">
+            <Search size={16} aria-hidden="true" /><span className="label-text hide-sm">Jump to...</span><kbd className="hide-sm" aria-hidden="true">Ctrl K</kbd>
+          </button>
           <EmergencyControl />
-          <ThemeToggle />
           <UserMenu />
         </header>
         <main id="main" tabIndex={-1} className="content">
           <ErrorBoundary resetKey={location.pathname}><Outlet /></ErrorBoundary>
         </main>
       </div>
+      <nav className="dock" aria-label="Quick navigation">
+        {dock.map(({ key, label, path, icon: Icon, end }) => (
+          <NavLink key={key} to={path} end={end}><Icon size={20} aria-hidden="true" /><span>{label.split(" ")[0]}</span></NavLink>
+        ))}
+        <button type="button" aria-controls="sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}><Grid2x2 size={20} aria-hidden="true" /><span>More</span></button>
+      </nav>
+      <CommandPalette open={palette} entries={nav} onClose={() => setPalette(false)} />
     </div>
   );
 }
+

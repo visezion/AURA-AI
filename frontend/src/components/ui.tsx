@@ -1,4 +1,4 @@
-import { AlertTriangle, Inbox } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { errorMessage } from "../api/client";
 
@@ -66,6 +66,53 @@ export function Card({ title, actions, children, className = "" }: { title?: Rea
   );
 }
 
+/** Alias with a design-system name: a floating glass panel. */
+export const GlassPanel = Card;
+
+export function StatusPill({ tone = "neutral", children }: { tone?: "neutral" | "success" | "warning" | "danger" | "info"; children: ReactNode }) {
+  return <Badge tone={tone}>{children}</Badge>;
+}
+
+export function IconButton({ label, children, className = "", type = "button", ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { label: string }) {
+  return <button type={type} className={`icon-btn glass-btn ${className}`} aria-label={label} title={label} {...rest}>{children}</button>;
+}
+
+export type SegmentedOption<T extends string> = { value: T; label: string; icon?: ReactNode };
+/** Pill radio group (same semantics as native radios: role=radiogroup with role=radio buttons). */
+export function SegmentedControl<T extends string>({ options, value, onChange, label, iconOnly = false }: { options: SegmentedOption<T>[]; value: T; onChange: (value: T) => void; label: string; iconOnly?: boolean }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} aria-label={iconOnly ? o.label : undefined} title={o.label} className={value === o.value ? "on" : ""} onClick={() => onChange(o.value)}>
+          {o.icon}{!iconOnly && o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Labeled on/off switch built on a native checkbox (keyboard and screen-reader behavior unchanged). */
+export function Switch({ label, ...rest }: { label: string } & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "role">) {
+  const id = useId();
+  return (
+    <div className="switch-row">
+      <input id={id} type="checkbox" role="switch" className="switch" {...rest} />
+      <label htmlFor={id}>{label}</label>
+    </div>
+  );
+}
+
+/** KPI tile: label, large value, optional hint; renders as a link when `to` is set via the Link wrapper in the caller. */
+export function StatTile({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="stat">
+      <span className="stat-label">{label}</span>
+      <span className="stat-value">{value}</span>
+      {hint && <span className="muted small">{hint}</span>}
+    </div>
+  );
+}
+
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
     <div className="page-head">
@@ -86,10 +133,30 @@ export function Skeleton({ lines = 3, label = "Loading" }: { lines?: number; lab
   );
 }
 
+/** Friendly glass-orb illustration drawn in plain SVG (no external assets). */
+export function EmptyArt() {
+  const id = useId();
+  return (
+    <svg className="empty-art" viewBox="0 0 132 96" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={`${id}-g`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8f98ff" /><stop offset="1" stopColor="#d28bff" /></linearGradient>
+        <linearGradient id={`${id}-s`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0.85" /><stop offset="1" stopColor="#fff" stopOpacity="0.15" /></linearGradient>
+      </defs>
+      <ellipse cx="66" cy="86" rx="38" ry="5" fill="currentColor" opacity="0.12" />
+      <circle cx="88" cy="34" r="22" fill={`url(#${id}-g)`} opacity="0.55" />
+      <rect x="22" y="22" width="68" height="52" rx="16" fill={`url(#${id}-g)`} opacity="0.85" />
+      <rect x="22.75" y="22.75" width="66.5" height="50.5" rx="15.25" fill="none" stroke={`url(#${id}-s)`} strokeWidth="1.5" />
+      <path d="M34 36c8-6 20-8 34-4" stroke="#fff" strokeOpacity="0.7" strokeWidth="3" strokeLinecap="round" fill="none" />
+      <circle cx="104" cy="62" r="7" fill="#fff" fillOpacity="0.55" stroke="#fff" strokeOpacity="0.8" />
+      <path d="M24 12l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="currentColor" opacity="0.35" />
+    </svg>
+  );
+}
+
 export function EmptyState({ title, children, action, icon }: { title: string; children?: ReactNode; action?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="empty">
-      <div className="empty-icon" aria-hidden="true">{icon ?? <Inbox size={28} />}</div>
+      <div className="empty-icon" aria-hidden="true">{icon ?? <EmptyArt />}</div>
       <h3>{title}</h3>
       {children && <p className="muted">{children}</p>}
       {action}
