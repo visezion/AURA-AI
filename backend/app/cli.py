@@ -30,6 +30,7 @@ COMMUNITY_ENTITLEMENTS: dict[str, tuple[str, str, int]] = {
     ),
     "storage.bytes": ("byte", "Object storage capacity", GIBIBYTE),
     "analytics.events.monthly": ("event", "Analytics events per billing period", 100000),
+    "emails.monthly": ("email", "Emails sent per billing period", 5000),
     "knowledge.sources.count": ("source", "Knowledge sources per billing period", 50),
     "publications.monthly": ("publication", "Publications per billing period", 300),
     "campaigns.active": ("campaign", "Concurrently active campaigns", 5),

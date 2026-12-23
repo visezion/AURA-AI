@@ -23,3 +23,7 @@ Do not claim GDPR compliance, SOC 2, ISO certification or another legal/security
 ## Analytics (first-party)
 
 The built-in web analytics sets no cookies, stores no raw IP address or user agent, honors Do Not Track and Global Privacy Control by dropping events, hashes visitors with a daily-rotating discarded salt (no cross-day or cross-site linkage), keeps raw events only for the per-site retention period (default 90 days) and removes site data on deletion. This is a capability description, not a legal conclusion; see docs/ANALYTICS.md.
+
+## Email communications
+
+Newsletter and lead email is consent-based only (double opt-in or attested import with re-confirmation), with immutable tenant-wide suppression, RFC 8058 one-click unsubscribe, contact export and erasure that keeps only a keyed suppression hash. See `docs/EMAIL.md`. This is a control set, not a legal compliance claim; sender identity, postal address and regional rules need review per customer.

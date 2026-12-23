@@ -13,6 +13,7 @@ import random
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -179,6 +180,7 @@ async def enqueue_job(
     max_attempts: int | None = None,
     actor_user_id: UUID | None = None,
     publisher: Publisher | None = None,
+    run_at: datetime | None = None,
 ) -> EnqueuedJob:
     """Insert the job row, commit, then publish. A failed publish leaves a queued row that the
     sweeper recovers; it never loses the job."""
@@ -195,9 +197,9 @@ async def enqueue_job(
             await session.execute(
                 text(
                     "INSERT INTO jobs (id, tenant_id, workspace_id, type, payload_version, "
-                    "payload, idempotency_key, max_attempts) VALUES (:id, :tenant_id, "
-                    ":workspace_id, :type, :payload_version, CAST(:payload AS jsonb), "
-                    ":idempotency_key, :max_attempts) "
+                    "payload, idempotency_key, max_attempts, next_run_at) VALUES (:id, "
+                    ":tenant_id, :workspace_id, :type, :payload_version, CAST(:payload AS jsonb), "
+                    ":idempotency_key, :max_attempts, COALESCE(:run_at, now())) "
                     "ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id, status"
                 ),
                 {
@@ -209,6 +211,7 @@ async def enqueue_job(
                     "payload": encoded,
                     "idempotency_key": idempotency_key,
                     "max_attempts": attempts_cap,
+                    "run_at": run_at,
                 },
             )
         ).one_or_none()
@@ -244,7 +247,12 @@ async def enqueue_job(
                 idempotency_key=idempotency_key,
             )
     if created.status == "queued":
-        await _safe_publish(publisher or publish_job, created.id, tenant_id, workspace_id)
+        delay = 0
+        if run_at is not None:
+            delay = max(0, int((run_at - datetime.now(UTC)).total_seconds()))
+        await _safe_publish(
+            publisher or publish_job, created.id, tenant_id, workspace_id, countdown=delay
+        )
     return EnqueuedJob(created.id, created.status, replay)
 
 

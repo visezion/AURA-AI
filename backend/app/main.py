@@ -21,6 +21,7 @@ from app.core.middleware import (
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
 )
+from app.email.errors import EmailError
 
 
 @asynccontextmanager
@@ -70,6 +71,11 @@ def _error(status_code: int, code: str) -> JSONResponse:
 
 @app.exception_handler(LifecycleError)
 async def lifecycle_error_handler(_: Request, exc: LifecycleError) -> JSONResponse:
+    return _error(exc.status_code, exc.code)
+
+
+@app.exception_handler(EmailError)
+async def email_error_handler(_: Request, exc: EmailError) -> JSONResponse:
     return _error(exc.status_code, exc.code)
 
 

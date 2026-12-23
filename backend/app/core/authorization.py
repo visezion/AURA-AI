@@ -18,6 +18,7 @@ class Permission(StrEnum):
     WORKSPACE_MANAGE = "workspace:manage"
     TENANT_EXPORT = "tenant:export"
     AI_MANAGE = "ai:manage"
+    EMAIL_MANAGE = "email:manage"
     CONTENT_APPROVE = "content:approve"
     CHANNEL_MANAGE = "channel:manage"
     AUTOMATION_MANAGE = "automation:manage"
@@ -32,6 +33,7 @@ ROLE_PERMISSIONS: dict[MembershipRole, frozenset[Permission]] = {
             Permission.MEMBERSHIP_MANAGE,
             Permission.WORKSPACE_MANAGE,
             Permission.AI_MANAGE,
+            Permission.EMAIL_MANAGE,
             Permission.CONTENT_APPROVE,
             Permission.CHANNEL_MANAGE,
             Permission.AUTOMATION_MANAGE,

@@ -13,4 +13,5 @@ async def noop(context: JobContext) -> None:
     """Smoke-test handler used by operations to verify the queue end to end."""
 
 
+import app.email.handlers  # noqa: E402,F401 - registers email.* job handlers
 import app.knowledge.ingest  # noqa: E402,F401 - registers knowledge.ingest
