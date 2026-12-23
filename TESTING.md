@@ -36,6 +36,25 @@ Local Windows host, PostgreSQL 18 without Docker (`aura_test_exp`, dropped after
 
 Not verified: a real browser pass of the Experiments tab, the Celery beat schedule in a running worker (the sweep function is tested directly), experiments over real campaign data, and a single Alembic head after merging with parallel migrations (`0026`/`0027`).
 
+## 2026-12-24 integration of the commercialization round (merged `main`)
+
+Merged branches: zero-click local brain (0025), growth view (0027), private beta + feedback (0026), experiments (0028), agent performance (no migration), worker-loss recovery (0030), readiness audit and commercialization docs. Migrations re-chained to one head: 0025 → 0027 → 0026 → 0028 → 0030.
+
+| Check | Result |
+| --- | --- |
+| Backend unit, `.venv`, `pytest -q` | 534 passed, 203 skipped |
+| Backend live, `.venv314`, fresh DB `aura_test_merge` (dropped), full `tests` | 732 passed, 5 skipped (Valkey/Keycloak/Ollama/e2e), 9m22s |
+| `ruff check` / `ruff format --check` | clean (254 files) |
+| Frontend `npm run check` / `npx vitest run` / `npm run build` | 199 calls, 110 types OK / 119 passed / OK |
+
+Server restart drill before the recovery fix (2026-12-23): research run started, `docker compose restart worker` 3 s later → run stayed `running` for 10+ minutes (Docker's 10 s stop timeout killed the task; the dead-lettered job never settled the run). Fixed by ADR-055. Server re-drill after deploying migration 0030 (2026-12-24, throwaway org, research run on the bundled local model):
+
+| Drill | Result |
+| --- | --- |
+| `docker compose restart worker` 4 s into the run | run `succeeded` in 27 s (warm shutdown finished it inside the 300 s grace period) |
+| `docker kill aura-ai-worker-1` 4 s into the run, then `up -d worker` | lost agent run settled `failed`/`interrupted`; job retried (attempts 2); fresh agent run `…:retry1` `succeeded`; research run `succeeded` after 4 m 37 s total |
+ Zero-click brain on a brand-new organization: "Local AI (Ollama)" present 2 s after creation.
+
 ## 2026-12-23 real MailBridge flow on the LAN server (local Ollama brain)
 
 Throwaway Keycloak user and `aura-e2e-*` org on https://172.16.43.152, driven through the public API with the same calls the console makes (script kept outside the repo; org and user deleted afterwards). Brain added exactly as the Connections "Use the free local model" button does it (catalog → probe → save discovered models → assign agents).
