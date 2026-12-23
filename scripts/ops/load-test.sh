@@ -57,12 +57,17 @@ mounts=(-v "$PWD/scripts/ops/load_test.py:/load/load_test.py:ro")
 tls=(--insecure)
 ca="${AURA_LOAD_CA_FILE:-./aura-caddy-root-ca.crt}"
 if [[ -f "$ca" ]]; then
-  mounts+=(-v "$(cd "$(dirname "$ca")" && pwd)/$(basename "$ca"):/load/ca.crt:ro")
+  # The container runs unprivileged; the operator copy may be mode 600. A CA certificate is
+  # public, so mount a world-readable temporary copy instead.
+  ca_copy="$(mktemp)"
+  trap 'rm -f "$ca_copy"' EXIT
+  cp "$ca" "$ca_copy" && chmod 644 "$ca_copy"
+  mounts+=(-v "$ca_copy:/load/ca.crt:ro")
   tls=(--ca-file /load/ca.crt)
 fi
 
 echo "==> $CONCURRENCY concurrent workers for ${DURATION}s against $base (image $image)"
-exec docker run --rm --network host --entrypoint python \
+docker run --rm --network host --entrypoint python \
   -e PYTHONDONTWRITEBYTECODE=1 \
   "${mounts[@]}" "$image" /load/load_test.py \
   --base "$base" --concurrency "$CONCURRENCY" --duration "$DURATION" \
