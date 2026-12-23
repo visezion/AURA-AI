@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, tenantPath, workspacePath } from "../../api/client";
 import type { AiPolicy, ContentPage, Member, ProductPage, Publication, Workspace } from "../../api/types";
-import { Badge, Card, PageHeader, Skeleton } from "../../components/ui";
+import { useIdentity } from "../../auth/AuthProvider";
+import { Badge, Card, formatDate, Skeleton } from "../../components/ui";
 import { useScope, useTenancy } from "../../tenancy/TenancyProvider";
 import { analyticsKeys, rangeDays, useSites, type SiteSummary } from "../analytics/api";
 import { useEmergencyStops } from "../settings/EmergencySettings";
@@ -18,8 +19,17 @@ function Stat({ label, to, query, render, hint }: { label: string; to: string; q
   );
 }
 
+function greetingFor(hour: number): string {
+  if (hour < 5) return "Good evening";
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+/** Calm "mission control": everything below is derived from the queries this page already makes. */
 export function CommandCenter() {
   const scope = useScope();
+  const identity = useIdentity();
   const { isAdmin } = useTenancy();
   const products = useQuery({ queryKey: ["products", scope.tenantId, scope.workspaceId, "count"], queryFn: ({ signal }) => api<ProductPage>("GET", workspacePath(scope.tenantId, scope.workspaceId, "/products"), { signal, query: { status: "active", limit: 100 } }) });
   const workspaces = useQuery({ queryKey: ["workspaces", scope.tenantId], queryFn: ({ signal }) => api<Workspace[]>("GET", tenantPath(scope.tenantId, "/workspaces"), { signal }) });
@@ -44,14 +54,68 @@ export function CommandCenter() {
   const pageviews = { isPending: summaries.some((q) => q.isPending), isError: summaries.some((q) => q.isError), data: summaries.reduce((sum, q) => sum + (q.data?.totals.pageviews ?? 0), 0) };
 
   const restricted = <span className="stat-value muted">Admins only</span>;
+  const engaged = (stops.data?.length ?? 0) > 0;
+  const orb = !isAdmin || stops.isPending || stops.isError
+    ? { cls: "unknown", state: isAdmin ? "Checking" : "Supervised", note: isAdmin ? "Reading emergency-stop state" : "Emergency-stop state is visible to admins" }
+    : engaged ? { cls: "stopped", state: "Stopped", note: "Emergency stop active" } : { cls: "", state: "Running", note: "No emergency stop engaged" };
+  const firstName = (identity.display_name || identity.email || "").split(/[\s@]/)[0];
+  const reviewCount = review.data ? (review.data.next_cursor ? `${review.data.items.length}+` : String(review.data.items.length)) : null;
+  const nextPosts = (upcoming.data ?? []).slice().sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? "")).slice(0, 5);
+
   return (
     <>
-      <PageHeader title="Command Center" description={`${scope.tenantName} / ${scope.workspaceName}`} />
-      {stops.data && stops.data.length > 0 && (
+      <section className="mc-hero" aria-label="Overview">
+        <div>
+          <h1 className="mc-hello"><span className="sr-only">Command Center. </span>{greetingFor(new Date().getHours())}{firstName ? <>, <span>{firstName}</span></> : null}</h1>
+          <p className="mc-sub">{scope.tenantName} / {scope.workspaceName}</p>
+        </div>
+        <Link to={isAdmin ? "/settings/emergency" : "/settings"} className="orb-card glass" aria-label={`Autopilot status: ${orb.state}. ${orb.note}`}>
+          <span className={`orb ${orb.cls}`} aria-hidden="true" />
+          <span><span className="orb-label block">Autopilot</span><span className="orb-state block">{orb.state}</span><span className="muted small block">{orb.note}</span></span>
+        </Link>
+      </section>
+      {engaged && (
         <div className="notice notice-danger" role="alert">
-          Emergency stop active: {stops.data.map((s) => s.capability).join(", ")}. <Link to="/settings/emergency">Manage</Link>
+          Emergency stop active: {stops.data?.map((s) => s.capability).join(", ")}. <Link to="/settings/emergency">Manage</Link>
         </div>
       )}
+      <div className="mc-grid">
+        <Card title="Today's approvals" className="narrow">
+          {review.isPending ? <Skeleton lines={2} label="Loading approvals" /> : review.isError ? <p className="muted">Unavailable right now.</p> : (
+            <>
+              <p className="mc-big">{reviewCount}</p>
+              <p className="muted">{reviewCount === "0" ? "Nothing is waiting for your review." : "Drafts are waiting for a human decision."}</p>
+              <Link className="btn btn-primary" to="/content">Open Content Studio</Link>
+            </>
+          )}
+        </Card>
+        <Card title="Upcoming posts" className="wide" actions={<Link to="/calendar" className="small">Open calendar</Link>}>
+          {upcoming.isPending ? <Skeleton lines={3} label="Loading upcoming posts" /> : upcoming.isError ? <p className="muted">Unavailable right now.</p> : nextPosts.length === 0 ? <p className="muted">No posts are scheduled. Approved content can be scheduled from the calendar.</p> : (
+            <ol className="timeline" aria-label="Next scheduled posts">
+              {nextPosts.map((p) => (
+                <li key={p.id}><time dateTime={p.scheduled_at ?? undefined}>{formatDate(p.scheduled_at)}</time><Link to={`/content/${p.content_id}`} className="small">Open content</Link></li>
+              ))}
+            </ol>
+          )}
+        </Card>
+        <Card title="AI brain" className="narrow" actions={<Link to="/settings/ai" className="small">Manage</Link>}>
+          {!isAdmin ? <p className="muted">AI provider status is visible to admins.</p> : policy.isPending ? <Skeleton lines={2} label="Loading AI status" /> : policy.isError ? <p className="muted">Unavailable right now.</p> : (
+            <>
+              <p><Badge tone={policy.data.zero_cost_mode ? "success" : "warning"}>Zero-cost mode {policy.data.zero_cost_mode ? "on" : "off"}</Badge></p>
+              <p className="muted">{policy.data.monthly_spend_cap_usd ? `Spent $${policy.data.month_spend_usd} of a $${policy.data.monthly_spend_cap_usd} monthly cap.` : `Spent $${policy.data.month_spend_usd} this month. No spend cap set.`}</p>
+            </>
+          )}
+        </Card>
+        <Card title="Recent agent runs" className="wide">
+          <p className="muted">Agent run history is not reported to this console yet, so nothing is shown here.</p>
+          <div className="quick-links">
+            <Link className="chip-link" to="/agents">AI Agents</Link>
+            <Link className="chip-link" to="/content">Content Studio</Link>
+            <Link className="chip-link" to="/campaigns">Campaigns</Link>
+          </div>
+        </Card>
+      </div>
+      <h2 className="mc-section">At a glance</h2>
       <div className="stats">
         <Stat label="Active products" to="/products" query={products} render={(d: ProductPage) => (d.next_cursor ? `${d.items.length}+` : d.items.length)} />
         <Stat label="Content awaiting review" to="/content" query={review} render={(d: ContentPage) => (d.next_cursor ? `${d.items.length}+` : d.items.length)} />

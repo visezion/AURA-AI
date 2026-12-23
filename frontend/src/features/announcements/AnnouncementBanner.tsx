@@ -34,7 +34,7 @@ export function AnnouncementBanner() {
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage unavailable: dismissal lasts for this session only */ }
   };
   return (
-    <section aria-label="Announcements">
+    <section aria-label="Announcements" className="announce-wrap">
       {visible.map((a) => (
         <div key={a.id} className={`announce announce-${a.severity}`} role={a.severity === "critical" ? "alert" : "status"}>
           <div><strong>{a.title}</strong><p>{a.body}</p></div>
