@@ -75,3 +75,71 @@ export type GenerateResult = {
 
 export type EmergencyCapability = "all" | "publishing" | "ai" | "jobs";
 export type EmergencyStopEntry = { capability: string; reason?: string | null; created_at?: string | null };
+
+export type SourceKind = "url" | "github_repo" | "text" | "file";
+export type SourceStatus = "queued" | "ingesting" | "ready" | "failed" | "disabled";
+export type KnowledgeSource = {
+  id: string;
+  kind: SourceKind;
+  uri: string | null;
+  title: string | null;
+  status: SourceStatus;
+  error_code: string | null;
+  document_count: number;
+  chunk_count: number;
+  last_ingested_at: string | null;
+  version: number;
+};
+export type KnowledgeHit = { chunk_id: string; source_id: string; source_uri: string | null; title: string | null; text: string; score: number };
+
+export type ContentChannel = "mastodon" | "bluesky" | "blog" | "email" | "generic";
+export type ContentFormat = "post" | "thread" | "article" | "newsletter";
+export type ContentStatus = "draft" | "in_review" | "approved" | "rejected" | "scheduled" | "published" | "archived";
+export type QaStatus = "pass" | "warn" | "fail";
+export type ContentSummary = {
+  id: string;
+  product_id: string;
+  channel: ContentChannel;
+  format: ContentFormat;
+  status: ContentStatus;
+  title: string | null;
+  excerpt: string | null;
+  qa_status: QaStatus;
+  updated_at: string;
+  version: number;
+};
+export type ContentPage = { items: ContentSummary[]; next_cursor: string | null };
+export type ContentClaim = { id: string; text: string; status: "supported" | "unsupported" | "needs_review"; evidence: { chunk_id: string; source_uri: string | null; quote: string }[] };
+export type ContentDetail = {
+  id: string;
+  product_id: string;
+  channel: ContentChannel;
+  format: ContentFormat;
+  status: ContentStatus;
+  title: string | null;
+  qa_status: QaStatus;
+  version: number;
+  body: string;
+  items: string[];
+  versions: { id: string; number: number; body: string; author_type: "agent" | "user"; created_at: string }[];
+  claims: ContentClaim[];
+  qa: { status: QaStatus; checks: { key: string; status: QaStatus; message: string }[] };
+  approvals: { decision: string; actor_display: string | null; note: string | null; created_at: string }[];
+};
+export type AgentRun = { id: string; agent_key: string; status: "queued" | "running" | "succeeded" | "failed" | "blocked" | "cancelled"; error_code: string | null; asset_ids: string[]; started_at: string | null; finished_at: string | null };
+
+export type ChannelProvider = { key: string; auth: "oauth" | "app_password" };
+export type ChannelConnection = { id: string; provider: string; display_name: string | null; account_handle: string | null; status: "active" | "needs_reauth" | "disabled"; created_at: string; version: number };
+
+export type PublicationStatus = "scheduled" | "publishing" | "published" | "failed" | "cancelled" | "blocked";
+export type Publication = {
+  id: string;
+  content_id: string;
+  channel_id: string;
+  scheduled_at: string | null;
+  status: PublicationStatus;
+  external_url: string | null;
+  error_code: string | null;
+  published_at: string | null;
+  metrics: { likes: number; reposts: number; replies: number; collected_at: string } | null;
+};
