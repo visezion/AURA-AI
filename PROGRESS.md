@@ -30,10 +30,12 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 - Opened AURA-016 with stable issuer/subject identity mapping, a restricted resolver function, baseline membership roles and a default-deny permission evaluator.
 - Completed AURA-016 after all four workflow jobs and the live PostgreSQL authorization paths passed in run `51145278902`.
 - Completed AURA-014 and Phase 5 after versioned entitlements, tenant overrides, serialized quota reservations, idempotent usage commits and cross-tenant denial passed in run `51269203467`.
+- Opened AURA-007 with its feature contract, product/audit schema, authenticated registration route, idempotent entitlement metering and cross-tenant denial tests.
 
 ## Partial or unverified work
 
 - AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.
+- AURA-007 is in Testing: 29 local tests pass and 14 live tests skip; product registration and denial paths await PostgreSQL CI.
 - AI Gateway requirements and governing ADRs are documented, but exact connector schemas, routing algorithms and conformance tests remain AURA-008 design work.
 - OpenAI ChatGPT-plan and Claude-subscription routes are conditional on official eligibility, scopes and supported deployment patterns.
 - AEGIS compatibility is blocked until its owner-approved interface and authentication contract are available.

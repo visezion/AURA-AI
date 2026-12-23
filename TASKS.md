@@ -7,12 +7,12 @@ Status date: 2026-12-23
 | ID | Task | Status | Dependencies | Completion evidence |
 |---|---|---|---|---|
 | AURA-006 | Scaffold backend, frontend and infrastructure with CI checks | In progress | AURA-005 | API and frontend checks pass; Compose execution and database migrations outstanding |
+| AURA-007 | Implement the first vertical slice: authenticated tenant/workspace product registration | In progress | AURA-012, AURA-013, AURA-014 | Feature contract recorded; schema, route and denial tests in progress |
 
 ## Pending
 
 | ID | Task | Status | Dependencies |
 |---|---|---|---|
-| AURA-007 | Implement the first vertical slice: authenticated tenant/workspace product registration | Planned | AURA-012, AURA-013, AURA-014 |
 | AURA-008 | Specify tenant-aware AI Gateway contract, routing, capabilities and conformance tests | Planned | AURA-011, AURA-012, AURA-014 |
 | AURA-009 | Validate official authentication, eligibility, usage telemetry and billing behavior for each provider route | Planned | AURA-008 |
 | AURA-010 | Implement local Ollama connector and fail-closed zero-additional-cost routing vertical slice | Planned | AURA-005, AURA-006, AURA-008 |

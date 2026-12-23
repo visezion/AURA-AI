@@ -1,6 +1,6 @@
 # Data Model
 
-Status: Tenancy, identity/RBAC and entitlement kernels verified; broader SaaS model conceptual
+Status: Tenancy, identity/RBAC and entitlement kernels verified; product registration testing
 Last updated: 2026-12-23
 
 ## Identity and tenancy
@@ -44,5 +44,5 @@ Every tenant-owned table has `tenant_id`; workspace-owned tables also have `work
 - Provider payloads are minimized; raw webhook bodies have encrypted/retained handling rules.
 - Vector rows repeat tenant/workspace/source identifiers and preserve provenance.
 
-Revisions `20261222_0001` through `20261222_0004` implement platform users, organizations, workspaces, memberships, baseline roles, plans/versions, entitlement definitions/values/overrides, subscriptions, quota reservations and usage events. Product and wider SaaS aggregates remain unimplemented. All four revisions render locally and are live-verified in CI; run `51269203467` includes cross-tenant denial for the commerce boundary.
+Revisions `20261222_0001` through `20261222_0004` implement platform users, organizations, workspaces, memberships, baseline roles, plans/versions, entitlement definitions/values/overrides, subscriptions, quota reservations and usage events. Revision `20261223_0005` adds workspace-owned products and append-only audit events. All five revisions render locally; revisions through `0004` are live-verified and `0005` awaits CI.
 

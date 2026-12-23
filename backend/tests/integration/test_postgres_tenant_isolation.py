@@ -23,6 +23,7 @@ from app.core.entitlements import (
     commit_reservation,
     reserve_quota,
 )
+from app.core.products import register_product
 from app.core.tenancy import RUNTIME_DATABASE_ROLE, tenant_transaction
 
 ADMIN_DATABASE_URL = os.getenv("AURA_TEST_ADMIN_DATABASE_URL")
@@ -133,15 +134,17 @@ async def tenant_database() -> AsyncIterator[TenantFixture]:
         )
         await connection.execute(
             text(
-                "INSERT INTO entitlement_definitions (key, unit, description) "
-                "VALUES ('ai.requests', 'request', 'AI requests')"
+                "INSERT INTO entitlement_definitions (key, unit, description) VALUES "
+                "('ai.requests', 'request', 'AI requests'), "
+                "('products.count', 'product', 'Registered products')"
             )
         )
         await connection.execute(
             text(
                 "INSERT INTO plan_entitlements "
-                "(plan_version_id, entitlement_key, enabled, limit_mode, limit_value) "
-                "VALUES (:plan_version_id, 'ai.requests', true, 'finite', 5)"
+                "(plan_version_id, entitlement_key, enabled, limit_mode, limit_value) VALUES "
+                "(:plan_version_id, 'ai.requests', true, 'finite', 5), "
+                "(:plan_version_id, 'products.count', true, 'finite', 2)"
             ),
             {"plan_version_id": plan_version_id},
         )
@@ -432,3 +435,79 @@ async def test_concurrent_reservations_cannot_both_consume_last_capacity(
     outcomes = await asyncio.gather(attempt("concurrent-a"), attempt("concurrent-b"))
 
     assert sorted(outcomes) == ["allowed", "quota_exceeded"]
+
+
+@pytest.mark.asyncio
+async def test_product_registration_is_idempotent_metered_and_audited(
+    tenant_database: TenantFixture,
+) -> None:
+    identity = IdentityPrincipal(
+        subject="operator-a",
+        issuer="https://identity.example.test/realms/aura",
+        audience="aura-api",
+    )
+    async with AsyncSession(tenant_database.engine) as session:
+        created = await register_product(
+            session,
+            identity,
+            tenant_database.tenant_a,
+            tenant_database.workspace_a,
+            slug="launch",
+            name="Launch",
+            description="First product",
+            idempotency_key="product-request-1",
+        )
+    async with AsyncSession(tenant_database.engine) as session:
+        replay = await register_product(
+            session,
+            identity,
+            tenant_database.tenant_a,
+            tenant_database.workspace_a,
+            slug="launch",
+            name="Launch",
+            description="First product",
+            idempotency_key="product-request-1",
+        )
+    assert replay.id == created.id
+    assert replay.idempotent_replay is True
+
+    async with AsyncSession(tenant_database.engine) as session:
+        async with tenant_transaction(session, tenant_database.tenant_a):
+            products = (await session.execute(text("SELECT count(*) FROM products"))).scalar_one()
+            audits = (
+                await session.execute(
+                    text("SELECT count(*) FROM audit_events WHERE action = 'product.created'")
+                )
+            ).scalar_one()
+            usage = (
+                await session.execute(
+                    text(
+                        "SELECT count(*) FROM usage_events WHERE entitlement_key = 'products.count'"
+                    )
+                )
+            ).scalar_one()
+
+    assert (products, audits, usage) == (1, 1, 1)
+
+
+@pytest.mark.asyncio
+async def test_product_registration_denies_cross_tenant_identity(
+    tenant_database: TenantFixture,
+) -> None:
+    identity = IdentityPrincipal(
+        subject="operator-a",
+        issuer="https://identity.example.test/realms/aura",
+        audience="aura-api",
+    )
+    async with AsyncSession(tenant_database.engine) as session:
+        with pytest.raises(AuthorizationDeniedError):
+            await register_product(
+                session,
+                identity,
+                tenant_database.tenant_b,
+                tenant_database.workspace_b,
+                slug="forbidden",
+                name="Forbidden",
+                description=None,
+                idempotency_key="product-cross-tenant",
+            )
