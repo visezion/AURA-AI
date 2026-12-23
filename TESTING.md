@@ -76,3 +76,7 @@ A feature may be marked Verified only when its acceptance criteria, environment,
 
 An AI provider route additionally requires live verification against an authorized test account or endpoint. Documentation review alone can establish a compatibility target but cannot produce Implemented or Verified status.
 
+
+### Local live tests without Docker
+
+On a Windows host without Docker, extract the official EnterpriseDB PostgreSQL 18 Windows x64 binaries zip, run `initdb -U aura` (password `aura-test-admin`), create database `aura_test`, and create a Python 3.14 venv (the CI version; 3.15 has no asyncpg wheel and 3.13 lacks deferred annotations) with `backend/requirements-dev.txt`. Then run `powershell -File scripts/dev/run-live-tests.ps1 [pytest args]`. The script starts PostgreSQL if needed, sets `AURA_TEST_ADMIN_DATABASE_URL` and `AURA_TEST_APP_DATABASE_URL`, and runs `pytest -q` in `backend/`. Paths default to `C:\claude-tmp\aura-pg\...` and `D:\AURA AI\.venv314`; override with `AURA_PG_HOME`, `AURA_PG_DATA`, `AURA_PG_LOG`, `AURA_PYTHON`. The script sets `AURA_RATE_LIMIT_ENABLED=false` because the middleware blocks the Windows event loop when Valkey is absent. Valkey, Keycloak, e2e and Ollama tests still skip without those services.

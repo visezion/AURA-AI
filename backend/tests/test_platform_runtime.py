@@ -176,7 +176,7 @@ def test_hsts_is_not_sent_in_development() -> None:
 
 
 def test_rate_limit_returns_429_with_retry_after() -> None:
-    client = _app(Settings(), ScriptedRedis([[1, 0], [0, 7]]))
+    client = _app(Settings(rate_limit_enabled=True), ScriptedRedis([[1, 0], [0, 7]]))
     assert client.get("/ping").status_code == 200
     limited = client.get("/ping")
     assert limited.status_code == 429
@@ -185,9 +185,13 @@ def test_rate_limit_returns_429_with_retry_after() -> None:
 
 def test_valkey_outage_fails_open_in_dev_and_closed_for_production_writes() -> None:
     down = RedisConnectionError("down")
-    dev = _app(Settings(environment="development"), ScriptedRedis(error=down))
+    dev = _app(
+        Settings(environment="development", rate_limit_enabled=True), ScriptedRedis(error=down)
+    )
     assert dev.post("/write").status_code == 200
-    prod = _app(Settings(environment="production"), ScriptedRedis(error=down))
+    prod = _app(
+        Settings(environment="production", rate_limit_enabled=True), ScriptedRedis(error=down)
+    )
     assert prod.get("/ping").status_code == 200
     blocked = prod.post("/write")
     assert blocked.status_code == 503 and "retry-after" in blocked.headers
