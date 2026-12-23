@@ -36,6 +36,7 @@ import { AccessTokensSettings } from "./features/settings/AccessTokensSettings";
 import { AiSettings } from "./features/settings/AiSettings";
 import { EmergencySettings } from "./features/settings/EmergencySettings";
 import { ActivitySettings } from "./features/oversight/ActivitySettings";
+import { AiWorkforceSettings } from "./features/oversight/AiWorkforceSettings";
 import { SystemSettings } from "./features/oversight/SystemSettings";
 import { MembersSettings } from "./features/settings/MembersSettings";
 import { SettingsLayout } from "./features/settings/SettingsLayout";
@@ -137,6 +138,7 @@ function AuthedRoutes() {
             <Route path="feedback" element={<FeedbackSettings />} />
             <Route path="emergency" element={<EmergencySettings />} />
             <Route path="activity" element={<ActivitySettings />} />
+            <Route path="ai-workforce" element={<AiWorkforceSettings />} />
             <Route path="system" element={<SystemSettings />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -166,3 +168,6 @@ export function App() {
     </ErrorBoundary>
   );
 }
+
+
+

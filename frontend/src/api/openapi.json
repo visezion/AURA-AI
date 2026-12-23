@@ -266,6 +266,52 @@
     "title": "AgentDirectoryEntry",
     "type": "object"
    },
+   "AgentPerformance": {
+    "properties": {
+     "agents": {
+      "items": {
+       "$ref": "#/components/schemas/AgentScorecard"
+      },
+      "title": "Agents",
+      "type": "array"
+     },
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "period_end": {
+      "format": "date-time",
+      "title": "Period End",
+      "type": "string"
+     },
+     "period_start": {
+      "format": "date-time",
+      "title": "Period Start",
+      "type": "string"
+     },
+     "product_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Id"
+     }
+    },
+    "required": [
+     "days",
+     "product_id",
+     "period_start",
+     "period_end",
+     "agents"
+    ],
+    "title": "AgentPerformance",
+    "type": "object"
+   },
    "AgentRoutePin": {
     "properties": {
      "expected_version": {
@@ -493,6 +539,190 @@
      "asset_ids"
     ],
     "title": "AgentRunSummary",
+    "type": "object"
+   },
+   "AgentScorecard": {
+    "properties": {
+     "agent_key": {
+      "title": "Agent Key",
+      "type": "string"
+     },
+     "avg_steps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Avg Steps"
+     },
+     "blocked": {
+      "title": "Blocked",
+      "type": "integer"
+     },
+     "blocked_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blocked Rate"
+     },
+     "cancelled": {
+      "title": "Cancelled",
+      "type": "integer"
+     },
+     "completion_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Completion Rate"
+     },
+     "consumption": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConsumptionMetrics"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "downstream": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DownstreamMetrics"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "failure_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failure Rate"
+     },
+     "finished": {
+      "title": "Finished",
+      "type": "integer"
+     },
+     "human": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HumanMetrics"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "in_progress": {
+      "title": "In Progress",
+      "type": "integer"
+     },
+     "median_seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Median Seconds"
+     },
+     "p90_seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P90 Seconds"
+     },
+     "qa": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QaMetrics"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "runs": {
+      "title": "Runs",
+      "type": "integer"
+     },
+     "succeeded": {
+      "title": "Succeeded",
+      "type": "integer"
+     },
+     "suggestions": {
+      "items": {
+       "$ref": "#/components/schemas/Suggestion"
+      },
+      "title": "Suggestions",
+      "type": "array"
+     },
+     "top_error_codes": {
+      "items": {
+       "$ref": "#/components/schemas/TopCount"
+      },
+      "title": "Top Error Codes",
+      "type": "array"
+     },
+     "trend": {
+      "$ref": "#/components/schemas/Trend"
+     }
+    },
+    "required": [
+     "agent_key",
+     "runs",
+     "finished",
+     "succeeded",
+     "failed",
+     "blocked",
+     "cancelled",
+     "in_progress",
+     "completion_rate",
+     "failure_rate",
+     "blocked_rate",
+     "top_error_codes",
+     "median_seconds",
+     "p90_seconds",
+     "avg_steps",
+     "consumption",
+     "qa",
+     "human",
+     "downstream",
+     "trend",
+     "suggestions"
+    ],
+    "title": "AgentScorecard",
     "type": "object"
    },
    "AgentTarget": {
@@ -2091,6 +2321,66 @@
     "title": "ConsentView",
     "type": "object"
    },
+   "ConsumptionMetrics": {
+    "properties": {
+     "cost_certain": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cost Certain"
+     },
+     "cost_estimate_usd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cost Estimate Usd"
+     },
+     "input_tokens": {
+      "title": "Input Tokens",
+      "type": "integer"
+     },
+     "mix": {
+      "items": {
+       "$ref": "#/components/schemas/ModelMixEntry"
+      },
+      "title": "Mix",
+      "type": "array"
+     },
+     "output_tokens": {
+      "title": "Output Tokens",
+      "type": "integer"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     },
+     "requests_without_cost": {
+      "title": "Requests Without Cost",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "requests",
+     "input_tokens",
+     "output_tokens",
+     "cost_estimate_usd",
+     "cost_certain",
+     "requests_without_cost",
+     "mix"
+    ],
+    "title": "ConsumptionMetrics",
+    "type": "object"
+   },
    "CrawlOptions": {
     "additionalProperties": false,
     "properties": {
@@ -2197,6 +2487,31 @@
      "limits_known"
     ],
     "title": "DiscoveredModel",
+    "type": "object"
+   },
+   "DownstreamMetrics": {
+    "properties": {
+     "published_assets": {
+      "title": "Published Assets",
+      "type": "integer"
+     },
+     "tracked_clicks": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tracked Clicks"
+     }
+    },
+    "required": [
+     "published_assets",
+     "tracked_clicks"
+    ],
+    "title": "DownstreamMetrics",
     "type": "object"
    },
    "EditBody": {
@@ -3981,6 +4296,29 @@
     "title": "HealthView",
     "type": "object"
    },
+   "HumanMetrics": {
+    "properties": {
+     "approved": {
+      "title": "Approved",
+      "type": "integer"
+     },
+     "awaiting_decision": {
+      "title": "Awaiting Decision",
+      "type": "integer"
+     },
+     "rejected": {
+      "title": "Rejected",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "approved",
+     "rejected",
+     "awaiting_decision"
+    ],
+    "title": "HumanMetrics",
+    "type": "object"
+   },
    "IdentityPrincipal": {
     "description": "Verified external identity only; it contains no application permissions.",
     "properties": {
@@ -5310,6 +5648,43 @@
      "collected_at"
     ],
     "title": "MetricsView",
+    "type": "object"
+   },
+   "ModelMixEntry": {
+    "properties": {
+     "connector_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Connector Type"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "connector_type",
+     "model",
+     "requests"
+    ],
+    "title": "ModelMixEntry",
     "type": "object"
    },
    "ModelSpec-Input": {
@@ -7108,6 +7483,42 @@
     "title": "PublicationView",
     "type": "object"
    },
+   "QaMetrics": {
+    "properties": {
+     "evaluated": {
+      "title": "Evaluated",
+      "type": "integer"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "passed": {
+      "title": "Passed",
+      "type": "integer"
+     },
+     "top_reasons": {
+      "items": {
+       "$ref": "#/components/schemas/TopCount"
+      },
+      "title": "Top Reasons",
+      "type": "array"
+     },
+     "warned": {
+      "title": "Warned",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "evaluated",
+     "passed",
+     "warned",
+     "failed",
+     "top_reasons"
+    ],
+    "title": "QaMetrics",
+    "type": "object"
+   },
    "QualityTarget": {
     "enum": [
      "economy",
@@ -7143,6 +7554,38 @@
      "oldest_queued_seconds"
     ],
     "title": "QueueHealth",
+    "type": "object"
+   },
+   "RateTrend": {
+    "properties": {
+     "delta": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Delta"
+     },
+     "previous": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previous"
+     }
+    },
+    "required": [
+     "previous",
+     "delta"
+    ],
+    "title": "RateTrend",
     "type": "object"
    },
    "Reason": {
@@ -8382,6 +8825,49 @@
     "title": "SubscribeRequest",
     "type": "object"
    },
+   "Suggestion": {
+    "properties": {
+     "agent_key": {
+      "title": "Agent Key",
+      "type": "string"
+     },
+     "evidence": {
+      "additionalProperties": true,
+      "title": "Evidence",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "rule": {
+      "title": "Rule",
+      "type": "string"
+     },
+     "severity": {
+      "enum": [
+       "attention",
+       "info"
+      ],
+      "title": "Severity",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "agent_key",
+     "rule",
+     "severity",
+     "text",
+     "evidence"
+    ],
+    "title": "Suggestion",
+    "type": "object"
+   },
    "SupportAccessRequest": {
     "properties": {
      "duration_minutes": {
@@ -9128,6 +9614,58 @@
      "created_by_me"
     ],
     "title": "TokenView",
+    "type": "object"
+   },
+   "TopCount": {
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "count"
+    ],
+    "title": "TopCount",
+    "type": "object"
+   },
+   "Trend": {
+    "properties": {
+     "completion_rate": {
+      "$ref": "#/components/schemas/RateTrend"
+     },
+     "failure_rate": {
+      "$ref": "#/components/schemas/RateTrend"
+     },
+     "median_seconds": {
+      "$ref": "#/components/schemas/RateTrend"
+     },
+     "previous_runs": {
+      "title": "Previous Runs",
+      "type": "integer"
+     },
+     "runs_delta": {
+      "title": "Runs Delta",
+      "type": "integer"
+     },
+     "tokens": {
+      "$ref": "#/components/schemas/RateTrend"
+     }
+    },
+    "required": [
+     "previous_runs",
+     "runs_delta",
+     "completion_rate",
+     "failure_rate",
+     "median_seconds",
+     "tokens"
+    ],
+    "title": "Trend",
     "type": "object"
    },
    "UrlParam": {
@@ -15112,6 +15650,88 @@
     "summary": "Revoke Token",
     "tags": [
      "access-tokens"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/agent-performance": {
+   "get": {
+    "operationId": "agent_performance_api_v1_tenants__tenant_id__workspaces__workspace_id__agent_performance_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 90,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "product_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Product Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentPerformance"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Agent Performance",
+    "tags": [
+     "oversight"
     ]
    }
   },

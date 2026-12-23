@@ -2,6 +2,10 @@
 
 Last updated: 2026-12-23
 
+## Agent performance (2026-12-23)
+
+`GET .../agent-performance` and Settings > AI workforce score each agent from recorded runs, `ai_requests` (via `agent_runs.gateway_request_ids`), content QA, approvals, publications and tracked clicks. Unrecorded data is `null` / "Not recorded". Suggestions are fixed rules in `backend/app/ops/performance.py` and are advisory text only. No migration was added (dismissal of suggestions was deliberately not built). Details: `AGENT_PERFORMANCE.md`.
+
 ## Current state
 
 AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and verified tenancy, identity/RBAC, entitlement and product-registration kernels. Phase 5 is complete, so verified completion is 6%. AURA-007, AURA-012, AURA-013, AURA-014 and AURA-016 are complete; AURA-017 is in Testing and AURA-018 is in progress.

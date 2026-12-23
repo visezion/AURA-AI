@@ -8,6 +8,7 @@ Foundation, tenancy, identity, metering, product lifecycle, AI Gateway and platf
 |---|---|---|---|
 | AI | AI brains: tenant API keys, provider catalog, per-agent brains, spend cap | Implemented; live-tested | Live suite 564 passed (2026-12-23); real Ollama brain used on the server |
 | AI | Zero-click bundled local brain (self-host): automatic "Local AI (Ollama)" provider per organization | Implemented; live-tested | 7 unit + 7 PostgreSQL tests incl. cross-tenant denial and unpinned routed content run (2026-12-31) |
+| Operations | Agent performance scorecards (AI workforce) with advisory suggestions | Implemented; live-tested | Unit + PostgreSQL tests incl. cross-tenant denial, Vitest "Not recorded" states (2026-12-23); no real agent history reviewed |
 | Integrations | Personal access tokens and AURA MCP server | Implemented; server-tested | 9 live + 53 unit tests; MCP e2e on the server (2026-12-23); real external clients untested |
 | Beta | Private beta waitlist (public form, double opt-in when a platform sender exists, admin review, erasure/export) | Implemented; live-tested | `docs/BETA.md`; 13 PostgreSQL tests, 9 unit tests, Vitest; real SMTP delivery unverified (fake transport only) |
 | Beta | In-app feedback and issue reports (tenant-owned, triage workflow, support-grant gated content for platform admins) | Implemented; live-tested | Cross-tenant denial in API and RLS; export and cascade deletion tested |
