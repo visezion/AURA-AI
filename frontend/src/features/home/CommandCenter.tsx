@@ -10,6 +10,7 @@ import { analyticsKeys, rangeDays, useSites, type SiteSummary } from "../analyti
 import { ApprovalsCard } from "./ApprovalsCard";
 import { canWriteContent } from "../content/logic";
 import { InboxCard } from "../social/InboxCard";
+import { RecentRunsCard } from "../oversight/AgentRuns";
 import { useEmergencyStops } from "../settings/EmergencySettings";
 
 function Stat({ label, to, query, render, hint }: { label: string; to: string; query: { isPending: boolean; isError: boolean; data: unknown }; render: (data: never) => ReactNode; hint?: string }) {
@@ -103,12 +104,7 @@ export function CommandCenter() {
           )}
         </Card>
         <Card title="Recent agent runs" className="wide">
-          <p className="muted">Agent run history is not reported to this console yet, so nothing is shown here.</p>
-          <div className="quick-links">
-            <Link className="chip-link" to="/agents">AI Agents</Link>
-            <Link className="chip-link" to="/content">Content Studio</Link>
-            <Link className="chip-link" to="/campaigns">Campaigns</Link>
-          </div>
+          <RecentRunsCard />
         </Card>
       </div>
       <h2 className="mc-section">At a glance</h2>

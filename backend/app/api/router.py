@@ -19,6 +19,7 @@ from app.api.routes.identity import router as identity_router
 from app.api.routes.knowledge import router as knowledge_router
 from app.api.routes.members import router as members_router
 from app.api.routes.organizations import router as organizations_router
+from app.api.routes.oversight import router as oversight_router
 from app.api.routes.products import router as products_router
 from app.api.routes.publishing import router as publishing_router
 from app.api.routes.research import router as research_router
@@ -43,6 +44,7 @@ api_router.include_router(email_public_router)
 api_router.include_router(billing_router)
 api_router.include_router(admin_router)
 api_router.include_router(support_access_router)
+api_router.include_router(oversight_router)
 api_router.include_router(content_router)
 api_router.include_router(knowledge_router)
 api_router.include_router(publishing_router)

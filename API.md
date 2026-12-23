@@ -66,6 +66,15 @@ Personal and service API keys are hashed at rest, shown once, scoped, expiring w
 
 `POST|GET /tenants/{t}/workspaces/{w}/access-tokens`, `DELETE .../access-tokens/{id}` (browser session only; a token can never manage tokens). Create `{name, role: viewer|operator|admin, scopes[], expires_in_days 1-365}` returns the `aura_pat_...` secret exactly once (`Cache-Control: no-store`). Role is capped at the creator's role; viewer tokens may only hold read scopes; 25 active tokens per user per workspace. `Authorization: Bearer aura_pat_...` is accepted on an allow-listed set of workspace routes only (default deny; see `app/core/access_tokens.py`) and on `POST /mcp`. Error codes: 401 `invalid_access_token|access_token_revoked|access_token_expired`, 403 `token_route_denied|token_scope_denied`, 429 `rate_limited`. `POST /tenants/{t}/workspaces/{w}/products/{p}/content/external-draft` stores externally authored text as a draft with `external_agent:<token name>` provenance. See [docs/MCP.md](docs/MCP.md).
 
+### Agent runs, audit trail and workspace health
+
+All under `/tenants/{t}/workspaces/{w}`; lists use `X-Next-Cursor` keyset pagination.
+
+- `GET agent-runs?agent_key&status&product_id&since&limit&cursor` (viewer+; access tokens with read scope) lists runs newest first with produced `asset_ids`. `GET agent-run-stats?days` returns per-agent counts. `GET agent-runs/{id}` is unchanged.
+- `GET audit-events?scope=workspace|tenant&action=<prefix>&q&actor_user_id&resource_type&resource_id&from&to` (admin/owner, never tokens) returns events with actor name/email (members only) and `via_token_id/via_token_name`. `GET audit-events/export` returns CSV (max 10,000 rows, formula-leading cells prefixed with `'`) and records `audit.exported`.
+- `GET|PUT audit-retention` (read: admin/owner; write: owner). `{retention_days: 90-3650|null, expected_version}`; null keeps forever (default). Writes record `audit.retention_changed`. A beat task purges expired events through a narrow SECURITY DEFINER function and records `audit.retention_purged`; `audit.retention_*` evidence is never purged.
+- `GET health` (operator+) returns emergency stops, dependency readiness, AI providers with 24h uptime and recent check history, channel status, job counts by state, recent failed jobs (no payloads) and the 24h agent-run failure rate. Providers are also probed on a schedule (`AURA_AI_HEALTH_PROBE_*`), health endpoint only, no generation.
+
 ## Webhooks
 
 Outbound webhooks use versioned event envelopes, unique event IDs, timestamps, tenant-specific signing secrets, bounded retries and delivery logs. Secrets rotate with overlap. Receivers can deduplicate by event ID.

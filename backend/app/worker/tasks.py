@@ -131,6 +131,35 @@ def sweep_campaigns_task() -> int:
     return asyncio.run(_run())
 
 
+@celery_app.task(name="aura.purge_audit")
+def purge_audit_task() -> int:
+    from app.ops.retention import purge_expired_audit
+
+    async def _run() -> int:
+        async with _runtime() as (session_factory, _):
+            return await purge_expired_audit(session_factory)
+
+    return asyncio.run(_run())
+
+
+@celery_app.task(name="aura.probe_provider_health")
+def probe_provider_health_task() -> int:
+    from app.gateway.health_probe import sweep_provider_health
+    from app.knowledge.embedding import gateway_runtime
+
+    async def _run() -> int:
+        settings = get_settings()
+        if not settings.ai_health_probe_enabled:
+            return 0
+        async with _runtime() as (session_factory, _):
+            async with gateway_runtime(settings) as runtime:
+                return await sweep_provider_health(
+                    session_factory, settings, runtime, SecretStore()
+                )
+
+    return asyncio.run(_run())
+
+
 @celery_app.task(name="aura.billing_grace_sweep")
 def billing_grace_sweep_task() -> int:
     from app.billing.sweeper import expire_grace

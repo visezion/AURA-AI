@@ -5,6 +5,7 @@ import { useAuth, useIdentity } from "../auth/AuthProvider";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { useAdminProbe } from "../features/admin/api";
 import { AnnouncementBanner } from "../features/announcements/AnnouncementBanner";
+import { HealthIndicator } from "../features/oversight/HealthIndicator";
 import { ActivateDialog, useEmergencyStops } from "../features/settings/EmergencySettings";
 import { SegmentedControl } from "../components/ui";
 import { CommandPalette } from "./CommandPalette";
@@ -141,6 +142,7 @@ export function AppShell() {
           <button type="button" className="btn btn-secondary search-btn" onClick={() => setPalette(true)} aria-label="Jump to a page" aria-keyshortcuts="Control+K Meta+K">
             <Search size={16} aria-hidden="true" /><span className="label-text hide-sm">Jump to...</span><kbd className="hide-sm" aria-hidden="true">Ctrl K</kbd>
           </button>
+          <HealthIndicator />
           <EmergencyControl />
           <UserMenu />
         </header>

@@ -31,6 +31,8 @@ celery_app.conf.update(
             "schedule": float(settings.social_sync_interval_seconds),
         },
         "sweep-campaigns": {"task": "aura.sweep_campaigns", "schedule": 300.0},
+        "purge-expired-audit-events": {"task": "aura.purge_audit", "schedule": 900.0},
+        "probe-ai-provider-health": {"task": "aura.probe_provider_health", "schedule": 300.0},
         # Placeholder: domain schedules (analytics sync, usage rollups, retention) register here.
     },
 )

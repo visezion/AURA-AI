@@ -131,6 +131,18 @@ details > summary { cursor: pointer; min-height: 32px; display: flex; align-item
 }
 .mc-section { margin: 2rem 0.25rem 0.9rem; font-size: 1.15rem; color: var(--muted); font-weight: 650; }
 .menu-pop .seg { justify-self: start; }
+
+/* Oversight: run feed, system health flag, provider sparkline */
+.run-feed { display: grid; gap: 0.65rem; margin: 0 0 0.9rem; }
+.run-feed li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.75rem; align-items: center; }
+@media (max-width: 640px) { .run-feed li { grid-template-columns: auto 1fr; } .run-feed li > :nth-child(n + 3) { grid-column: 2; } }
+.health-flag { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; padding: 0 0.9rem; border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--warning-soft); color: var(--warning); font-weight: 650; font-size: 0.9rem; text-decoration: none; }
+.health-flag:hover { background: var(--glass-strong); }
+.provider-health { padding: 0.75rem 0; border-top: 1px solid var(--border); }
+.provider-health:first-child { border-top: 0; padding-top: 0; }
+.provider-health-head { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; }
+.sparkline { margin: 0.5rem 0 0; max-width: 360px; }
+.sparkline svg { width: 100%; height: 36px; display: block; }
 [role="dialog"] .plain .chip-link { width: 100%; }
 .empty.glass { border-radius: var(--r-xl); margin: 2rem auto; max-width: 560px; padding: 2.5rem 1.5rem; }
 

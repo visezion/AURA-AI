@@ -143,6 +143,7 @@ _RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("GET", rf"products/{_U}/competitors", _READ),
     ("POST", rf"products/{_U}/research/runs", ("research:run",)),
     ("POST", rf"products/{_U}/content/(generate|external-draft)", ("content:write",)),
+    ("GET", r"agent-runs", _READ),
     ("GET", rf"agent-runs/{_U}", _READ),
     ("GET", r"content", _READ),
     ("GET", rf"content/{_U}", _READ),

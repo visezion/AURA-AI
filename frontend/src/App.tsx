@@ -31,6 +31,8 @@ import { ConnectionsPage } from "./features/settings/connections/ConnectionsPage
 import { AccessTokensSettings } from "./features/settings/AccessTokensSettings";
 import { AiSettings } from "./features/settings/AiSettings";
 import { EmergencySettings } from "./features/settings/EmergencySettings";
+import { ActivitySettings } from "./features/oversight/ActivitySettings";
+import { SystemSettings } from "./features/oversight/SystemSettings";
 import { MembersSettings } from "./features/settings/MembersSettings";
 import { SettingsLayout } from "./features/settings/SettingsLayout";
 import { WorkspacesSettings } from "./features/settings/WorkspacesSettings";
@@ -120,6 +122,8 @@ function AuthedRoutes() {
             <Route path="support-access" element={<SupportAccessSettings />} />
             <Route path="access-tokens" element={<AccessTokensSettings />} />
             <Route path="emergency" element={<EmergencySettings />} />
+            <Route path="activity" element={<ActivitySettings />} />
+            <Route path="system" element={<SystemSettings />} />
           </Route>
           {NOT_AVAILABLE.map((m) => <Route key={m.key} path={m.path.slice(1)} element={<NotAvailable module={m} />} />)}
           <Route path="*" element={<Navigate to="/" replace />} />

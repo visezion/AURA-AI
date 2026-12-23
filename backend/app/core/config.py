@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     ai_max_failover_providers: int = Field(default=3, ge=1, le=10)
     ai_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)
     ai_circuit_open_seconds: int = Field(default=30, ge=1, le=3600)
+    # Scheduled provider health probes (health endpoint only, never generation: zero cost).
+    ai_health_probe_enabled: bool = True
+    ai_health_probe_interval_seconds: int = Field(default=900, ge=60, le=86400)
+    ai_health_probe_batch: int = Field(default=50, ge=1, le=500)
+    ai_health_probe_concurrency: int = Field(default=4, ge=1, le=16)
+    ai_health_history_days: int = Field(default=30, ge=1, le=365)
     ai_allowance_max_age_seconds: int = Field(default=3600, ge=60, le=604800)
     # --- durable jobs (ADR-005) ---
     celery_broker_url: str | None = None
