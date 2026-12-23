@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from starlette.datastructures import MutableHeaders
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -43,6 +44,35 @@ def client_ip(scope: Scope, *, trust_forwarded_for: bool) -> str:
     return client[0] if client else "unknown"
 
 
+ROUTE_TEMPLATE_STATE_KEY = "aura_route_template"
+
+
+def record_route_template(request: Request) -> None:
+    """App-wide dependency: publish the matched route template to outer middleware.
+
+    Routing stores ``scope["route"]`` on a copied scope the outer middleware never sees, but
+    ``scope["state"]`` is shared by reference across those copies.
+    """
+    route_path = getattr(request.scope.get("route"), "path_format", None)
+    if not route_path:
+        return
+    # route.path_format is relative to its included router (FastAPI keeps routers nested), so
+    # rebuild the prefix from the raw path, putting {name} back for any path-parameter value.
+    raw = [seg for seg in request.scope.get("path", "").split("/") if seg]
+    tail = [seg for seg in route_path.split("/") if seg]
+    by_value = {str(v): k for k, v in (request.scope.get("path_params") or {}).items()}
+    head = raw[: len(raw) - len(tail)]
+    prefix = [f"{{{by_value[seg]}}}" if seg in by_value else seg for seg in head]
+    template = "/" + "/".join(prefix + tail)
+    request.scope.setdefault("state", {})[ROUTE_TEMPLATE_STATE_KEY] = template
+
+
+def _route_template(scope: Scope) -> str:
+    """Low-cardinality route label for metrics and access logs (never the raw path)."""
+    recorded = (scope.get("state") or {}).get(ROUTE_TEMPLATE_STATE_KEY)
+    return recorded or getattr(scope.get("route"), "path", None) or "unmatched"
+
+
 class RequestContextMiddleware:
     """Honors/emits X-Request-ID, records HTTP metrics and one access log line per request."""
 
@@ -59,6 +89,7 @@ class RequestContextMiddleware:
         token = request_id_var.set(request_id)
         started = time.perf_counter()
         status_holder = {"status": 500}
+        scope.setdefault("state", {})  # shared by reference with inner scope copies
 
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -70,7 +101,7 @@ class RequestContextMiddleware:
             await self.app(scope, receive, send_wrapper)
         finally:
             elapsed = time.perf_counter() - started
-            route = getattr(scope.get("route"), "path", None) or "unmatched"
+            route = _route_template(scope)
             method = scope["method"]
             if scope["path"] != "/metrics":
                 HTTP_REQUESTS.labels(method, route, str(status_holder["status"])).inc()

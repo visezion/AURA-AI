@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -21,6 +21,7 @@ from app.core.middleware import (
     RateLimitMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
+    record_route_template,
 )
 from app.email.errors import EmailError
 
@@ -40,6 +41,8 @@ app = FastAPI(
     docs_url="/docs" if settings.environment != "production" else None,
     redoc_url=None,
     lifespan=lifespan,
+    # Publishes the matched route template to the access log / metrics middleware.
+    dependencies=[Depends(record_route_template)],
 )
 # Added innermost-first: rate limit -> CORS -> security headers -> request context (outermost).
 app.add_middleware(RateLimitMiddleware, settings=settings)

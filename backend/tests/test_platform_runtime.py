@@ -359,3 +359,25 @@ def test_platform_migration_enables_forced_rls_and_chains_correctly() -> None:
     assert source.count("FORCE ROW LEVEL SECURITY") == 1  # helper applied to every table
     assert '_tenant_policy("jobs")' in source and '_tenant_policy("stored_objects")' in source
     assert "SET search_path = public, pg_temp" in source
+
+
+def test_access_log_and_metrics_use_the_route_template_not_unmatched(caplog) -> None:
+    """Outer middleware must see the matched route template (low-cardinality label)."""
+    import logging
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    http_logger = logging.getLogger("aura.http")
+    http_logger.addHandler(caplog.handler)  # the access logger may not propagate to root
+    with caplog.at_level(logging.INFO, logger="aura.http"):
+        client = TestClient(app)
+        client.get("/api/v1/health/live")
+        client.get("/api/v1/tenants/00000000-0000-0000-0000-000000000000/ai-policy")
+        client.get("/definitely/not/a/route")
+    http_logger.removeHandler(caplog.handler)
+    routes = [r.route for r in caplog.records if getattr(r, "route", None)]
+    assert "/api/v1/health/live" in routes
+    assert "/api/v1/tenants/{tenant_id}/ai-policy" in routes  # the template, not the raw path
+    assert routes[-1] == "unmatched"
