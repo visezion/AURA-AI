@@ -1,0 +1,34 @@
+# Reverse proxy with automatic Let's Encrypt/ZeroSSL certificates (ADR-016).
+# AURA_DOMAIN must resolve to this host with ports 80/443 reachable for ACME.
+{$AURA_DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 30MB
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	# Metrics and API docs are never exposed publicly.
+	@internal path /metrics /metrics/* /docs /openapi.json
+	respond @internal 404
+
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			# Overwrite (not append to) any client-supplied forwarding header.
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

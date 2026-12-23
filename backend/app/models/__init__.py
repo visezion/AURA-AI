@@ -14,6 +14,15 @@ from app.models.commerce import (
     UsageEvent,
 )
 from app.models.lifecycle import Invitation, ProductProfile
+from app.models.platform import (
+    EmergencyStop,
+    FeatureFlag,
+    Job,
+    JobStatus,
+    ScanStatus,
+    StopCapability,
+    StoredObject,
+)
 from app.models.products import AuditEvent, Product, ProductStatus
 from app.models.tenancy import (
     Membership,
@@ -30,9 +39,13 @@ __all__ = [
     "AIRequest",
     "Base",
     "AuditEvent",
+    "EmergencyStop",
     "EntitlementDefinition",
     "EntitlementOverride",
     "Invitation",
+    "FeatureFlag",
+    "Job",
+    "JobStatus",
     "LimitMode",
     "Membership",
     "MembershipRole",
@@ -45,6 +58,9 @@ __all__ = [
     "ProductProfile",
     "ProductStatus",
     "QuotaReservation",
+    "ScanStatus",
+    "StopCapability",
+    "StoredObject",
     "ReservationStatus",
     "Subscription",
     "SubscriptionStatus",

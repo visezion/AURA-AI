@@ -23,3 +23,14 @@ Declare incident and freeze unsafe writes; identify a clean recovery point; rest
 
 Tenant export/deletion and backup retention may conflict; the applicable policy and delayed backup expiry must be documented. Exact commands, owners and evidence locations will be added when the deployment profile is implemented.
 
+## Backup and restore tooling (implemented, unexercised)
+
+Scripts under `infrastructure/backup/` run from the repository root on the Compose host:
+
+| Script | Purpose |
+|---|---|
+| `pg_backup.sh [dir]` | `pg_dump --format=custom` of the live database, SHA-256 file and `pg_restore --list` integrity check. |
+| `pg_restore_verify.sh <dump>` | Restores into a scratch database (never the live one), prints the Alembic revision, tenant counts, forced-RLS table count and policy count, fails if RLS did not survive, then drops the scratch database. |
+| `objects_backup.sh [dir]` | Archives the `object-data` volume (local adapter) or mirrors the S3 bucket with the AWS CLI (`AURA_STORAGE_BACKEND=s3`), with checksums. |
+
+Operating rules: schedule `pg_backup.sh` at least daily to meet the 24-hour recovery point; run `pg_restore_verify.sh` after every backup in staging and at least weekly in production; encrypt archives and copy them off-host before counting them as backups; take object backups in the same window as database backups so `stored_objects` rows and blobs stay consistent (rows whose blob is missing fail closed as unservable). Tenant deletion removes rows by cascade and blobs through `StoragePort.delete_prefix("t/{tenant}/")`; backups retain the data until expiry per the retention policy. No restore drill has been run; the RPO/RTO targets stay unproven until one is recorded.

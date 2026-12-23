@@ -1,0 +1,72 @@
+"""Celery tasks. Each delivery builds its own engine and Valkey client: asyncio.run creates a
+fresh event loop per task and pooled async connections must not outlive their loop."""
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from uuid import UUID
+
+from celery.signals import worker_ready
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+import app.worker.handlers  # noqa: F401 - registers handlers
+from app.core.config import get_settings
+from app.core.jobs import execute_job, sweep_stale_jobs
+from app.core.logging import configure_logging
+from app.worker.celery_app import celery_app
+
+logger = logging.getLogger("aura.worker")
+
+
+@asynccontextmanager
+async def _runtime() -> AsyncIterator[tuple[async_sessionmaker[AsyncSession], Redis]]:
+    settings = get_settings()
+    engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    redis = Redis.from_url(
+        settings.valkey_url, decode_responses=True, socket_connect_timeout=2, socket_timeout=5
+    )
+    try:
+        yield async_sessionmaker(engine, expire_on_commit=False), redis
+    finally:
+        await redis.aclose()
+        await engine.dispose()
+
+
+@worker_ready.connect
+def _on_worker_ready(**_: object) -> None:
+    settings = get_settings()
+    configure_logging(settings.log_level, json_logs=settings.log_json)
+    if settings.worker_metrics_port:
+        from prometheus_client import start_http_server
+
+        from app.core.metrics import REGISTRY
+
+        start_http_server(settings.worker_metrics_port, registry=REGISTRY)
+
+
+@celery_app.task(name="aura.run_job", acks_late=True)
+def run_job_task(job_id: str, tenant_id: str, workspace_id: str) -> str:
+    async def _run() -> str:
+        async with _runtime() as (session_factory, redis):
+            return await execute_job(
+                UUID(job_id),
+                UUID(tenant_id),
+                UUID(workspace_id),
+                session_factory=session_factory,
+                redis=redis,
+                settings=get_settings(),
+            )
+
+    return asyncio.run(_run())
+
+
+@celery_app.task(name="aura.sweep_jobs")
+def sweep_jobs_task() -> int:
+    async def _run() -> int:
+        async with _runtime() as (session_factory, _):
+            return await sweep_stale_jobs(session_factory, get_settings())
+
+    return asyncio.run(_run())

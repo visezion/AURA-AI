@@ -24,3 +24,10 @@ Tenant dashboards expose only that tenant's operational data. Platform dashboard
 
 No production deployment is approved until owners, alert routes, runbooks and rollback criteria are assigned.
 
+## Platform runtime controls (implemented)
+
+- Emergency stop: `GET/POST/DELETE /api/v1/tenants/{tenant}/emergency-stop` (tenant owner/admin, audited, `Idempotency-Key` required on mutations). Capabilities: `all`, `publishing`, `ai`, `jobs`. Platform-wide stops are rows with a null tenant inserted by the database owner role (`INSERT INTO emergency_stops (id, tenant_id, capability, reason) VALUES (gen_random_uuid(), NULL, 'all', '...')`); tenants cannot create or release them. Workers re-check stops before every job and postpone (not fail) stopped jobs; an unreadable stop state counts as stopped.
+- Jobs: `jobs` table status is the source of truth; dead-lettered jobs stay inspectable in place. Beat runs `aura.sweep_jobs` every `AURA_JOBS_SWEEP_INTERVAL_SECONDS`. Run exactly one `beat` instance. Per-tenant concurrency cap: `AURA_JOBS_TENANT_CONCURRENCY`.
+- Metrics: `/metrics` is disabled unless `AURA_METRICS_ENABLED=true`, answers 404 to peers outside `AURA_METRICS_ALLOWED_NETWORKS` (default loopback) unless the `AURA_METRICS_BEARER_TOKEN` is presented, and is blocked by the production Caddyfile. Labels never include tenant or user identifiers. Workers expose their registry on `AURA_WORKER_METRICS_PORT` (internal network only).
+- Rate limiting: Valkey token bucket per client IP and route class (`read`, `write`, `auth`) with `AURA_RATE_LIMIT_*_PER_MINUTE`; 429 with `Retry-After`. If Valkey is unreachable: development fails open; production returns 503 for mutating requests and keeps serving reads. Health endpoints and `/metrics` are exempt.
+- Logs are JSON on stdout with `request_id` (honors/emits `X-Request-ID`) and redact bearer tokens, JWTs and secret-named fields.

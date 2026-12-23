@@ -117,12 +117,31 @@ Status date: 2026-12-22
 - Status: Accepted
 - Decision: Cloud SaaS, self-hosted and private enterprise share artifacts. Registration, billing, platform administration, domains and integrations are selected by validated server configuration and audited feature flags; security controls are not client-toggleable.
 
+### ADR-015 — SeaweedFS is the default self-hosted S3 backend; the port stays provider-neutral
+
+- Status: Accepted (2026-12-24); runtime verification pending
+- Decision: Production-capable deployments use the S3 adapter of the ADR-022 storage port against any S3-compatible service. The Compose `storage` profile ships SeaweedFS (Apache-2.0) as the recommended self-hosted default. MinIO (AGPLv3, community edition feature-reduced) and Garage (AGPLv3) are not bundled: they are used only over the network API and are not linked, but AGPL network-service obligations complicate redistribution of a commercial image set. Managed S3 or Ceph RGW remain valid. The local filesystem adapter is for development and single-host self-hosted use; cloud SaaS refuses it.
+- Consequence: Keys are server generated as `t/{tenant}/w/{workspace}/o/{random}`; objects are unservable until a malware verdict of `clean`; presigned URLs live at most 15 minutes. boto3 is pinned. Bucket policy must deny public access; backups use `infrastructure/backup/objects_backup.sh`.
+
+### ADR-016 — Caddy terminates TLS with automatic certificates
+
+- Status: Accepted (2026-12-24); not yet exercised against a public domain
+- Decision: Use Caddy 2 (Apache-2.0) in `docker-compose.prod.yml` for TLS, HTTP/3, request-body limits and header hygiene. It overwrites `X-Forwarded-For`, hides `/metrics` and `/docs`, and is the only published service. Traefik/nginx remain replaceable because the API trusts only the rightmost forwarded address and only when `AURA_RATE_LIMIT_TRUST_FORWARDED_FOR` is set.
+- Consequence: Per-tenant custom domains need a later on-demand TLS design with ownership verification.
+
+### ADR-025 — Feature flags are config defaults plus audited database rows
+
+- Status: Accepted (2026-12-24); minimal implementation
+- Decision: A `feature_flags` table holds platform rows (null tenant, owner-role written) and tenant overrides. Resolution is tenant row, platform row, `AURA_FEATURE_FLAG_DEFAULTS`, then off; any evaluation error returns off. Tenant changes write audit events. Flags never gate security controls (authentication, RLS, rate limits, emergency stops). No external flag service is required.
+
+### ADR-026 — Durable jobs use a PostgreSQL outbox with Celery as transport
+
+- Status: Accepted (2026-12-24); crash/restart validation pending (ADR-005 gate remains)
+- Decision: The `jobs` table is the system of record; Celery messages carry only identifiers. Rows commit before publishing; a Beat sweeper re-publishes stale queued jobs and recovers jobs stuck running after a worker loss. Execution claims the row atomically, honors emergency stops (fail closed), enforces a per-tenant Valkey concurrency cap, and retries with bounded exponential backoff before dead-lettering.
+
 ## Open decisions
 
 | ID | Decision needed | Key questions |
 |---|---|---|
 | ADR-014 | Production secret backend | Select before live integration credentials |
-| ADR-015 | Object storage implementation | Select S3-compatible backend before media/document persistence; ADR-022 defines its contract |
-| ADR-016 | Reverse proxy and certificate automation | Select before staging internet exposure |
-| ADR-025 | Feature flag implementation | Select self-hostable backend before profile-specific features |
 
