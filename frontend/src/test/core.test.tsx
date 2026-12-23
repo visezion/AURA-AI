@@ -28,6 +28,34 @@ describe("api client", () => {
     expect((fn.mock.calls[1][1].headers as Record<string, string>)["X-CSRF-Token"]).toBeUndefined();
   });
 
+  it("refreshes the CSRF token once after csrf_denied and retries with the same Idempotency-Key", async () => {
+    setCsrfToken("stale");
+    const fn = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: { code: "csrf_denied" } }), { status: 403 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: "fresh" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "1" }), { status: 201 }));
+    vi.stubGlobal("fetch", fn);
+    await expect(api("POST", "/x", { body: { a: 1 } })).resolves.toEqual({ id: "1" });
+    expect(fn.mock.calls[1][0]).toBe("/api/v1/browser-session/me");
+    const first = fn.mock.calls[0][1].headers as Record<string, string>;
+    const retry = fn.mock.calls[2][1].headers as Record<string, string>;
+    expect(first["X-CSRF-Token"]).toBe("stale");
+    expect(retry["X-CSRF-Token"]).toBe("fresh");
+    expect(retry["Idempotency-Key"]).toBe(first["Idempotency-Key"]);
+  });
+
+  it("surfaces csrf_denied when the retry is denied again", async () => {
+    const denied = () => new Response(JSON.stringify({ detail: { code: "csrf_denied" } }), { status: 403 });
+    const fn = vi.fn()
+      .mockResolvedValueOnce(denied())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: "fresh" }), { status: 200 }))
+      .mockResolvedValueOnce(denied());
+    vi.stubGlobal("fetch", fn);
+    const err = await api("POST", "/x", { body: {} }).catch((e: unknown) => e);
+    expect((err as ApiError).code).toBe("csrf_denied");
+    expect(fn).toHaveBeenCalledTimes(3);
+  });
+
   it("maps error codes, 429 Retry-After and plan limits to friendly text", async () => {
     mockFetch(403, { detail: { code: "entitlement_exhausted" } });
     const err = await api("GET", "/x").catch((e: unknown) => e);

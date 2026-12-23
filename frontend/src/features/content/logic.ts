@@ -39,6 +39,10 @@ export const STATUS_TONE: Record<ContentStatus, "neutral" | "success" | "warning
 
 export type ContentAction = "edit" | "submit" | "approve" | "reject" | "archive" | "schedule";
 
+const EDITABLE: ContentStatus[] = ["draft", "in_review", "approved", "rejected"];
+/** Statuses where saving an edit moves the asset back to review (every editable status except draft/rejected is already past it). */
+export const editReturnsToReview = (status: ContentStatus) => status === "in_review" || status === "approved";
+
 const REVIEWERS = ["owner", "admin", "operator"];
 export const canReview = (role: string) => REVIEWERS.includes(role);
 export const canWriteContent = (role: string) => role !== "viewer";
@@ -47,7 +51,9 @@ export const canWriteContent = (role: string) => role !== "viewer";
 export function availableActions(status: ContentStatus, role: string): ContentAction[] {
   if (!canWriteContent(role)) return [];
   const out: ContentAction[] = [];
-  if (status === "draft" || status === "rejected") out.push("edit", "submit");
+  // Backend EDITABLE = draft, in_review, approved, rejected. An edit creates a new version and returns the asset to review.
+  if (EDITABLE.includes(status)) out.push("edit");
+  if (status === "draft" || status === "rejected") out.push("submit");
   if (status === "in_review" && canReview(role)) out.push("approve", "reject");
   if (status === "approved" && canReview(role)) out.push("schedule");
   if (status !== "archived" && status !== "published" && status !== "scheduled") out.push("archive");

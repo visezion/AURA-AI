@@ -15,6 +15,7 @@ from app.core.authorization import Permission, authorize_membership
 from app.core.config import Settings
 from app.core.entitlements import commit_reservation, reserve_quota
 from app.core.jobs import enqueue_job
+from app.core.pagination import Page, decode_time_id, make_page
 from app.core.tenancy import tenant_transaction
 from app.knowledge.github import parse_repo
 from app.knowledge.ingest import FILE_CONTENT_TYPES, JOB_TYPE
@@ -264,28 +265,43 @@ async def list_sources(
     tenant_id: UUID,
     workspace_id: UUID,
     product_id: UUID,
-) -> list[dict[str, Any]]:
+    *,
+    limit: int = LIST_LIMIT,
+    cursor: str | None = None,
+) -> Page:
     await authorize_membership(
         session, identity, tenant_id, workspace_id, Permission.WORKSPACE_READ
     )
+    after = decode_time_id(cursor)
     async with tenant_transaction(session, tenant_id, workspace_id):
         await _require_product(session, tenant_id, workspace_id, product_id)
         rows = (
             await session.execute(
                 text(
                     "SELECT s.id, s.kind, s.uri, s.title, s.status, s.error_code, "
-                    "s.last_ingested_at, s.version, "
+                    "s.last_ingested_at, s.version, s.created_at, "
                     "(SELECT count(*) FROM knowledge_documents d WHERE d.source_id = s.id) "
                     "AS document_count, "
                     "(SELECT count(*) FROM knowledge_chunks c WHERE c.source_id = s.id) "
                     "AS chunk_count FROM knowledge_sources s WHERE s.tenant_id = :t "
                     "AND s.workspace_id = :w AND s.product_id = :p "
-                    "ORDER BY s.created_at DESC, s.id LIMIT :n"
+                    "AND (CAST(:ca AS timestamptz) IS NULL OR (s.created_at, s.id) < "
+                    "(CAST(:ca AS timestamptz), CAST(:ci AS uuid))) "
+                    "ORDER BY s.created_at DESC, s.id DESC LIMIT :n"
                 ),
-                {"t": tenant_id, "w": workspace_id, "p": product_id, "n": LIST_LIMIT},
+                {
+                    "t": tenant_id,
+                    "w": workspace_id,
+                    "p": product_id,
+                    "ca": after[0] if after else None,
+                    "ci": after[1] if after else None,
+                    "n": limit + 1,
+                },
             )
         ).all()
-    return [dict(row._mapping) for row in rows]
+    return make_page(
+        rows, limit, [dict(row._mapping) for row in rows], lambda r: (r.created_at, r.id)
+    )
 
 
 async def refresh_source(

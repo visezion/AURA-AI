@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, workspacePath } from "../../api/client";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, apiList, workspacePath } from "../../api/client";
 import type { KnowledgeHit, KnowledgeSource, SourceKind } from "../../api/types";
 
 type Scope = { tenantId: string; workspaceId: string };
@@ -15,10 +15,13 @@ export function hasActiveSources(sources: KnowledgeSource[] | undefined): boolea
 }
 
 export function useSources(scope: Scope, productId: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: knowledgeKeys.sources(scope, productId),
-    queryFn: ({ signal }) => api<KnowledgeSource[]>("GET", `${base(scope, productId)}/sources`, { signal }),
-    refetchInterval: (query) => (hasActiveSources(query.state.data) ? 3000 : false),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => apiList<KnowledgeSource>(`${base(scope, productId)}/sources`, { signal, query: { limit: 50, cursor: pageParam } }),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    select: (data) => data.pages.flatMap((page) => page.items),
+    refetchInterval: (query) => (hasActiveSources(query.state.data?.pages.flatMap((page) => page.items)) ? 3000 : false),
   });
 }
 

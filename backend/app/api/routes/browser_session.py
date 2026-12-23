@@ -1,8 +1,9 @@
+import re
 import secrets
 from typing import Annotated
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -26,6 +27,18 @@ router = APIRouter(prefix="/browser-session", tags=["browser-session"])
 
 LOGIN_STATE_COOKIE = "aura_login_state"
 LOGIN_STATE_PATH = "/api/v1/browser-session/callback"
+LOGIN_RETURN_COOKIE = "aura_login_return"
+
+# Only these console paths may be resumed after sign-in. The pattern is deliberately narrow:
+# a single leading slash, URL-safe characters, no scheme, authority, backslash or dot segments.
+_RETURN_TO_PATTERN = re.compile(r"^/invite/[A-Za-z0-9_-]{8,200}$")
+
+
+def safe_return_to(value: str | None) -> str | None:
+    """Return the path when it is an allowed same-origin console path, else None (never raises)."""
+    if value and _RETURN_TO_PATTERN.fullmatch(value):
+        return value
+    return None
 
 
 def _new_database_session() -> AsyncSession:
@@ -79,6 +92,7 @@ def _require_origin(request: Request, service: BrowserSessionService) -> None:
 async def login(
     request: Request,
     service: Annotated[BrowserSessionService, Depends(get_browser_session_service)],
+    return_to: Annotated[str | None, Query(max_length=300)] = None,
 ) -> RedirectResponse:
     await service.enforce_rate_limit("login", request_context(request))
     url = await service.start()
@@ -94,6 +108,17 @@ async def login(
         samesite="lax",
         path=LOGIN_STATE_PATH,
     )
+    allowed = safe_return_to(return_to)
+    if allowed:
+        response.set_cookie(
+            LOGIN_RETURN_COOKIE,
+            allowed,
+            max_age=300,
+            httponly=True,
+            secure=cookie_secure(service.settings),
+            samesite="lax",
+            path=LOGIN_STATE_PATH,
+        )
     return response
 
 
@@ -105,6 +130,7 @@ async def callback(
     service: Annotated[BrowserSessionService, Depends(get_browser_session_service)],
     aura_login_state: Annotated[str | None, Cookie()] = None,
     aura_session: Annotated[str | None, Cookie()] = None,
+    aura_login_return: Annotated[str | None, Cookie()] = None,
 ) -> RedirectResponse:
     context = request_context(request)
     await service.enforce_rate_limit("callback", context)
@@ -112,9 +138,15 @@ async def callback(
         await service.sign_in_failed(context, "state_cookie_mismatch")
         raise HTTPException(400, detail={"code": "invalid_login_state"})
     session_id = await service.complete(state, code, context, previous_session_id=aura_session)
-    response = RedirectResponse(str(service.settings.browser_post_login_url), status_code=303)
+    destination = str(service.settings.browser_post_login_url)
+    resume = safe_return_to(aura_login_return)
+    if resume:
+        # urljoin with a validated absolute path keeps the configured scheme and host.
+        destination = urljoin(destination, resume)
+    response = RedirectResponse(destination, status_code=303)
     response.headers["Cache-Control"] = "no-store"
     response.delete_cookie(LOGIN_STATE_COOKIE, path=LOGIN_STATE_PATH)
+    response.delete_cookie(LOGIN_RETURN_COOKIE, path=LOGIN_STATE_PATH)
     _set_session_cookie(response, service.settings, session_id)
     return response
 

@@ -20,6 +20,7 @@ from app.core.authorization import Permission, authorize_membership
 from app.core.cache import get_cache
 from app.core.config import get_settings
 from app.core.database import get_database_session
+from app.core.pagination import InvalidCursorError, set_next_cursor
 
 router = APIRouter(
     prefix="/tenants/{tenant_id}/workspaces/{workspace_id}/analytics", tags=["analytics"]
@@ -34,6 +35,8 @@ def _errors() -> Iterator[None]:
         yield
     except service.AnalyticsError as exc:
         raise HTTPException(exc.status_code, detail={"code": exc.code}) from exc
+    except InvalidCursorError as exc:
+        raise HTTPException(422, detail={"code": "invalid_cursor"}) from exc
     except ValueError as exc:
         raise HTTPException(422, detail={"code": "invalid_request", "message": str(exc)}) from exc
 
@@ -225,12 +228,22 @@ async def create_site(
 
 @router.get("/sites", response_model=list[SiteView])
 async def list_sites(
-    tenant_id: UUID, workspace_id: UUID, request: Request, identity: Identity, session: Session
+    tenant_id: UUID,
+    workspace_id: UUID,
+    request: Request,
+    response: Response,
+    identity: Identity,
+    session: Session,
+    limit: Annotated[int, Query(ge=1, le=200)] = 200,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> list[dict[str, Any]]:
     with _errors():
-        return await service.list_sites(
-            session, identity, tenant_id, workspace_id, base_url=_base_url(request)
-        )
+        page = await service.list_sites(
+            session, identity, tenant_id, workspace_id,
+            base_url=_base_url(request), limit=limit, cursor=cursor,
+        )  # fmt: skip
+    set_next_cursor(response, page)
+    return page
 
 
 @router.get("/sites/{site_id}", response_model=SiteView)
@@ -343,13 +356,16 @@ async def list_links(
     tenant_id: UUID,
     workspace_id: UUID,
     request: Request,
+    response: Response,
     identity: Identity,
     session: Session,
     status_filter: Annotated[Literal["active", "archived"] | None, Query(alias="status")] = None,
     product_id: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 200,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> list[dict[str, Any]]:
     with _errors():
-        return await service.list_links(
+        page = await service.list_links(
             session,
             identity,
             tenant_id,
@@ -357,7 +373,11 @@ async def list_links(
             base_url=_base_url(request),
             status=status_filter,
             product_id=product_id,
+            limit=limit,
+            cursor=cursor,
         )
+    set_next_cursor(response, page)
+    return page
 
 
 @router.get("/links/{link_id}", response_model=LinkView)

@@ -28,6 +28,7 @@ from app.core.audit import write_audit_event
 from app.core.authentication import IdentityPrincipal
 from app.core.authorization import Permission, authorize_membership
 from app.core.entitlements import IdempotencyConflictError
+from app.core.pagination import Page, decode_time_id, make_page
 from app.core.tenancy import tenant_transaction
 
 MAX_RANGE_DAYS = 366
@@ -239,19 +240,33 @@ async def list_sites(
     workspace_id: UUID,
     *,
     base_url: str,
-) -> list[dict[str, Any]]:
+    limit: int = 200,
+    cursor: str | None = None,
+) -> Page:
     await _authorize(session, identity, tenant_id, workspace_id, Permission.WORKSPACE_READ)
+    after = decode_time_id(cursor)
     async with tenant_transaction(session, tenant_id, workspace_id):
         rows = (
             await session.execute(
                 text(
                     f"SELECT {SITE_COLUMNS} FROM analytics_sites WHERE tenant_id = :t "
-                    "AND workspace_id = :w ORDER BY created_at DESC, id LIMIT 200"
+                    "AND workspace_id = :w AND (CAST(:ca AS timestamptz) IS NULL "
+                    "OR (created_at, id) < (CAST(:ca AS timestamptz), CAST(:ci AS uuid))) "
+                    "ORDER BY created_at DESC, id DESC LIMIT :n"
                 ),
-                {"t": tenant_id, "w": workspace_id},
+                {
+                    "t": tenant_id,
+                    "w": workspace_id,
+                    "ca": after[0] if after else None,
+                    "ci": after[1] if after else None,
+                    "n": limit + 1,
+                },
             )
         ).all()
-        return [_site_dict(row, base_url) for row in rows]
+        return make_page(
+            rows, limit, [_site_dict(row, base_url) for row in rows],
+            lambda r: (r.created_at, r.id),
+        )  # fmt: skip
 
 
 async def _site_row(
@@ -612,8 +627,11 @@ async def list_links(
     base_url: str,
     status: str | None,
     product_id: UUID | None,
-) -> list[dict[str, Any]]:
+    limit: int = 200,
+    cursor: str | None = None,
+) -> Page:
     await _authorize(session, identity, tenant_id, workspace_id, Permission.WORKSPACE_READ)
+    after = decode_time_id(cursor)
     async with tenant_transaction(session, tenant_id, workspace_id):
         rows = (
             await session.execute(
@@ -621,12 +639,25 @@ async def list_links(
                     f"SELECT {LINK_COLUMNS} FROM tracked_links WHERE tenant_id = :t "
                     "AND workspace_id = :w AND (CAST(:s AS text) IS NULL OR status = :s) "
                     "AND (CAST(:p AS uuid) IS NULL OR product_id = :p) "
-                    "ORDER BY created_at DESC, id LIMIT 200"
+                    "AND (CAST(:ca AS timestamptz) IS NULL "
+                    "OR (created_at, id) < (CAST(:ca AS timestamptz), CAST(:ci AS uuid))) "
+                    "ORDER BY created_at DESC, id DESC LIMIT :n"
                 ),
-                {"t": tenant_id, "w": workspace_id, "s": status, "p": product_id},
+                {
+                    "t": tenant_id,
+                    "w": workspace_id,
+                    "s": status,
+                    "p": product_id,
+                    "ca": after[0] if after else None,
+                    "ci": after[1] if after else None,
+                    "n": limit + 1,
+                },
             )
         ).all()
-        return [_link_dict(row, base_url) for row in rows]
+        return make_page(
+            rows, limit, [_link_dict(row, base_url) for row in rows],
+            lambda r: (r.created_at, r.id),
+        )  # fmt: skip
 
 
 async def _link_row(

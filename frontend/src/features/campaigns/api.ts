@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { api, workspacePath } from "../../api/client";
 
 type Scope = { tenantId: string; workspaceId: string };
@@ -108,9 +108,12 @@ export const campaignKeys = {
 };
 
 export function useCampaigns(scope: Scope, status: CampaignStatus | "") {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: campaignKeys.list(scope, status),
-    queryFn: ({ signal }) => api<{ items: Campaign[] }>("GET", ws(scope, "/campaigns"), { signal, query: { status, limit: 100 } }),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => api<{ items: Campaign[]; next_cursor: string | null }>("GET", ws(scope, "/campaigns"), { signal, query: { status, limit: 50, cursor: pageParam } }),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    select: (data) => ({ items: data.pages.flatMap((page) => page.items) }),
   });
 }
 

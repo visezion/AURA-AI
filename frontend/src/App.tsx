@@ -59,7 +59,10 @@ function Gate() {
   const { state, reload } = useAuth();
   if (state.status === "loading") return <Loading />;
   if (state.status === "error") return <SessionError error={state.error} onRetry={reload} />;
-  if (state.status === "unauthenticated") return <SignIn message={window.location.pathname.startsWith("/invite/") ? "Sign in to accept your invitation, then open the invitation link again." : undefined} />;
+  if (state.status === "unauthenticated") {
+    const onInvite = window.location.pathname.startsWith("/invite/");
+    return <SignIn message={onInvite ? "Sign in to accept your invitation. You will return to this page afterwards." : undefined} returnTo={onInvite ? window.location.pathname : undefined} />;
+  }
   return (
     <TenancyProvider
       loading={<Loading />}

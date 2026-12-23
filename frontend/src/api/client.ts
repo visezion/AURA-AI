@@ -168,7 +168,32 @@ export type RequestOptions = {
   query?: Record<string, string | number | undefined | null>;
 };
 
-export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, options: RequestOptions = {}): Promise<T> {
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** Mutations are retried once after a csrf_denied 403 with a freshly fetched token and the same Idempotency-Key. */
+export async function api<T>(method: Method, path: string, options: RequestOptions = {}): Promise<T> {
+  if (method === "GET") return request<T>(method, path, options);
+  const key = options.idempotencyKey ?? crypto.randomUUID();
+  try {
+    return await request<T>(method, path, { ...options, idempotencyKey: key });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 403 || error.code !== "csrf_denied") throw error;
+    const session = await request<{ csrf_token: string }>("GET", "/browser-session/me", { signal: options.signal });
+    setCsrfToken(session.csrf_token);
+    return request<T>(method, path, { ...options, idempotencyKey: key });
+  }
+}
+
+/** Bare-list endpoints return the next page's cursor in the X-Next-Cursor header. */
+export type ListPage<T> = { items: T[]; next_cursor: string | null };
+type ResponseMeta = { nextCursor: string | null };
+export async function apiList<T>(path: string, options: RequestOptions = {}): Promise<ListPage<T>> {
+  const meta: ResponseMeta = { nextCursor: null };
+  const items = await request<T[]>("GET", path, options, meta);
+  return { items, next_cursor: meta.nextCursor };
+}
+
+async function request<T>(method: Method, path: string, options: RequestOptions, meta?: ResponseMeta): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET") {
     headers["X-CSRF-Token"] = csrfToken;
@@ -197,6 +222,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
     throw new ApiError(0, "network_error");
   }
+  if (meta) meta.nextCursor = response.headers.get("X-Next-Cursor");
   if (response.status === 204) return undefined as T;
   let data: unknown = null;
   try {

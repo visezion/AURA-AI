@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, workspacePath } from "../../api/client";
+import { api, apiList, workspacePath, type ListPage } from "../../api/client";
 import type { ChannelConnection, ChannelProvider, Publication, PublicationStatus } from "../../api/types";
 
+/** Upper bound on cursor pages followed for one calendar window (500 rows each). */
+const MAX_PUBLICATION_PAGES = 10;
 type Scope = { tenantId: string; workspaceId: string };
 const ws = (s: Scope, rest: string) => workspacePath(s.tenantId, s.workspaceId, rest);
 
@@ -49,7 +51,18 @@ export function usePublications(scope: Scope, range: { from?: string; to?: strin
   const { from = "", to = "", status = "" } = range;
   return useQuery({
     queryKey: publicationKeys.list(scope, from, to, status),
-    queryFn: ({ signal }) => api<Publication[]>("GET", ws(scope, "/publications"), { signal, query: { from, to, status } }),
+    queryFn: async ({ signal }) => {
+      // The calendar fetches one date window; follow cursors so a busy window is never truncated.
+      const all: Publication[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < MAX_PUBLICATION_PAGES; page++) {
+        const result: ListPage<Publication> = await apiList<Publication>(ws(scope, "/publications"), { signal, query: { from, to, status, limit: 500, cursor } });
+        all.push(...result.items);
+        cursor = result.next_cursor;
+        if (!cursor) break;
+      }
+      return all;
+    },
   });
 }
 

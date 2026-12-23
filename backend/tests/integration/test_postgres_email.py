@@ -371,6 +371,29 @@ async def test_double_opt_in_campaign_unsubscribe_and_erasure(env: Env) -> None:
     assert "1 Main Street" in message.get_body(("plain",)).get_content()
     (unsubscribe_token,) = _links(env, "unsubscribe")
 
+    # A stale version is a version_conflict; a non-draft campaign stays campaign_not_schedulable.
+    async with env.sessions() as s:
+        fresh, _ = await campaigns.create_campaign(
+            s, env.owner, env.ta, env.wa,
+            schemas.CampaignCreate(name="c2", subject="Later", list_id=mailing["id"], body_text="Hi"),
+            f"c2-{uuid4()}",
+        )  # fmt: skip
+        with pytest.raises(EmailError) as stale:
+            await campaigns.schedule_campaign(
+                s, SETTINGS, env.owner, env.ta, env.wa, fresh["id"],
+                schemas.CampaignSchedule(version=fresh["version"] + 5), f"s2-{uuid4()}",
+                publisher=publisher,
+            )  # fmt: skip
+        assert (stale.value.code, stale.value.status_code) == ("version_conflict", 409)
+    async with env.sessions() as s:
+        with pytest.raises(EmailError) as wrong_state:
+            await campaigns.schedule_campaign(
+                s, SETTINGS, env.owner, env.ta, env.wa, live["id"],
+                schemas.CampaignSchedule(version=live["version"] + 5), f"s3-{uuid4()}",
+                publisher=publisher,
+            )  # fmt: skip
+        assert wrong_state.value.code == "campaign_not_schedulable"
+
     # Unsubscribe is immutable suppression; resubscribing is silently ignored (no enumeration).
     async with env.sessions() as s:
         assert (

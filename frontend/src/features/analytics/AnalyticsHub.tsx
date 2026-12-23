@@ -206,6 +206,7 @@ function LinksTab() {
           </table>
         </div>
       )}
+      {links.hasNextPage && <div className="more"><Button busy={links.isFetchingNextPage} onClick={() => void links.fetchNextPage()}>Load more</Button></div>}
       {creating && <LinkDialog onClose={() => setCreating(false)} />}
       {statsFor && <LinkStatsDialog link={statsFor} onClose={() => setStatsFor(null)} />}
       {deleting && (

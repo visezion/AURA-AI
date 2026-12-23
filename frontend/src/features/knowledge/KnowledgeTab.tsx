@@ -72,6 +72,7 @@ export function KnowledgeTab({ productId, canWrite }: { productId: string; canWr
             </table>
           </div>
         )}
+        {sources.hasNextPage && <div className="more"><Button busy={sources.isFetchingNextPage} onClick={() => void sources.fetchNextPage()}>Load more</Button></div>}
         <div aria-live="polite" className="sr-only">{sources.data?.some((s) => s.status === "ingesting" || s.status === "queued") ? "Indexing in progress" : ""}</div>
       </Card>
       <SearchCard productId={productId} />

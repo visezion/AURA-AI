@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, workspacePath } from "../../api/client";
+import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import { api, apiList, workspacePath } from "../../api/client";
 
 type Scope = { tenantId: string; workspaceId: string };
 const ws = (s: Scope, rest: string) => workspacePath(s.tenantId, s.workspaceId, `/analytics${rest}`);
@@ -78,7 +78,13 @@ export function useSiteSummary(scope: Scope, id: string, from: string, to: strin
 }
 
 export function useTrackedLinks(scope: Scope) {
-  return useQuery({ queryKey: analyticsKeys.links(scope), queryFn: ({ signal }) => api<TrackedLink[]>("GET", ws(scope, "/links"), { signal }) });
+  return useInfiniteQuery({
+    queryKey: analyticsKeys.links(scope),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => apiList<TrackedLink>(ws(scope, "/links"), { signal, query: { limit: 50, cursor: pageParam } }),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    select: (data) => data.pages.flatMap((page) => page.items),
+  });
 }
 export function useLinkMutations(scope: Scope) {
   const qc = useQueryClient();

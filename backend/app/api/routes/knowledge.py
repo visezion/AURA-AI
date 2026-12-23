@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_database_session
 from app.core.entitlements import EntitlementDeniedError, IdempotencyConflictError
 from app.core.jobs import InvalidJobError
+from app.core.pagination import InvalidCursorError, set_next_cursor
 from app.knowledge import service
 
 router = APIRouter(
@@ -86,6 +87,8 @@ async def _guard(awaitable):
         raise HTTPException(422, detail={"code": "invalid_job"}) from exc
     except service.KnowledgeError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+    except InvalidCursorError as exc:
+        raise HTTPException(422, detail={"code": "invalid_cursor"}) from exc
 
 
 @router.post("/sources", response_model=SourceAccepted, status_code=status.HTTP_202_ACCEPTED)
@@ -113,11 +116,22 @@ async def create_source(
 
 @router.get("/sources", response_model=list[SourceView])
 async def list_sources(
-    tenant_id: UUID, workspace_id: UUID, product_id: UUID, identity: Identity, session: Session
+    tenant_id: UUID,
+    workspace_id: UUID,
+    product_id: UUID,
+    identity: Identity,
+    session: Session,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=200)] = 200,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
 ) -> list[dict]:
-    return await _guard(
-        service.list_sources(session, identity, tenant_id, workspace_id, product_id)
+    page = await _guard(
+        service.list_sources(
+            session, identity, tenant_id, workspace_id, product_id, limit=limit, cursor=cursor
+        )
     )
+    set_next_cursor(response, page)
+    return page
 
 
 @router.post(
