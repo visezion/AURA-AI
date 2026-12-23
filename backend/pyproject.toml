@@ -14,3 +14,5 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "app/gateway/service.py" = ["S608"]  # constant column list interpolation only; values are bound
+"app/analytics/*.py" = ["S608"]  # constant column lists only; values are bound
+"alembic/versions/20261226_0017_analytics.py" = ["S608"]

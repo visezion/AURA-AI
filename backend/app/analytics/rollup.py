@@ -229,6 +229,11 @@ async def rollup_workspace(
                     if earliest
                     else (default_start)
                 )
+            # Never recompute days whose raw events may already be partly purged.
+            start = max(
+                start, (now - timedelta(days=site.retention_days)).date() + timedelta(days=1)
+            )
+            start = min(start, today)
             window_start = min(window_start, start)
             stats = await aggregate_site_days(session, tenant_id, site.id, start, today)
             existing = {
@@ -316,7 +321,7 @@ async def rollup_workspace(
                     },
                 )
             metered_total += metered
-            purge_before = min(now - timedelta(days=site.retention_days), day_start(start))
+            purge_before = now - timedelta(days=site.retention_days)
             purged = await session.execute(
                 text(
                     "DELETE FROM analytics_events WHERE ctid IN (SELECT ctid FROM "
