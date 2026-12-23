@@ -26,7 +26,7 @@ from app.campaigns.planning import (
 )
 from app.core.audit import write_audit_event
 from app.core.authentication import IdentityPrincipal
-from app.core.authorization import Permission, authorize_membership
+from app.core.authorization import AuthorizationDeniedError, Permission, authorize_membership
 from app.core.entitlements import EntitlementDeniedError
 from app.core.jobs import InvalidJobError, enqueue_job
 from app.core.lifecycle import ensure_stock_capacity
@@ -42,7 +42,7 @@ _CAMPAIGN_COLUMNS = (
     "id, product_id, name, objective, status, start_date, end_date, channels, cadence, "
     "audience_notes, key_messages, themes, success_metrics, budget_cents, strategy, "
     "strategy_run_id, version, paused_reason, consecutive_failures, qa_fail_count, "
-    "next_cycle_at, last_cycle_at, created_at, updated_at"
+    "cycle_interval_minutes, next_cycle_at, last_cycle_at, created_at, updated_at"
 )
 _POLICY_COLUMNS = (
     "autonomy_level, daily_cap_per_channel, allowed_channels, qa_fail_threshold, "
@@ -418,9 +418,8 @@ async def _transition(
                 policy = _policy_view(await load_policy(session, t, w, campaign_id))
                 if policy["autonomy_level"] == "autopilot":
                     # An autopilot campaign runs under the activator's accountability.
-                    await authorize_membership(
-                        session, identity, t, w, Permission.AUTOMATION_MANAGE
-                    )
+                    if Permission.AUTOMATION_MANAGE not in auth.permissions:
+                        raise AuthorizationDeniedError
                 _ensure_activatable(_campaign_view(row))
                 active = (
                     await session.execute(

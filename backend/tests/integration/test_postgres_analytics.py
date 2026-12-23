@@ -160,7 +160,7 @@ async def env() -> AsyncIterator[Env]:
         await c.execute(
             text(
                 "INSERT INTO products (id, tenant_id, workspace_id, slug, name, status, "
-                "idempotency_key) VALUES (:id, :t, :w, 'p', 'P', 'active', :k)"
+                "idempotency_key) VALUES (:id, :t, :w, 'prod', 'P', 'active', :k)"
             ),
             {"id": product, "t": ta, "w": wa, "k": f"k-{suffix}"},
         )
@@ -174,6 +174,12 @@ async def env() -> AsyncIterator[Env]:
                 "INSERT INTO plan_versions (id, plan_id, version, status) VALUES (:id, :p, 1, 'active')"
             ),
             {"id": version, "p": plan},
+        )
+        await c.execute(
+            text(
+                "INSERT INTO entitlement_definitions (key, unit, description) VALUES "
+                "('analytics.events.monthly', 'event', 'Analytics events') ON CONFLICT DO NOTHING"
+            )
         )
         await c.execute(
             text(

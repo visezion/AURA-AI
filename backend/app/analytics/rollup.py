@@ -230,9 +230,12 @@ async def rollup_workspace(
                     else (default_start)
                 )
             # Never recompute days whose raw events may already be partly purged.
-            start = max(
-                start, (now - timedelta(days=site.retention_days)).date() + timedelta(days=1)
-            )
+            # A site that was never rolled up has had nothing purged (purging follows rollup),
+            # so its oldest raw events must be aggregated before retention deletes them.
+            if site.rolled_up_through is not None:
+                start = max(
+                    start, (now - timedelta(days=site.retention_days)).date() + timedelta(days=1)
+                )
             start = min(start, today)
             window_start = min(window_start, start)
             stats = await aggregate_site_days(session, tenant_id, site.id, start, today)
