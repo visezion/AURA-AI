@@ -155,6 +155,13 @@ Status date: 2026-12-22
 - "Provisioned once" is recorded in `organizations.ai_bundled_brain_provisioned_at` (migration `20261231_0025`), set in the same transaction as the provider insert via an atomic `UPDATE ... WHERE ... IS NULL`, so concurrent callers cannot duplicate it and a provider an admin later deletes is never re-added. An audit event was rejected as the marker because audit rows are purged by retention; a separate table was rejected as heavier than one nullable column. Organizations that already hold any provider are marked and left untouched. Discovery of candidates uses the SECURITY DEFINER function `orgs_awaiting_bundled_brain` (identifiers only); each insert runs in `tenant_transaction` under the runtime role and writes an `ai_provider.bundled_provisioned` audit event (actor: the organization's creator, else an active owner).
 - Consequence: no agent routes are pinned; the router uses every eligible provider when an agent has no pin (verified by test). Tenant export is unchanged (the marker is operational, not tenant content) and it is removed with the organization.
 
+### ADR-053 — Do not rebuild on OpenClaw; reach subscriptions through official CLIs behind AURA's gateway (proposed)
+
+- Status: proposed, awaiting the owner (2026-12-23). Full evaluation: `docs/OPENCLAW_EVALUATION.md`.
+- Decision: AURA keeps its own agent runtime and AI gateway. Plan-funded AI is added as a "subscription worker" provider: an isolated container running the provider's official headless CLI (Claude Code `claude -p`, Codex CLI), signed in once by the owner, self-hosted single-owner installs only, tools disabled, fail-closed at the plan limit and never switching to paid billing without consent. OpenClaw may later be an optional connector behind the same interface.
+- Rationale: Claude plan OAuth no longer covers third-party harnesses such as OpenClaw (April 2026), while Anthropic documents that its own Agent SDK and `claude -p` draw from plan limits; OpenAI plan usage is available directly (Codex CLI; Sign in with ChatGPT for open-source/local apps, interest form for hosted). OpenClaw's Gateway is a single trust boundary, so a multi-tenant SaaS would need one Gateway per customer, duplicating AURA's tested tenancy, policy and audit layers.
+- Consequence: no migration of working functionality; hosted SaaS customers keep API keys, the bundled local brain and MCP until a provider approves hosted plan usage.
+
 ## Open decisions
 
 | ID | Decision needed | Key questions |
