@@ -1,3 +1,4 @@
+# ruff: noqa: S608, E501 - interpolated SQL fragments are module constants, never user input
 """Time-boxed, reasoned, owner-approved support access to tenant content.
 
 Flow: a support/super_admin requests access (reason + duration, audited to the platform audit

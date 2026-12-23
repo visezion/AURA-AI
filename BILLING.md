@@ -45,3 +45,17 @@ Payment-provider adapters, invoices, taxes, trials beyond the lifecycle state, g
 
 Payment integration remains blocked until tax, refund, regional availability, terms, privacy and accounting requirements receive owner/legal review.
 
+
+## Provider adapters and subscription lifecycle (Round 2; unverified against live providers)
+
+Availability: only when `AURA_BILLING_ENABLED=true` and `AURA_DEPLOYMENT_MODEL=cloud_saas`; otherwise every billing route returns 404 `billing_disabled`. Self-hosted and private-enterprise deployments never need a payment provider.
+
+- Port: `app/billing/provider.py` (`BillingProvider`). Stripe adapter (`stripe.py`) uses plain httpx for customers, Checkout Sessions (subscription mode), Customer Portal and webhook verification (`Stripe-Signature`, HMAC-SHA256 over `t.rawbody`, 300 s tolerance, multiple `v1` candidates). Paddle Billing (`paddle.py`) is an UNVERIFIED skeleton: signature verification and minimal API calls exist; events are recorded as ignored because no event mapping or webhook route exists.
+- Secrets: `AURA_STRIPE_SECRET_KEY`, `AURA_STRIPE_WEBHOOK_SECRET` (and `AURA_PADDLE_*`) are `SecretStr`, never logged or returned; provider error bodies are never surfaced.
+- Plan to price: platform-scoped `billing_prices` maps a plan version to a provider price id (`python -m app.cli billing-price <plan_code> <price_id>`).
+- Receipt vs processing: `POST /api/v1/billing/webhooks/stripe` verifies the raw body, resolves the tenant (customer mapping, else `tenant_id` metadata set at checkout), stores a minimal redacted payload in `billing_events` (unique per provider event id) and enqueues the durable job `billing.process_event`. Unknown tenants and unhandled event types are acknowledged and ignored.
+- Events handled: `checkout.session.completed` (links customer/subscription only; a redirect is never payment proof), `customer.subscription.created|updated|deleted`, `invoice.paid`, `invoice.payment_failed`.
+- State machine: trialing -> `trial`; active -> `active`; past_due or failed invoice -> `grace` (entitlements kept, `AURA_BILLING_GRACE_DAYS`, default 7); grace elapsed -> `suspended` by the sweeper (`aura.billing_grace_sweep`, every 5 min): quota-bound writes fail closed with `subscription_inactive`, reads and data are retained; unpaid -> `suspended`; `invoice.paid` recovers grace/suspended to `active`; subscription deleted/canceled (provider ends it at period end) -> downgrade to the default plan. Events older than the last applied provider state are recorded but ignored (out-of-order safe). Every transition appends `subscription_events` (source event, from/to status and plan).
+- Trials: `AURA_TRIAL_DAYS` (default 0) makes new organizations start in `trial` on the default plan; an unconverted trial becomes `expired` (writes denied) via the sweeper.
+- Invoices: references only (provider id, amounts, currency, status, hosted URL, period); no card data is stored or handled.
+- Limitation: suspended-write denial relies on the entitlement kernel (`reserve_quota`); other write paths must reserve quota or check subscription state. Taxes, refunds, proration and regional availability remain gated on legal review.

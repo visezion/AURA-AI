@@ -3,9 +3,9 @@ fresh event loop per task and pooled async connections must not outlive their lo
 
 import asyncio
 import logging
-from datetime import UTC, datetime
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from uuid import UUID
 
 import httpx

@@ -199,7 +199,9 @@ async def _ensure_customer(
         return existing
     async with tenant_transaction(session, tenant_id):
         name = (
-            await session.execute(text("SELECT name FROM organizations WHERE id = :t"), {"t": tenant_id})
+            await session.execute(
+                text("SELECT name FROM organizations WHERE id = :t"), {"t": tenant_id}
+            )
         ).scalar_one()
     customer_id = await provider.create_customer(
         tenant_id=tenant_id,

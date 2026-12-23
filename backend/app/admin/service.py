@@ -108,7 +108,14 @@ async def list_tenants(
     return await _call(
         session,
         "SELECT * FROM admin_list_tenants(:a, :t, :q, :s, :l, :o)",
-        {"a": admin.user_id, "t": tenant_id, "q": like_pattern(query), "s": status, "l": limit, "o": offset},
+        {
+            "a": admin.user_id,
+            "t": tenant_id,
+            "q": like_pattern(query),
+            "s": status,
+            "l": limit,
+            "o": offset,
+        },
     )
 
 
@@ -124,7 +131,12 @@ async def set_tenant_status(
 
 
 async def set_tenant_plan(
-    session: AsyncSession, admin: AdminContext, tenant_id: UUID, plan_code: str, reason: str, key: str
+    session: AsyncSession,
+    admin: AdminContext,
+    tenant_id: UUID,
+    plan_code: str,
+    reason: str,
+    key: str,
 ) -> bool:
     rows = await _call(
         session,
@@ -135,7 +147,13 @@ async def set_tenant_plan(
 
 
 async def list_users(
-    session: AsyncSession, admin: AdminContext, *, query: str | None, limit: int, offset: int, key: str
+    session: AsyncSession,
+    admin: AdminContext,
+    *,
+    query: str | None,
+    limit: int,
+    offset: int,
+    key: str,
 ) -> list[Any]:
     return await _call(
         session,
@@ -266,7 +284,15 @@ async def create_announcement(
     rows = await _call(
         session,
         "SELECT id, applied FROM admin_create_announcement(:a, :t, :b, :s, :st, :e, :k)",
-        {"a": admin.user_id, "t": title, "b": body, "s": severity, "st": starts_at, "e": ends_at, "k": key},
+        {
+            "a": admin.user_id,
+            "t": title,
+            "b": body,
+            "s": severity,
+            "st": starts_at,
+            "e": ends_at,
+            "k": key,
+        },
     )
     return rows[0].id, bool(rows[0].applied)
 

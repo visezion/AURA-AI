@@ -47,7 +47,10 @@ class PaddleProvider:
                 transport=self._transport,
             ) as client:
                 response = await client.request(
-                    method, path, json=body, headers={"Authorization": f"Bearer {key.get_secret_value()}"}
+                    method,
+                    path,
+                    json=body,
+                    headers={"Authorization": f"Bearer {key.get_secret_value()}"},
                 )
         except httpx.HTTPError as exc:
             logger.warning("paddle request failed", extra={"error_type": type(exc).__name__})

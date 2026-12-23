@@ -1,3 +1,4 @@
+# ruff: noqa: S608 - interpolated SQL fragments are module constants, never user input
 """Billing adapters, subscription lifecycle and platform administration.
 
 Platform-scoped tables (platform_admins, platform_audit_events, announcements, billing_prices)

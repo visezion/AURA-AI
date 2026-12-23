@@ -31,3 +31,9 @@ No production deployment is approved until owners, alert routes, runbooks and ro
 - Metrics: `/metrics` is disabled unless `AURA_METRICS_ENABLED=true`, answers 404 to peers outside `AURA_METRICS_ALLOWED_NETWORKS` (default loopback) unless the `AURA_METRICS_BEARER_TOKEN` is presented, and is blocked by the production Caddyfile. Labels never include tenant or user identifiers. Workers expose their registry on `AURA_WORKER_METRICS_PORT` (internal network only).
 - Rate limiting: Valkey token bucket per client IP and route class (`read`, `write`, `auth`) with `AURA_RATE_LIMIT_*_PER_MINUTE`; 429 with `Retry-After`. If Valkey is unreachable: development fails open; production returns 503 for mutating requests and keeps serving reads. Health endpoints and `/metrics` are exempt.
 - Logs are JSON on stdout with `request_id` (honors/emits `X-Request-ID`) and redact bearer tokens, JWTs and secret-named fields.
+
+## Billing and platform administration (Round 2)
+
+- Billing: set `AURA_BILLING_ENABLED=true`, `AURA_BILLING_PROVIDER`, `AURA_STRIPE_SECRET_KEY`, `AURA_STRIPE_WEBHOOK_SECRET`, `AURA_BILLING_RETURN_URL`; map prices with `python -m app.cli billing-price`. Point the Stripe webhook at `/api/v1/billing/webhooks/stripe`. Beat must run for grace and trial expiry (`aura.billing_grace_sweep`).
+- Platform admin: set `AURA_PLATFORM_ADMIN_ENABLED=true` and grant roles with `python -m app.cli platform-admin grant <email> --role super_admin|support|readonly` (privileged DB role; the person must have signed in once). Revoke with `platform-admin revoke <email>`. See docs/PLATFORM_ADMIN.md.
+- `GET /api/v1/admin/system/health` reports database, Valkey, queue depth, dead letters and the worker heartbeat written by the sweep task.

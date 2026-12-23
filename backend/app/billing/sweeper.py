@@ -10,7 +10,9 @@ from app.core.tenancy import RUNTIME_DATABASE_ROLE
 logger = logging.getLogger("aura.billing.sweeper")
 
 
-async def expire_grace(session_factory: async_sessionmaker[AsyncSession], *, limit: int = 500) -> int:
+async def expire_grace(
+    session_factory: async_sessionmaker[AsyncSession], *, limit: int = 500
+) -> int:
     """Suspend subscriptions whose grace window elapsed and expire unconverted trials.
 
     The SECURITY DEFINER function appends a ``subscription_events`` row per transition.

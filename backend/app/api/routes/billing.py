@@ -54,7 +54,11 @@ async def start_checkout(
 
 @router.post("/tenants/{tenant_id}/billing/portal", response_model=RedirectResponse)
 async def open_portal(
-    tenant_id: UUID, identity: Identity, session: Session, settings: AppSettings, key: IdempotencyKey
+    tenant_id: UUID,
+    identity: Identity,
+    session: Session,
+    settings: AppSettings,
+    key: IdempotencyKey,
 ) -> RedirectResponse:
     return RedirectResponse(
         url=await service.create_portal(session, identity, settings, tenant_id, key)

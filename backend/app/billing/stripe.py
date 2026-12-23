@@ -241,7 +241,9 @@ class StripeProvider:
             obj = event["data"]["object"]
         except (ValueError, KeyError, TypeError, OverflowError, OSError) as exc:
             raise BillingProviderError("invalid_event", 400) from exc
-        if not (isinstance(event_id, str) and isinstance(event_type, str) and isinstance(obj, dict)):
+        if not (
+            isinstance(event_id, str) and isinstance(event_type, str) and isinstance(obj, dict)
+        ):
             raise BillingProviderError("invalid_event", 400)
         if event_type not in HANDLED_EVENTS:
             return ProviderEvent(event_id[:120], event_type[:120], created, {}, handled=False)

@@ -323,7 +323,9 @@ async def _transition(
         {"status": to_status, "plan": new_plan, "start": start, "end": end, "id": sub.id},
     )
     if sub.status != to_status or sub.plan_version_id != new_plan:
-        await _log(session, tenant_id, source, sub.status, to_status, sub.plan_version_id, new_plan, reason)
+        await _log(
+            session, tenant_id, source, sub.status, to_status, sub.plan_version_id, new_plan, reason
+        )
 
 
 async def _downgrade(
@@ -357,7 +359,16 @@ async def _downgrade(
     if sub is None:
         raise JobPermanentError("subscription_missing")
     now = datetime.now(UTC)
-    await _log(session, tenant_id, source, sub.status, "canceled", sub.plan_version_id, sub.plan_version_id, "subscription ended at provider")
+    await _log(
+        session,
+        tenant_id,
+        source,
+        sub.status,
+        "canceled",
+        sub.plan_version_id,
+        sub.plan_version_id,
+        "subscription ended at provider",
+    )
     await session.execute(
         text(
             "UPDATE subscriptions SET status = 'active', plan_version_id = :plan, "
@@ -366,7 +377,16 @@ async def _downgrade(
         ),
         {"plan": free, "start": now, "end": now + timedelta(days=3650), "id": sub.id},
     )
-    await _log(session, tenant_id, source, "canceled", "active", sub.plan_version_id, free, f"downgraded to {default_plan_code} plan")
+    await _log(
+        session,
+        tenant_id,
+        source,
+        "canceled",
+        "active",
+        sub.plan_version_id,
+        free,
+        f"downgraded to {default_plan_code} plan",
+    )
     await session.execute(
         text(
             "UPDATE billing_customers SET provider_subscription_id = NULL, grace_until = NULL, "
@@ -435,7 +455,8 @@ async def _upsert_invoice(
             "amount_due = EXCLUDED.amount_due, amount_paid = EXCLUDED.amount_paid, "
             "status = CASE WHEN invoices.status = 'paid' THEN invoices.status "
             "ELSE EXCLUDED.status END, "
-            "hosted_invoice_url = COALESCE(EXCLUDED.hosted_invoice_url, invoices.hosted_invoice_url), "
+            "hosted_invoice_url = COALESCE("
+            "EXCLUDED.hosted_invoice_url, invoices.hosted_invoice_url), "
             "updated_at = now()"
         ),
         {
