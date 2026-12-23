@@ -86,7 +86,7 @@ fi
 # --- 2. environment file ---
 log "Environment file"
 if [[ ! -f "$ENV_FILE" ]]; then
-  (umask 077 && scripts/ops/generate-secrets.sh >"$ENV_FILE") || die "could not generate $ENV_FILE"
+  (umask 077 && bash scripts/ops/generate-secrets.sh >"$ENV_FILE") || die "could not generate $ENV_FILE"
   chmod 600 "$ENV_FILE"
   echo "Generated $ENV_FILE with new secrets (mode 600). Back up AURA_SECRETS_MASTER_KEYS offline."
 else
@@ -123,7 +123,7 @@ env_default AURA_OLLAMA_MODELS "${AURA_OLLAMA_MODELS:-qwen2.5:3b,nomic-embed-tex
 env_default KEYCLOAK_ADMIN_USER aura-admin
 BASE="https://$domain"
 
-if ! scripts/ops/preflight.sh "$ENV_FILE"; then die "preflight reported errors; fix $ENV_FILE and re-run"; fi
+if ! bash scripts/ops/preflight.sh "$ENV_FILE"; then die "preflight reported errors; fix $ENV_FILE and re-run"; fi
 "${COMPOSE[@]}" config --quiet || die "compose configuration is invalid"
 
 # --- 3. images, database, migrations ---
@@ -190,7 +190,7 @@ fi
 
 # --- 6. verification ---
 log "Smoke test"
-AURA_SMOKE_INSECURE=1 scripts/ops/smoke-test.sh "$BASE"
+AURA_SMOKE_INSECURE=1 bash scripts/ops/smoke-test.sh "$BASE"
 
 log "Identity wiring check"
 issuer="$(curl -ksS --max-time 15 "$BASE/auth/realms/aura/.well-known/openid-configuration" | tr -d ' \n' | sed -n 's/.*"issuer":"\([^"]*\)".*/\1/p')"
