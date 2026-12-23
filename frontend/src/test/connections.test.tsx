@@ -172,7 +172,9 @@ describe("Connections page", () => {
 describe("simplified modules and autopilot log", () => {
   it("no longer lists placeholder automation, integrations or knowledge modules", () => {
     const keys = MODULES.map((m) => m.key);
-    for (const k of ["automation", "integrations", "knowledge"]) expect(keys).not.toContain(k);
+    for (const k of ["automation", "integrations", "knowledge", "agents", "social", "audit", "health"]) expect(keys).not.toContain(k);
+    expect(keys).toEqual(["command-center", "products", "research", "campaigns", "content", "audience", "analytics", "settings"]);
+    expect(MODULES.every((m) => m.available)).toBe(true);
   });
   it("summarises a run in plain words", () => {
     expect(cycleLine({ drafted: 2, submitted: 2, failures: 0 })).toBe("2 drafted, 2 sent for approval");

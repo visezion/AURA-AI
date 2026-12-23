@@ -24,6 +24,7 @@ import { LeadsPage } from "./features/leads/LeadsPage";
 import { CompetitorsPage, MarketIntelligencePage, SeoPage } from "./features/research/ResearchPages";
 import { BillingSettings, SupportAccessSettings } from "./features/settings/BillingSettings";
 import { CalendarPage } from "./features/publishing/CalendarPage";
+import { AUDIENCE_TABS, CONTENT_TABS, RESEARCH_TABS, SectionTabs } from "./routes/SectionTabs";
 import { ChannelsSettings } from "./features/settings/ChannelsSettings";
 import { ProductDetailPage } from "./features/products/ProductDetailPage";
 import { ProductsPage } from "./features/products/ProductsPage";
@@ -36,9 +37,7 @@ import { SystemSettings } from "./features/oversight/SystemSettings";
 import { MembersSettings } from "./features/settings/MembersSettings";
 import { SettingsLayout } from "./features/settings/SettingsLayout";
 import { WorkspacesSettings } from "./features/settings/WorkspacesSettings";
-import { NOT_AVAILABLE } from "./modules";
 import { AppShell } from "./routes/AppShell";
-import { NotAvailable } from "./routes/NotAvailable";
 import { TenancyProvider, useTenancy } from "./tenancy/TenancyProvider";
 import { ThemeProvider } from "./theme/ThemeProvider";
 
@@ -95,18 +94,26 @@ function AuthedRoutes() {
       ) : (
         <Route element={<AppShell />}>
           <Route index element={<CommandCenter />} />
-          <Route path="content" element={<ContentListPage />} />
+          <Route element={<SectionTabs label="Content sections" tabs={CONTENT_TABS} />}>
+            <Route path="content" element={<ContentListPage />} />
+            <Route path="calendar" element={<CalendarPage />} />
+          </Route>
           <Route path="content/:contentId" element={<ContentDetailPage />} />
-          <Route path="calendar" element={<CalendarPage />} />
           <Route path="analytics" element={<AnalyticsHub />} />
           <Route path="campaigns" element={<CampaignsPage />} />
           <Route path="campaigns/:campaignId" element={<CampaignDetailPage />} />
-          <Route path="market-intelligence" element={<MarketIntelligencePage />} />
-          <Route path="competitors" element={<CompetitorsPage />} />
-          <Route path="seo" element={<SeoPage />} />
-          <Route path="leads" element={<LeadsPage />} />
+          <Route element={<SectionTabs label="Research sections" tabs={RESEARCH_TABS} />}>
+            <Route path="market-intelligence" element={<MarketIntelligencePage />} />
+            <Route path="competitors" element={<CompetitorsPage />} />
+            <Route path="seo" element={<SeoPage />} />
+          </Route>
+          <Route path="research" element={<Navigate to="/market-intelligence" replace />} />
+          <Route element={<SectionTabs label="Audience sections" tabs={AUDIENCE_TABS} />}>
+            <Route path="leads" element={<LeadsPage />} />
+            <Route path="email" element={<EmailPage />} />
+          </Route>
+          <Route path="audience" element={<Navigate to="/leads" replace />} />
           <Route path="leads/contacts/:contactId" element={<ContactDetailPage />} />
-          <Route path="email" element={<EmailPage />} />
           <Route path="admin" element={<AdminGate />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/:productId" element={<ProductDetailPage />} />
@@ -125,7 +132,6 @@ function AuthedRoutes() {
             <Route path="activity" element={<ActivitySettings />} />
             <Route path="system" element={<SystemSettings />} />
           </Route>
-          {NOT_AVAILABLE.map((m) => <Route key={m.key} path={m.path.slice(1)} element={<NotAvailable module={m} />} />)}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       )}

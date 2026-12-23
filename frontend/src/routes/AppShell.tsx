@@ -9,7 +9,7 @@ import { HealthIndicator } from "../features/oversight/HealthIndicator";
 import { ActivateDialog, useEmergencyStops } from "../features/settings/EmergencySettings";
 import { SegmentedControl } from "../components/ui";
 import { CommandPalette } from "./CommandPalette";
-import { buildNav, DOCK_KEYS } from "./nav";
+import { buildNav, DOCK_KEYS, inGroup } from "./nav";
 import { useTenancy } from "../tenancy/TenancyProvider";
 import { useTheme, type ThemePreference } from "../theme/ThemeProvider";
 
@@ -119,14 +119,14 @@ export function AppShell() {
         <div className="brand"><span className="brand-mark"><Sparkles size={20} aria-hidden="true" /></span><span className="label">AURA AI</span></div>
         <nav aria-label="Modules">
           <ul>
-            {nav.map(({ key, label, path, icon: Icon, available, end }) => (
+            {nav.map((entry) => { const { key, label, path, icon: Icon, available, end } = entry; return (
               <li key={key}>
-                <NavLink to={path} end={end} className="nav-item" title={collapsed ? label : undefined}>
+                <NavLink to={path} end={end} className={({ isActive }) => `nav-item${isActive || inGroup(entry, location.pathname) ? " active" : ""}`} aria-current={inGroup(entry, location.pathname) ? "page" : undefined} title={collapsed ? label : undefined}>
                   <Icon size={19} aria-hidden="true" /><span className="label">{label}</span>
                   {!available && <span className="soon label" title="Not available yet">soon</span>}
                 </NavLink>
               </li>
-            ))}
+            ); })}
           </ul>
         </nav>
         <button type="button" className="collapse-btn" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
@@ -151,8 +151,8 @@ export function AppShell() {
         </main>
       </div>
       <nav className="dock" aria-label="Quick navigation">
-        {dock.map(({ key, label, path, icon: Icon, end }) => (
-          <NavLink key={key} to={path} end={end}><Icon size={20} aria-hidden="true" /><span>{label.split(" ")[0]}</span></NavLink>
+        {dock.map((entry) => (
+          <NavLink key={entry.key} to={entry.path} end={entry.end} className={({ isActive }) => (isActive || inGroup(entry, location.pathname) ? "active" : "")}><entry.icon size={20} aria-hidden="true" /><span>{entry.label.split(" ")[0]}</span></NavLink>
         ))}
         <button type="button" aria-controls="sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}><Grid2x2 size={20} aria-hidden="true" /><span>More</span></button>
       </nav>

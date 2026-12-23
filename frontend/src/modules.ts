@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, CalendarDays, Gauge, Mail, Megaphone, PenTool, Radar, Search, Settings, Swords, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, Gauge, Megaphone, PenTool, Radar, Settings, Users, type LucideIcon } from "lucide-react";
 
 export type ModuleDef = {
   key: string;
@@ -9,24 +9,21 @@ export type ModuleDef = {
   available: boolean;
   summary: string;
   plans: string[];
+  /** other paths that belong to this module (shown as tabs inside it) */
+  also: string[];
 };
 
-const m = (key: string, label: string, path: string, icon: LucideIcon, available: boolean, summary: string, plans: string[] = []): ModuleDef => ({ key, label, path, icon, available, summary, plans });
+const m = (key: string, label: string, path: string, icon: LucideIcon, available: boolean, summary: string, plans: string[] = [], also: string[] = []): ModuleDef => ({ key, label, path, icon, available, summary, plans, also });
 
-/** UI modules from PROJECT.md section 7, in order (plus Email). */
+/** Primary navigation: few entries; related pages appear as tabs inside a module. */
 export const MODULES: ModuleDef[] = [
-  m("command-center", "Command Center", "/", Gauge, true, "Operational overview of the active workspace."),
-  m("products", "Products", "/products", Boxes, true, "Products and their marketing profiles."),
-  m("market-intelligence", "Market Intelligence", "/market-intelligence", Radar, true, "Collect and summarize market signals for each product."),
-  m("competitors", "Competitor Analysis", "/competitors", Swords, true, "Track competitors and compare positioning."),
-  m("campaigns", "Marketing Campaigns", "/campaigns", Megaphone, true, "Plan, approve and track campaigns."),
-  m("content", "Content Studio", "/content", PenTool, true, "Draft, review and approve marketing content.", ["Multi-format drafts", "Brand voice checks", "Human review before publishing"]),
-  m("calendar", "Publishing Calendar", "/calendar", CalendarDays, true, "Schedule approved content across channels.", ["Calendar and queue views", "Scheduling with policy checks", "Emergency-stop aware publishing"]),
-  m("seo", "SEO Management", "/seo", Search, true, "Audit and improve search visibility."),
-  m("leads", "Leads and Customers", "/leads", Users, true, "Track leads and customers produced by marketing."),
-  m("email", "Email", "/email", Mail, true, "Consent-based newsletters, lists, signup forms and imports."),
-  m("analytics", "Analytics", "/analytics", BarChart3, true, "Measure results with real, attributable data.", ["Channel and campaign reporting", "Scheduled reports", "Data export"]),
-  m("settings", "Settings", "/settings", Settings, true, "Workspaces, members, AI providers and emergency stop."),
+  m("command-center", "Home", "/", Gauge, true, "What AURA did, what needs you, and what is next."),
+  m("products", "Products", "/products", Boxes, true, "Your products, their profiles and the knowledge agents cite."),
+  m("research", "Research", "/market-intelligence", Radar, true, "Market, competitor and SEO research with sources.", [], ["/competitors", "/seo"]),
+  m("campaigns", "Campaigns", "/campaigns", Megaphone, true, "Plan campaigns and let autopilot run them."),
+  m("content", "Content", "/content", PenTool, true, "Drafts, approvals and the publishing calendar.", [], ["/calendar"]),
+  m("audience", "Audience", "/leads", Users, true, "Leads, contacts and consent-based email.", [], ["/email"]),
+  m("analytics", "Analytics", "/analytics", BarChart3, true, "Results from real, attributable data."),
+  m("settings", "Settings", "/settings", Settings, true, "Connections, AI, team, activity and system health."),
 ];
 
-export const NOT_AVAILABLE = MODULES.filter((x) => !x.available);
