@@ -1,7 +1,7 @@
 # Reverse proxy with automatic Let's Encrypt/ZeroSSL certificates (ADR-016).
 # AURA_DOMAIN must resolve to this host with ports 80/443 reachable for ACME.
 #
-# Routing: /api/* and /l/* (public short-link redirects) -> backend; everything else -> frontend.
+# Routing: /api/*, /l/* (public short-link redirects) and /mcp (MCP server) -> backend; everything else -> frontend.
 # An optional marketing website on a separate host is enabled by copying
 # infrastructure/caddy/sites/website.caddy.example to sites/website.caddy.
 {$AURA_DOMAIN} {
@@ -23,7 +23,7 @@
 		@internal path /metrics /metrics/* /docs /docs/* /redoc /openapi.json
 		respond @internal 404
 
-		@backend path /api/* /l/*
+		@backend path /api/* /l/* /mcp /mcp/*
 		reverse_proxy @backend backend:8000 {
 			# Overwrite (not append to) any client-supplied forwarding header.
 			header_up X-Forwarded-For {remote_host}

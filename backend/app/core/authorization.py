@@ -97,6 +97,8 @@ async def authorize_membership(
 
         role = MembershipRole(membership.role)
         permissions = ROLE_PERMISSIONS[role]
+        if identity.token_id is not None:
+            role, permissions = restrict_for_token(identity, tenant_id, workspace_id, role)
         if permission not in permissions:
             raise AuthorizationDeniedError
 
@@ -117,6 +119,33 @@ ROLE_RANK = {
 }
 
 
+def restrict_for_token(
+    identity: IdentityPrincipal, tenant_id: UUID, workspace_id: UUID, role: MembershipRole
+) -> tuple[MembershipRole, frozenset[Permission]]:
+    """Intersect the user's CURRENT role with a personal access token's role cap and scopes.
+
+    A token is bound to one workspace, never exceeds the role it was issued with or the user's
+    current role, and cannot approve content unless it carries ``content:approve``.
+    """
+    if identity.token_tenant_id != tenant_id or identity.token_workspace_id != workspace_id:
+        raise AuthorizationDeniedError
+    try:
+        cap = MembershipRole(identity.token_role)
+    except ValueError as exc:
+        raise AuthorizationDeniedError from exc
+    if cap is MembershipRole.OWNER:
+        raise AuthorizationDeniedError
+    effective = role if ROLE_RANK[role] <= ROLE_RANK[cap] else cap
+    permissions = ROLE_PERMISSIONS[effective]
+    if "content:approve" not in identity.token_scopes:
+        permissions = permissions - {Permission.CONTENT_APPROVE}
+    # Tokens never manage membership, billing, tenant export, AI keys, channels or automation.
+    permissions = permissions & frozenset(
+        {Permission.WORKSPACE_READ, Permission.WORKSPACE_WRITE, Permission.CONTENT_APPROVE}
+    )
+    return effective, permissions
+
+
 async def authorize_tenant(
     session: AsyncSession,
     identity: IdentityPrincipal,
@@ -126,8 +155,11 @@ async def authorize_tenant(
     """Authorize a tenant-level action using the caller's highest active role in the tenant.
 
     The returned ``workspace_id`` is a workspace in which the caller holds that role; it is the
-    attribution scope for tenant-level audit and quota records.
+    attribution scope for tenant-level audit and quota records. Personal access tokens are
+    workspace-bound and never reach tenant-level actions.
     """
+    if identity.token_id is not None:
+        raise AuthorizationDeniedError
     async with tenant_transaction(session, tenant_id):
         resolved = (
             await session.execute(

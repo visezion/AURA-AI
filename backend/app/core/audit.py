@@ -1,7 +1,12 @@
+from contextvars import ContextVar
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+# Set by personal-access-token authentication so every audit event written while serving the
+# request records the token it was performed with (``via_token_id``).
+current_token_id: ContextVar[UUID | None] = ContextVar("aura_current_token_id", default=None)
 
 
 async def write_audit_event(
@@ -23,9 +28,10 @@ async def write_audit_event(
     await session.execute(
         text(
             "INSERT INTO audit_events (id, tenant_id, workspace_id, actor_user_id, action, "
-            "resource_type, resource_id, idempotency_key) VALUES (:id, :tenant_id, "
-            ":workspace_id, :actor_user_id, :action, :resource_type, :resource_id, "
-            ":idempotency_key) ON CONFLICT (tenant_id, action, idempotency_key) DO NOTHING"
+            "resource_type, resource_id, idempotency_key, via_token_id) VALUES (:id, "
+            ":tenant_id, :workspace_id, :actor_user_id, :action, :resource_type, :resource_id, "
+            ":idempotency_key, :via_token_id) "
+            "ON CONFLICT (tenant_id, action, idempotency_key) DO NOTHING"
         ),
         {
             "id": uuid4(),
@@ -36,5 +42,6 @@ async def write_audit_event(
             "resource_type": resource_type,
             "resource_id": resource_id,
             "idempotency_key": idempotency_key,
+            "via_token_id": current_token_id.get(),
         },
     )

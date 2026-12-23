@@ -9,6 +9,7 @@ const TABS = [
   { to: "/settings/email", label: "Email" },
   { to: "/settings/billing", label: "Billing" },
   { to: "/settings/support-access", label: "Support access" },
+  { to: "/settings/access-tokens", label: "Access tokens" },
   { to: "/settings/emergency", label: "Emergency stop" },
 ];
 

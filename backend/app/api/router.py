@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.routes.access_tokens import router as access_tokens_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.admin import tenant_router as support_access_router
 from app.api.routes.ai_gateway import router as ai_gateway_router
@@ -46,3 +47,4 @@ api_router.include_router(knowledge_router)
 api_router.include_router(publishing_router)
 api_router.include_router(campaigns_router)
 api_router.include_router(research_router)
+api_router.include_router(access_tokens_router)

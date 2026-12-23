@@ -1645,6 +1645,57 @@
     "title": "ErrorKind",
     "type": "string"
    },
+   "ExternalDraftBody": {
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "maxLength": 50000,
+      "minLength": 1,
+      "title": "Body",
+      "type": "string"
+     },
+     "channel": {
+      "enum": [
+       "mastodon",
+       "bluesky",
+       "blog",
+       "email",
+       "generic"
+      ],
+      "title": "Channel",
+      "type": "string"
+     },
+     "format": {
+      "enum": [
+       "post",
+       "thread",
+       "article",
+       "newsletter"
+      ],
+      "title": "Format",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "required": [
+     "channel",
+     "format",
+     "body"
+    ],
+    "title": "ExternalDraftBody",
+    "type": "object"
+   },
    "FailoverRecord": {
     "properties": {
      "attempts": {
@@ -2241,6 +2292,72 @@
      "subject": {
       "title": "Subject",
       "type": "string"
+     },
+     "token_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Token Id"
+     },
+     "token_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Token Name"
+     },
+     "token_role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Token Role"
+     },
+     "token_scopes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Token Scopes",
+      "type": "array"
+     },
+     "token_tenant_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Token Tenant Id"
+     },
+     "token_workspace_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Token Workspace Id"
      }
     },
     "required": [
@@ -6678,6 +6795,257 @@
      "to_email"
     ],
     "title": "TestSend",
+    "type": "object"
+   },
+   "TokenCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "expires_in_days": {
+      "default": 30,
+      "maximum": 365.0,
+      "minimum": 1.0,
+      "title": "Expires In Days",
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "role": {
+      "default": "operator",
+      "enum": [
+       "viewer",
+       "operator",
+       "admin"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "scopes": {
+      "items": {
+       "enum": [
+        "workspace:read",
+        "knowledge:read",
+        "knowledge:write",
+        "research:run",
+        "content:write",
+        "content:approve",
+        "campaigns:write",
+        "publish:schedule"
+       ],
+       "type": "string"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Scopes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "TokenCreate",
+    "type": "object"
+   },
+   "TokenCreated": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "created_by_me": {
+      "title": "Created By Me",
+      "type": "boolean"
+     },
+     "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "last_used_ip": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used Ip"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "revoked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revoked At"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "scopes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Scopes",
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "active",
+       "expired",
+       "revoked"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "token": {
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "role",
+     "scopes",
+     "status",
+     "expires_at",
+     "created_at",
+     "last_used_at",
+     "last_used_ip",
+     "revoked_at",
+     "created_by_me",
+     "token"
+    ],
+    "title": "TokenCreated",
+    "type": "object"
+   },
+   "TokenView": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "created_by_me": {
+      "title": "Created By Me",
+      "type": "boolean"
+     },
+     "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "last_used_ip": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used Ip"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "revoked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revoked At"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "scopes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Scopes",
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "active",
+       "expired",
+       "revoked"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "role",
+     "scopes",
+     "status",
+     "expires_at",
+     "created_at",
+     "last_used_at",
+     "last_used_ip",
+     "revoked_at",
+     "created_by_me"
+    ],
+    "title": "TokenView",
     "type": "object"
    },
    "UrlParam": {
@@ -11464,6 +11832,180 @@
     "summary": "Update Workspace",
     "tags": [
      "workspaces"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/access-tokens": {
+   "get": {
+    "operationId": "list_tokens_api_v1_tenants__tenant_id__workspaces__workspace_id__access_tokens_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/TokenView"
+         },
+         "title": "Response List Tokens Api V1 Tenants  Tenant Id  Workspaces  Workspace Id  Access Tokens Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Tokens",
+    "tags": [
+     "access-tokens"
+    ]
+   },
+   "post": {
+    "operationId": "create_token_api_v1_tenants__tenant_id__workspaces__workspace_id__access_tokens_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TokenCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenCreated"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Token",
+    "tags": [
+     "access-tokens"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/access-tokens/{token_id}": {
+   "delete": {
+    "operationId": "revoke_token_api_v1_tenants__tenant_id__workspaces__workspace_id__access_tokens__token_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "token_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Token Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Revoke Token",
+    "tags": [
+     "access-tokens"
     ]
    }
   },
@@ -18493,6 +19035,92 @@
     "summary": "Update Competitor",
     "tags": [
      "research"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/products/{product_id}/content/external-draft": {
+   "post": {
+    "operationId": "create_external_draft_api_v1_tenants__tenant_id__workspaces__workspace_id__products__product_id__content_external_draft_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "product_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Product Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "Idempotency-Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExternalDraftBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create External Draft Api V1 Tenants  Tenant Id  Workspaces  Workspace Id  Products  Product Id  Content External Draft Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create External Draft",
+    "tags": [
+     "content"
     ]
    }
   },

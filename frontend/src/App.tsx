@@ -27,6 +27,7 @@ import { CalendarPage } from "./features/publishing/CalendarPage";
 import { ChannelsSettings } from "./features/settings/ChannelsSettings";
 import { ProductDetailPage } from "./features/products/ProductDetailPage";
 import { ProductsPage } from "./features/products/ProductsPage";
+import { AccessTokensSettings } from "./features/settings/AccessTokensSettings";
 import { AiSettings } from "./features/settings/AiSettings";
 import { EmergencySettings } from "./features/settings/EmergencySettings";
 import { MembersSettings } from "./features/settings/MembersSettings";
@@ -115,6 +116,7 @@ function AuthedRoutes() {
             <Route path="email" element={<EmailSettings />} />
             <Route path="billing" element={<BillingSettings />} />
             <Route path="support-access" element={<SupportAccessSettings />} />
+            <Route path="access-tokens" element={<AccessTokensSettings />} />
             <Route path="emergency" element={<EmergencySettings />} />
           </Route>
           {NOT_AVAILABLE.map((m) => <Route key={m.key} path={m.path.slice(1)} element={<NotAvailable module={m} />} />)}

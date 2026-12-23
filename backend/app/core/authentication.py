@@ -2,6 +2,7 @@ import asyncio
 import secrets
 from functools import lru_cache
 from typing import Annotated, Any
+from uuid import UUID
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -27,6 +28,14 @@ class IdentityPrincipal(BaseModel):
     # emits ``acr``, and ``amr`` when an Authentication Method Reference mapper is configured).
     acr: str | None = None
     amr: tuple[str, ...] = ()
+    # Set only for personal access tokens (see app.core.access_tokens). The principal then acts as
+    # the creating user, capped by the token's workspace, role and scopes.
+    token_id: UUID | None = None
+    token_name: str | None = None
+    token_role: str | None = None
+    token_scopes: tuple[str, ...] = ()
+    token_tenant_id: UUID | None = None
+    token_workspace_id: UUID | None = None
 
 
 class OIDCVerifier:

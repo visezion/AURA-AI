@@ -1,16 +1,18 @@
 import json
 from typing import Annotated, Literal
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.agents.jobs  # noqa: F401 - registers the agent.run handler
 from app.agents.profiles import PROFILES
 from app.api.deps import IdempotencyKey, Identity
 from app.content import service
+from app.content.qa import body_hash, canonical_body
 from app.content.writer import valid_channel_format
 from app.core.audit import write_audit_event
 from app.core.authorization import AuthorizationDeniedError, Permission, authorize_membership
@@ -35,6 +37,15 @@ class GenerateBody(BaseModel):
     goal: str = Field(min_length=1, max_length=500)
     brief: str | None = Field(default=None, max_length=4000)
     count: int = Field(default=1, ge=1, le=5)
+
+
+class ExternalDraftBody(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    channel: Channel
+    format: ContentFormat
+    body: str = Field(min_length=1, max_length=service.MAX_BODY_CHARS)
+    title: str | None = Field(default=None, max_length=200)
 
 
 class VersionBody(BaseModel):
@@ -179,6 +190,84 @@ async def generate_content(
         _generate(session, identity, tenant_id, workspace_id, product_id, payload, idempotency_key)
     )
     return {"run_id": run_id}
+
+
+async def _external_draft(
+    session: AsyncSession,
+    identity,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    product_id: UUID,
+    body: ExternalDraftBody,
+    key: str,
+) -> dict:
+    """Store text written by an external agent as a draft; it follows the normal QA/approval path.
+
+    The text is untrusted data. It is attributed to the token's user (``author_type='user'``) so
+    the self-approval policy applies, and carries ``external_agent:<token name>`` provenance.
+    """
+    auth = await authorize_membership(
+        session, identity, tenant_id, workspace_id, Permission.WORKSPACE_WRITE
+    )
+    if not valid_channel_format(body.channel, body.format):
+        raise service.ContentError("invalid_channel_format", 422)
+    canonical = canonical_body(body.format, body.body)
+    asset_id = uuid5(NAMESPACE_URL, f"aura-external-draft:{tenant_id}:{workspace_id}:{key}")
+    provenance = f"external_agent:{identity.token_name or 'console'}"
+    try:
+        async with tenant_transaction(session, tenant_id, workspace_id):
+            product = (
+                await session.execute(
+                    text(
+                        "SELECT 1 FROM products WHERE id = :p AND tenant_id = :t "
+                        "AND workspace_id = :w AND status = 'active'"
+                    ),
+                    {"p": product_id, "t": tenant_id, "w": workspace_id},
+                )
+            ).one_or_none()
+            if product is None:
+                raise service.ContentError("product_not_found", 404)
+            existing = (
+                await session.execute(
+                    text(
+                        "SELECT v.body_hash FROM content_assets a JOIN content_versions v "
+                        "ON v.asset_id = a.id AND v.tenant_id = a.tenant_id AND v.number = 1 "
+                        "WHERE a.id = :id AND a.tenant_id = :t AND a.workspace_id = :w"
+                    ),
+                    {"id": asset_id, "t": tenant_id, "w": workspace_id},
+                )
+            ).one_or_none()
+            if existing is not None:
+                if existing.body_hash != body_hash(canonical):
+                    raise IdempotencyConflictError
+            else:
+                await service.create_agent_asset(
+                    session, tenant_id=tenant_id, workspace_id=workspace_id,
+                    actor_user_id=auth.user_id, product_id=product_id, channel=body.channel,
+                    format=body.format, title=body.title, body=body.body, claims=[],
+                    run_id=None, index=0, asset_id=asset_id, provenance=provenance,
+                    author_type="user", audit_action="content.asset.external_drafted",
+                )  # fmt: skip
+    except IntegrityError:
+        pass  # a concurrent identical request created the same deterministic asset
+    return await service.get_content(session, identity, tenant_id, workspace_id, asset_id)
+
+
+@router.post("/products/{product_id}/content/external-draft", status_code=201)
+async def create_external_draft(
+    tenant_id: UUID,
+    workspace_id: UUID,
+    product_id: UUID,
+    payload: ExternalDraftBody,
+    identity: Identity,
+    session: SessionDep,
+    idempotency_key: IdempotencyKey,
+) -> dict:
+    return await _guard(
+        _external_draft(
+            session, identity, tenant_id, workspace_id, product_id, payload, idempotency_key
+        )
+    )
 
 
 @router.get("/agent-runs/{run_id}")

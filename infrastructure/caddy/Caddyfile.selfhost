@@ -48,7 +48,7 @@
 			header_up X-Forwarded-For {remote_host}
 		}
 
-		@backend path /api/* /l/*
+		@backend path /api/* /l/* /mcp /mcp/*
 		reverse_proxy @backend backend:8000 {
 			# Overwrite (not append to) any client-supplied forwarding header.
 			header_up X-Forwarded-For {remote_host}

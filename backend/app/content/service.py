@@ -83,7 +83,7 @@ def display_name(identity: IdentityPrincipal) -> str:
 # ---------------------------------------------------------------------------- shared SQL
 _ASSET_COLUMNS = (
     "id, product_id, channel, format, status, current_version_id, qa_status, title, version, "
-    "created_by_run, updated_at"
+    "created_by_run, updated_at, provenance"
 )
 
 
@@ -323,25 +323,36 @@ async def create_agent_asset(
     claims: list[DraftClaim],
     run_id: UUID | None,
     index: int,
+    asset_id: UUID | None = None,
+    provenance: str | None = None,
+    author_type: str = "agent",
+    audit_action: str = "content.asset.generated",
 ) -> UUID:
-    """Create a draft asset with version 1 and QA inside the caller's open tenant transaction."""
+    """Create a draft asset with version 1 and QA inside the caller's open tenant transaction.
+
+    ``provenance`` marks text that was authored outside AURA (for example by an external agent
+    through a personal access token). Such text is stored as ``author_type='user'`` attributed
+    to the token's user so the self-approval policy applies to it.
+    """
     t, w = tenant_id, workspace_id
     body = canonical_body(format, body)
-    asset_id = uuid4()
+    asset_id = asset_id or uuid4()
     await session.execute(
         text(
             "INSERT INTO content_assets (id, tenant_id, workspace_id, product_id, channel, format, "
-            "status, qa_status, title, created_by_run, created_by_user_id) VALUES (:id, :t, :w, "
-            ":p, :c, :f, 'draft', 'pending', :title, :run, :user)"
+            "status, qa_status, title, created_by_run, created_by_user_id, provenance) VALUES "
+            "(:id, :t, :w, :p, :c, :f, 'draft', 'pending', :title, :run, :user, :prov)"
         ),
         {
             "id": asset_id, "t": t, "w": w, "p": product_id, "c": channel, "f": format,
             "title": (title or None) and title[:200], "run": run_id, "user": actor_user_id,
+            "prov": provenance[:200] if provenance else None,
         },
     )  # fmt: skip
     version_id = await _insert_version(
-        session, t, w, asset_id, 1, (title or None) and title[:200], body, "agent", run_id
-    )
+        session, t, w, asset_id, 1, (title or None) and title[:200], body, author_type,
+        actor_user_id if author_type == "user" else run_id,
+    )  # fmt: skip
     await _insert_claims(session, t, w, version_id, claims)
     corpus = await _profile_text(session, t, w, product_id)
     corpus += " " + " ".join(e.quote for c in claims for e in c.evidence)
@@ -366,7 +377,7 @@ async def create_agent_asset(
         t,
         w,
         actor_user_id,
-        "content.asset.generated",
+        audit_action,
         asset_id,
         f"run:{run_id or asset_id}:{index}",
     )
@@ -444,7 +455,8 @@ async def list_content(
             await session.execute(
                 text(
                     "SELECT a.id, a.product_id, a.channel, a.format, a.status, a.title, "
-                    "a.qa_status, a.updated_at, a.version, left(v.body, 160) AS excerpt "
+                    "a.qa_status, a.updated_at, a.version, a.provenance, "
+                    "left(v.body, 160) AS excerpt "
                     "FROM content_assets a LEFT JOIN content_versions v "
                     "ON v.id = a.current_version_id AND v.tenant_id = a.tenant_id "
                     "AND v.workspace_id = a.workspace_id "
@@ -473,6 +485,7 @@ async def list_content(
             "id": r.id, "product_id": r.product_id, "channel": r.channel, "format": r.format,
             "status": r.status, "title": r.title, "excerpt": r.excerpt or "",
             "qa_status": r.qa_status, "updated_at": r.updated_at, "version": r.version,
+            "provenance": r.provenance,
         }
         for r in page
     ]  # fmt: skip
@@ -537,7 +550,7 @@ async def _detail(session: AsyncSession, t: UUID, w: UUID, asset_id: UUID) -> di
         "id": asset.id, "product_id": asset.product_id, "channel": asset.channel,
         "format": asset.format, "status": asset.status, "title": asset.title,
         "qa_status": asset.qa_status, "version": asset.version, "body": body,
-        "items": content_items(asset.format, body) if body else [],
+        "provenance": asset.provenance, "items": content_items(asset.format, body) if body else [],
         "versions": [
             {"id": v.id, "number": v.number, "body": v.body, "author_type": v.author_type,
              "created_at": v.created_at} for v in versions
