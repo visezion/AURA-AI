@@ -39,6 +39,15 @@ export function useFlags() {
 export function useStops() {
   return useQuery({ queryKey: ["admin", "stops"], queryFn: ({ signal }) => api<Stop[]>("GET", `${P}/emergency-stop`, { signal }) });
 }
+export type BusinessSummary = {
+  organizations_total: number; organizations_active: number; organizations_suspended: number; organizations_created_in_period: number;
+  workspaces_total: number; members_total: number; members_joined_in_period: number;
+  subscriptions_trial: number; subscriptions_active: number; subscriptions_grace: number; subscriptions_suspended: number; subscriptions_expired: number; subscriptions_with_provider: number;
+  period_from: string; period_to: string; not_tracked: string[];
+};
+export function useBusinessSummary(days: number) {
+  return useQuery({ queryKey: ["admin", "business", days], queryFn: ({ signal }) => api<BusinessSummary>("GET", `${P}/business-summary`, { signal, query: { days } }) });
+}
 export function useHealth() {
   return useQuery({ queryKey: ["admin", "health"], refetchInterval: 15_000, queryFn: ({ signal }) => api<Health>("GET", `${P}/system/health`, { signal }) });
 }

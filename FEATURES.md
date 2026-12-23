@@ -44,6 +44,7 @@ Foundation, tenancy, identity, metering, product lifecycle, AI Gateway and platf
 | Email | Consent-based newsletters and suppression handling | Planned | None |
 | Leads | Legitimate lead lifecycle and customer records | Planned | None |
 | Analytics | Metrics, attribution and optimization recommendations | Planned | None |
+| Growth view | Analytics > Growth funnel and business metrics from recorded events only; platform "AURA business" counts | Implemented | `docs/ANALYTICS.md`; 2 unit tests, 6 live PostgreSQL tests, 5 frontend tests pass locally |
 | Safety | QA, claims validation, approvals and emergency stop | Planned | None |
 | Operations | API liveness/readiness and Compose service health | Implemented | 3 API tests pass; container execution unavailable |
 | Operations | Structured logs, request IDs, Prometheus metrics, rate limits, security headers, Caddy TLS, backup scripts | Implemented; awaiting first CI run | 25 platform unit tests pass; Compose, Caddy and backup scripts unexecuted (no Docker) |

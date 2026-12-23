@@ -18,6 +18,10 @@ The multi-provider AI Gateway is now a required architectural subsystem. No prov
 
 Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before making architectural or progress claims.
 
+## Growth view (2026-12-23)
+
+Analytics > Growth (`app/analytics/growth.py`, `app/api/routes/growth.py`, `features/analytics/GrowthPage.tsx`) and the platform "AURA business" tab (`admin_business_summary`, migration `20261231_0027` chained after `0025`; the integrator must re-chain if `0026` exists). Rule: a metric without a recorded source is `not_tracked`, never zero; rates need real numerator and denominator > 0. Revenue and trial/activated/paying/retained are not tracked because leads carry no value and the product's customers are not recorded beyond lead stage `won`. Details in `docs/ANALYTICS.md`.
+
 ## Current focus (2026-12-23, latest)
 
 `main` contains AI brains (`0020`), personal access tokens and the MCP server (`0021`, `docs/MCP.md`) and the liquid-glass console. The self-hosted stack runs on the LAN server with all drills recorded in `TESTING.md` (smoke, login with TOTP, real-model Content Agent and Marketing Director, MCP end to end, embeddings, backup-restore, load, monitoring). Local live suite: 564 passed / 5 skipped.

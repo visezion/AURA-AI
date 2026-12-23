@@ -14,6 +14,7 @@ from app.api.routes.content import router as content_router
 from app.api.routes.email import router as email_router
 from app.api.routes.email_public import router as email_public_router
 from app.api.routes.emergency_stop import router as emergency_stop_router
+from app.api.routes.growth import router as growth_router
 from app.api.routes.health import router as health_router
 from app.api.routes.identity import router as identity_router
 from app.api.routes.knowledge import router as knowledge_router
@@ -39,6 +40,7 @@ api_router.include_router(ai_gateway_router)
 api_router.include_router(emergency_stop_router)
 api_router.include_router(analytics_router)
 api_router.include_router(analytics_public_router)
+api_router.include_router(growth_router)
 api_router.include_router(email_router)
 api_router.include_router(email_public_router)
 api_router.include_router(billing_router)

@@ -193,3 +193,41 @@ export type Publication = {
   metrics: { likes: number; reposts: number; replies: number; collected_at: string } | null;
   is_reply?: boolean;
 };
+
+export type GrowthMetric = {
+  key: string;
+  label: string;
+  group: "acquisition" | "funnel" | "revenue" | "activity" | "ai";
+  status: "ok" | "not_tracked" | "unavailable";
+  value: number | null;
+  unit: "count" | "usd";
+  source: string;
+  basis: "period" | "snapshot";
+  period_from: string | null;
+  period_to: string | null;
+  scope: "product" | "workspace";
+  note: string | null;
+  how_to: string | null;
+  certain: boolean | null;
+};
+export type GrowthRate = {
+  key: string;
+  label: string;
+  numerator_key: string;
+  denominator_key: string;
+  status: "ok" | "unavailable";
+  value: number | null;
+  reason: "denominator_zero" | "source_not_tracked" | null;
+  note: string;
+};
+export type GrowthChannel = { channel: string; published: number; observed: number; engagement_total: number | null; engagement_per_post: number | null };
+export type GrowthSummary = {
+  product_id: string | null;
+  period_from: string;
+  period_to: string;
+  generated_at: string;
+  metrics: GrowthMetric[];
+  rates: GrowthRate[];
+  channels: GrowthChannel[];
+  notes: string[];
+};

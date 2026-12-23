@@ -999,6 +999,99 @@
     "title": "BlueskyConnectRequest",
     "type": "object"
    },
+   "BusinessSummary": {
+    "properties": {
+     "members_joined_in_period": {
+      "title": "Members Joined In Period",
+      "type": "integer"
+     },
+     "members_total": {
+      "title": "Members Total",
+      "type": "integer"
+     },
+     "not_tracked": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Not Tracked",
+      "type": "array"
+     },
+     "organizations_active": {
+      "title": "Organizations Active",
+      "type": "integer"
+     },
+     "organizations_created_in_period": {
+      "title": "Organizations Created In Period",
+      "type": "integer"
+     },
+     "organizations_suspended": {
+      "title": "Organizations Suspended",
+      "type": "integer"
+     },
+     "organizations_total": {
+      "title": "Organizations Total",
+      "type": "integer"
+     },
+     "period_from": {
+      "format": "date-time",
+      "title": "Period From",
+      "type": "string"
+     },
+     "period_to": {
+      "format": "date-time",
+      "title": "Period To",
+      "type": "string"
+     },
+     "subscriptions_active": {
+      "title": "Subscriptions Active",
+      "type": "integer"
+     },
+     "subscriptions_expired": {
+      "title": "Subscriptions Expired",
+      "type": "integer"
+     },
+     "subscriptions_grace": {
+      "title": "Subscriptions Grace",
+      "type": "integer"
+     },
+     "subscriptions_suspended": {
+      "title": "Subscriptions Suspended",
+      "type": "integer"
+     },
+     "subscriptions_trial": {
+      "title": "Subscriptions Trial",
+      "type": "integer"
+     },
+     "subscriptions_with_provider": {
+      "title": "Subscriptions With Provider",
+      "type": "integer"
+     },
+     "workspaces_total": {
+      "title": "Workspaces Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "organizations_total",
+     "organizations_active",
+     "organizations_suspended",
+     "organizations_created_in_period",
+     "workspaces_total",
+     "members_total",
+     "members_joined_in_period",
+     "subscriptions_trial",
+     "subscriptions_active",
+     "subscriptions_grace",
+     "subscriptions_suspended",
+     "subscriptions_expired",
+     "subscriptions_with_provider",
+     "period_from",
+     "period_to",
+     "not_tracked"
+    ],
+    "title": "BusinessSummary",
+    "type": "object"
+   },
    "CampaignPatch": {
     "additionalProperties": false,
     "properties": {
@@ -2590,6 +2683,340 @@
      "route"
     ],
     "title": "GatewayResult",
+    "type": "object"
+   },
+   "GrowthChannel": {
+    "properties": {
+     "channel": {
+      "title": "Channel",
+      "type": "string"
+     },
+     "engagement_per_post": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Engagement Per Post"
+     },
+     "engagement_total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Engagement Total"
+     },
+     "observed": {
+      "title": "Observed",
+      "type": "integer"
+     },
+     "published": {
+      "title": "Published",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "channel",
+     "published",
+     "observed",
+     "engagement_total",
+     "engagement_per_post"
+    ],
+    "title": "GrowthChannel",
+    "type": "object"
+   },
+   "GrowthMetric": {
+    "properties": {
+     "basis": {
+      "enum": [
+       "period",
+       "snapshot"
+      ],
+      "title": "Basis",
+      "type": "string"
+     },
+     "certain": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Certain"
+     },
+     "group": {
+      "enum": [
+       "acquisition",
+       "funnel",
+       "revenue",
+       "activity",
+       "ai"
+      ],
+      "title": "Group",
+      "type": "string"
+     },
+     "how_to": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "How To"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "period_from": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Period From"
+     },
+     "period_to": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Period To"
+     },
+     "scope": {
+      "enum": [
+       "product",
+       "workspace"
+      ],
+      "title": "Scope",
+      "type": "string"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "not_tracked",
+       "unavailable"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "unit": {
+      "enum": [
+       "count",
+       "usd"
+      ],
+      "title": "Unit",
+      "type": "string"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     }
+    },
+    "required": [
+     "key",
+     "label",
+     "group",
+     "status",
+     "value",
+     "unit",
+     "source",
+     "basis",
+     "period_from",
+     "period_to",
+     "scope",
+     "note",
+     "how_to",
+     "certain"
+    ],
+    "title": "GrowthMetric",
+    "type": "object"
+   },
+   "GrowthRate": {
+    "properties": {
+     "denominator_key": {
+      "title": "Denominator Key",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "numerator_key": {
+      "title": "Numerator Key",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "denominator_zero",
+         "source_not_tracked"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "unavailable"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     }
+    },
+    "required": [
+     "key",
+     "label",
+     "numerator_key",
+     "denominator_key",
+     "status",
+     "value",
+     "reason",
+     "note"
+    ],
+    "title": "GrowthRate",
+    "type": "object"
+   },
+   "GrowthSummary": {
+    "properties": {
+     "channels": {
+      "items": {
+       "$ref": "#/components/schemas/GrowthChannel"
+      },
+      "title": "Channels",
+      "type": "array"
+     },
+     "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+     },
+     "metrics": {
+      "items": {
+       "$ref": "#/components/schemas/GrowthMetric"
+      },
+      "title": "Metrics",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "period_from": {
+      "format": "date",
+      "title": "Period From",
+      "type": "string"
+     },
+     "period_to": {
+      "format": "date",
+      "title": "Period To",
+      "type": "string"
+     },
+     "product_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Id"
+     },
+     "rates": {
+      "items": {
+       "$ref": "#/components/schemas/GrowthRate"
+      },
+      "title": "Rates",
+      "type": "array"
+     }
+    },
+    "required": [
+     "product_id",
+     "period_from",
+     "period_to",
+     "generated_at",
+     "metrics",
+     "rates",
+     "channels",
+     "notes"
+    ],
+    "title": "GrowthSummary",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -9057,6 +9484,51 @@
      }
     },
     "summary": "List Audit",
+    "tags": [
+     "platform-admin"
+    ]
+   }
+  },
+  "/api/v1/admin/business-summary": {
+   "get": {
+    "operationId": "business_summary_api_v1_admin_business_summary_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 365,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BusinessSummary"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Business Summary",
     "tags": [
      "platform-admin"
     ]
@@ -19730,6 +20202,110 @@
     "summary": "Rotate Webhook",
     "tags": [
      "email"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/growth/summary": {
+   "get": {
+    "operationId": "growth_summary_api_v1_tenants__tenant_id__workspaces__workspace_id__growth_summary_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "product_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Product Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "From"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "To"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GrowthSummary"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Growth Summary",
+    "tags": [
+     "growth"
     ]
    }
   },

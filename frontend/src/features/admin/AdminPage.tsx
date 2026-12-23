@@ -6,11 +6,11 @@ import { Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, formatDate, Notice, PageHeader, SelectField, Skeleton, TextArea, TextField } from "../../components/ui";
 import {
-  STOP_CAPABILITIES, useAdminAnnouncements, useAdminMutations, useAudit, useDeadLetters, useFlags, useHealth, useStops, useTenants, useUsers,
+  STOP_CAPABILITIES, useAdminAnnouncements, useAdminMutations, useAudit, useBusinessSummary, useDeadLetters, useFlags, useHealth, useStops, useTenants, useUsers,
   type TenantSummary,
 } from "./api";
 
-type TabKey = "tenants" | "users" | "flags" | "health" | "announcements" | "audit";
+type TabKey = "tenants" | "users" | "flags" | "health" | "business" | "announcements" | "audit";
 
 export function AdminPage() {
   const [tab, setTab] = useState<TabKey>("tenants");
@@ -19,12 +19,13 @@ export function AdminPage() {
       <PageHeader title="Platform Admin" description="Operational metadata only. Tenant content is never shown here, and every action is written to the platform audit log." />
       <Tabs label="Admin sections" idPrefix="admin" value={tab} onChange={setTab} tabs={[
         { key: "tenants", label: "Tenants" }, { key: "users", label: "Users" }, { key: "flags", label: "Flags and emergency stop" },
-        { key: "health", label: "System health" }, { key: "announcements", label: "Announcements" }, { key: "audit", label: "Audit log" },
+        { key: "health", label: "System health" }, { key: "business", label: "AURA business" }, { key: "announcements", label: "Announcements" }, { key: "audit", label: "Audit log" },
       ]}>
         {tab === "tenants" && <TenantsTab />}
         {tab === "users" && <UsersTab />}
         {tab === "flags" && <FlagsTab />}
         {tab === "health" && <HealthTab />}
+        {tab === "business" && <BusinessTab />}
         {tab === "announcements" && <AnnouncementsTab />}
         {tab === "audit" && <AuditTab />}
       </Tabs>
@@ -215,6 +216,38 @@ function FlagsTab() {
       {release && <ReasonDialog title={`Release ${release.capability} stop`} confirmLabel="Release stop" busy={m.stop.isPending} error={m.stop.error} onClose={() => { setRelease(null); m.stop.reset(); }} intro="Normal operation resumes for all tenants."
         onSubmit={(reason) => m.stop.mutate({ capability: release.capability, reason, release: true }, { onSuccess: () => { toast.success("Stop released."); setRelease(null); } })} />}
     </>
+  );
+}
+
+const NOT_TRACKED_LABELS: Record<string, string> = { beta_requests: "Beta requests", revenue: "Revenue", organization_activity: "Per-organization activity" };
+
+function BusinessTab() {
+  const [days, setDays] = useState(30);
+  const q = useBusinessSummary(days);
+  const tile = (label: string, value: number, hint?: string) => (
+    <div className="stat" key={label}><span className="stat-label">{label}</span><span className="stat-value">{value}</span>{hint && <span className="muted small">{hint}</span>}</div>
+  );
+  return (
+    <Card title="AURA business" actions={
+      <SelectField label="Period" value={String(days)} onChange={(e) => setDays(Number(e.target.value))}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></SelectField>
+    }>
+      {q.isPending ? <Skeleton lines={4} label="Loading business summary" /> : q.isError ? <ErrorState error={q.error} onRetry={() => void q.refetch()} title="Could not load the business summary" /> : (
+        <>
+          <p className="muted small">Counts only, from platform records. No tenant content is read.</p>
+          <div className="stats">
+            {tile("Organizations", q.data.organizations_total, `${q.data.organizations_active} active, ${q.data.organizations_suspended} suspended`)}
+            {tile("New organizations", q.data.organizations_created_in_period, `in the last ${days} days`)}
+            {tile("Workspaces", q.data.workspaces_total)}
+            {tile("Members", q.data.members_total, `${q.data.members_joined_in_period} joined in the last ${days} days`)}
+            {tile("Trial subscriptions", q.data.subscriptions_trial)}
+            {tile("Active subscriptions", q.data.subscriptions_active)}
+            {tile("With a payment provider subscription", q.data.subscriptions_with_provider)}
+            {tile("Grace, suspended or expired", q.data.subscriptions_grace + q.data.subscriptions_suspended + q.data.subscriptions_expired)}
+          </div>
+          <p className="small muted">Not tracked: {q.data.not_tracked.map((k) => NOT_TRACKED_LABELS[k] ?? k).join(", ")}.</p>
+        </>
+      )}
+    </Card>
   );
 }
 
