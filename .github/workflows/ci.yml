@@ -118,3 +118,118 @@ jobs:
       - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
       - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml build
 
+  e2e-identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:1.0.0-pg18
+        env:
+          POSTGRES_DB: aura_e2e
+          POSTGRES_USER: aura
+          POSTGRES_PASSWORD: aura-e2e-admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aura -d aura_e2e"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      valkey:
+        image: valkey/valkey:8.1.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Inert, disposable CI-only values; nothing here is a real credential.
+      AURA_E2E_API_URL: http://127.0.0.1:8000
+      AURA_E2E_ORIGIN: http://127.0.0.1:5173
+      AURA_E2E_USERNAME: e2e-owner
+      AURA_E2E_PASSWORD: aura-e2e-test-only
+      AURA_E2E_ADMIN_DATABASE_URL: postgresql+asyncpg://aura:aura-e2e-admin@127.0.0.1:5432/aura_e2e
+      AURA_E2E_SEED_FILE: ${{ github.workspace }}/e2e-seed.json
+      AURA_E2E_ARTIFACT_DIR: ${{ github.workspace }}/e2e-artifacts
+      AURA_MIGRATION_DATABASE_URL: postgresql+asyncpg://aura:aura-e2e-admin@127.0.0.1:5432/aura_e2e
+      AURA_ENVIRONMENT: ci
+      AURA_DATABASE_URL: postgresql+asyncpg://aura_e2e_app:aura-e2e-app@127.0.0.1:5432/aura_e2e
+      AURA_VALKEY_URL: redis://127.0.0.1:6379/0
+      AURA_OIDC_ENABLED: "true"
+      AURA_OIDC_ISSUER_URL: http://127.0.0.1:8081/realms/aura-test
+      AURA_OIDC_AUDIENCE: aura-api
+      AURA_OIDC_JWKS_URL: http://127.0.0.1:8081/realms/aura-test/protocol/openid-connect/certs
+      AURA_BROWSER_OIDC_CLIENT_ID: aura-web-e2e
+      AURA_BROWSER_OIDC_CLIENT_SECRET: aura-web-e2e-test-only
+      AURA_BROWSER_OIDC_AUTHORIZE_URL: http://127.0.0.1:8081/realms/aura-test/protocol/openid-connect/auth
+      AURA_BROWSER_OIDC_TOKEN_URL: http://127.0.0.1:8081/realms/aura-test/protocol/openid-connect/token
+      AURA_BROWSER_OIDC_REDIRECT_URI: http://127.0.0.1:8000/api/v1/browser-session/callback
+      AURA_BROWSER_POST_LOGIN_URL: http://127.0.0.1:8000/api/v1/browser-session/me
+      AURA_CORS_ORIGINS: '["http://127.0.0.1:5173"]'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements-e2e.txt
+      - run: python -m pip install -r backend/requirements-e2e.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: Start pinned Keycloak with the e2e realm
+        run: >-
+          docker run --detach --name aura-keycloak
+          --publish 8081:8080 --publish 9001:9000
+          --volume "${{ github.workspace }}/infrastructure/keycloak/aura-test-realm.json:/opt/keycloak/data/import/aura-test-realm.json:ro"
+          --env KC_BOOTSTRAP_ADMIN_USERNAME=ci-admin
+          --env KC_BOOTSTRAP_ADMIN_PASSWORD=ci-admin-test-only
+          --env KC_HEALTH_ENABLED=true
+          quay.io/keycloak/keycloak:26.8.1
+          start-dev --import-realm
+      - name: Migrate and seed the database
+        working-directory: backend
+        run: |
+          python -m alembic -c alembic.ini upgrade head
+          python tests/e2e/seed.py
+      - name: Start the API
+        working-directory: backend
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$GITHUB_WORKSPACE/uvicorn.log" 2>&1 &
+      - name: Wait for Keycloak and API readiness
+        run: |
+          python - <<'PY'
+          import time
+          import urllib.request
+
+          targets = {
+              "Keycloak": "http://127.0.0.1:9001/health/ready",
+              "API": "http://127.0.0.1:8000/api/v1/health/live",
+          }
+          for name, url in targets.items():
+              for attempt in range(90):
+                  try:
+                      with urllib.request.urlopen(url, timeout=2) as response:
+                          if response.status == 200:
+                              break
+                  except Exception:
+                      time.sleep(2)
+              else:
+                  raise SystemExit(f"{name} did not become ready")
+          PY
+      - name: Run the real-browser identity proof
+        working-directory: backend
+        run: python -m pytest -q -m e2e tests/e2e
+      - name: Capture logs on failure
+        if: failure()
+        run: |
+          echo "--- keycloak ---"; docker logs aura-keycloak 2>&1 | tail -n 200
+          echo "--- uvicorn ---"; tail -n 200 "$GITHUB_WORKSPACE/uvicorn.log" || true
+      - name: Upload browser trace on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-identity-artifacts
+          path: e2e-artifacts
+          if-no-files-found: ignore
+

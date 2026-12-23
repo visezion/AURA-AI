@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     browser_oidc_token_url: str | None = None
     browser_oidc_redirect_uri: str | None = None
     browser_post_login_url: str | None = None
+    browser_session_idle_seconds: int = Field(default=1800, ge=60, le=86400)
+    browser_session_absolute_seconds: int = Field(default=28800, ge=300, le=2592000)
+    browser_session_max_per_identity: int = Field(default=5, ge=1, le=50)
+    browser_session_cookie_secure: bool | None = None
+    browser_login_rate_limit: int = Field(default=20, ge=1, le=10000)
+    browser_login_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
     cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
@@ -86,6 +92,10 @@ class Settings(BaseSettings):
                 raise ValueError("production browser OIDC URLs must use HTTPS")
             if urlparse(self.browser_oidc_redirect_uri or "").fragment:
                 raise ValueError("browser OIDC redirect URI cannot have a fragment")
+        if self.browser_session_idle_seconds > self.browser_session_absolute_seconds:
+            raise ValueError("browser session idle timeout cannot exceed the absolute timeout")
+        if self.environment == "production" and self.browser_session_cookie_secure is False:
+            raise ValueError("production browser session cookies must be Secure")
         return self
 
 

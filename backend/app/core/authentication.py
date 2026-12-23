@@ -1,4 +1,5 @@
 import asyncio
+import secrets
 from functools import lru_cache
 from typing import Annotated, Any
 
@@ -68,6 +69,37 @@ class OIDCVerifier:
             email_verified=claims.get("email_verified") is True,
             display_name=display_name if isinstance(display_name, str) else None,
         )
+
+    async def verify_id_token(self, token: str, *, client_id: str, nonce: str) -> str:
+        """Validate an OIDC ID token for the browser client and return its subject."""
+        if not self._settings.oidc_enabled or self._jwks_client is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={"code": "authentication_unavailable"},
+            )
+        try:
+            signing_key = await asyncio.to_thread(self._jwks_client.get_signing_key_from_jwt, token)
+            claims: dict[str, Any] = jwt.decode(
+                token,
+                signing_key.key,
+                algorithms=self._settings.oidc_algorithms,
+                audience=client_id,
+                issuer=self._settings.oidc_issuer_url,
+                leeway=self._settings.oidc_clock_skew_seconds,
+                options={"require": ["exp", "iat", "iss", "aud", "sub", "nonce"]},
+            )
+        except (InvalidTokenError, PyJWKClientError, ValueError) as exc:
+            raise _invalid_token() from exc
+        supplied = claims.get("nonce")
+        subject = claims.get("sub")
+        if (
+            not isinstance(supplied, str)
+            or not secrets.compare_digest(supplied, nonce)
+            or not isinstance(subject, str)
+            or not subject.strip()
+        ):
+            raise _invalid_token()
+        return subject
 
 
 def _invalid_token() -> HTTPException:
