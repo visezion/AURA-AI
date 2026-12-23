@@ -673,3 +673,22 @@ def test_generate_requires_authentication() -> None:
             },
         )
     assert response.status_code == 401
+
+
+async def test_ollama_receives_the_validated_context_window() -> None:
+    """Ollama truncates prompts to its own default window unless ``num_ctx`` is sent."""
+    bodies: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(req.content))
+        return httpx.Response(
+            200, json={"message": {"role": "assistant", "content": "ok"}, "eval_count": 1}
+        )
+
+    registry, client = registry_for(handler)
+    connector = registry.get("ollama")
+    await connector.generate(target("ollama"), call(context_tokens=8192))
+    await connector.generate(target("ollama"), call())
+    await client.aclose()
+    assert bodies[0]["options"]["num_ctx"] == 8192
+    assert "num_ctx" not in bodies[1]["options"]
