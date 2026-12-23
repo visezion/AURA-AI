@@ -37,12 +37,13 @@ WORKSPACE_LIMIT = 3
 MEMBER_LIMIT = 3
 
 
-def identity(name: str) -> IdentityPrincipal:
+def identity(name: str, *, verified: bool = True, email: str | None = None) -> IdentityPrincipal:
     return IdentityPrincipal(
         subject=name,
         issuer=ISSUER,
         audience="aura-api",
-        email=f"{name}@example.test",
+        email=email or f"{name}@example.test",
+        email_verified=verified,
         display_name=name,
     )
 
@@ -255,6 +256,32 @@ async def test_workspace_lifecycle_quota_versions_and_cross_tenant_denial(env: E
         json={"name": "X", "version": 1},
     )
     assert missing.status_code == 404 and code(missing) == "not_found"
+
+
+@pytest.mark.asyncio
+async def test_invitation_token_is_bound_to_the_verified_invited_email(env: Env) -> None:
+    org = await onboard(env, "owner-a", "org-a")
+    tenant, workspace = org["tenant_id"], org["workspace_id"]
+    invited = await call(
+        env,
+        identity("owner-a"),
+        "POST",
+        f"/tenants/{tenant}/invitations",
+        headers=key(),
+        json={"email": "target@example.test", "role": "admin", "workspace_id": workspace},
+    )
+    token = {"token": invited.json()["accept_token"]}
+    # A different (even verified) identity holding a leaked token is refused opaquely.
+    thief = await call(env, identity("thief"), "POST", "/invitations/accept", json=token)
+    assert thief.status_code == 410 and code(thief) == "invitation_invalid"
+    # The invited address is not enough while the IdP has not verified it.
+    unverified = await call(
+        env, identity("target", verified=False), "POST", "/invitations/accept", json=token
+    )
+    assert unverified.status_code == 403 and code(unverified) == "email_verification_required"
+    # The refused attempts did not consume the invitation.
+    accepted = await call(env, identity("target"), "POST", "/invitations/accept", json=token)
+    assert accepted.status_code == 200 and accepted.json()["role"] == "admin"
 
 
 @pytest.mark.asyncio

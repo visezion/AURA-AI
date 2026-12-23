@@ -60,3 +60,12 @@ The initial structured threat model and data classification are in `docs/THREAT_
 
 Until a private reporting address is configured, do not publish suspected exploitable details in a public issue. Notify the repository owner privately. This process must be replaced with concrete contact and response targets before production.
 
+
+## Tenant-isolation review (pre-production)
+
+- Every SECURITY DEFINER function pins `search_path = public, pg_temp`, is revoked from PUBLIC and granted only to `aura_runtime`; every table with `tenant_id` has FORCE RLS with a tenant policy (live catalog audit, 2026-12-23). Platform tables are not granted to the runtime role.
+- Fixed: invitation tokens were bearer-only. Acceptance now requires a verified IdP email equal to the invited address (opaque 410 otherwise; 403 `email_verification_required` for unverified identities), so a leaked token cannot grant a role.
+- Fixed: unverified IdP email claims were stored in `platform_users` by lifecycle provisioning and could squat a mailbox address; only verified emails are stored.
+- Fixed: `upload_object_bytes` wrote to storage before authorizing and could overwrite an already-scanned object; it now authorizes first and refuses non-pending objects.
+- Open: Mastodon OAuth callback is not bound to the initiating browser session (state is single-use and tied to the initiating user, but a victim completing an attacker-started flow would link the victim's account to the attacker's workspace). Bind state to a session cookie.
+- Open: admin SQL functions trust the `p_admin` uuid argument; they rely on the application being the only holder of runtime credentials.
