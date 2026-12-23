@@ -10,7 +10,8 @@ function readPreference(): ThemePreference {
   } catch {
     /* storage unavailable */
   }
-  return "system";
+  // The AURA console is designed dark first: no saved choice means dark. "system" is still available in the user menu.
+  return "dark";
 }
 
 function systemDark(): boolean {
