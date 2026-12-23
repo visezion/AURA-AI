@@ -234,7 +234,6 @@ services:
         umask 077; printf %s "$$AURA_METRICS_BEARER_TOKEN" > /tmp/metrics_token &&
         exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml
         --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=15d
-        --web.enable-lifecycle=false
     volumes:
       - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./infrastructure/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
