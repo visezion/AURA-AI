@@ -440,6 +440,9 @@ async def update_provider(
     manifest = manifest_lookup(current.connector_type)
     if manifest is None:
         raise GatewayServiceError("unknown_connector_type")
+    if payload.credential_ref is None and current.credential_ref:
+        # The stored reference is never returned to clients; omitting it keeps it.
+        payload = payload.model_copy(update={"credential_ref": current.credential_ref})
     validated = _validate_provider(manifest, payload, settings)
     try:
         async with tenant_transaction(session, tenant_id):

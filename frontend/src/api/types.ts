@@ -52,13 +52,19 @@ export type ProviderConfig = {
   connector_type: ConnectorType;
   display_name: string;
   base_url: string | null;
-  credential_ref: string | null;
+  credential_configured: boolean;
   billing_mode: string;
+  locality: string;
+  allowed_classifications: string[];
+  models: unknown[];
+  allowance_remaining: string | number | null;
   enabled: boolean;
   version: number;
+  last_health_status: string | null;
+  last_health_at: string | null;
 };
 export type ProviderHealth = { ok?: boolean; status?: string; detail?: string; latency_ms?: number; [k: string]: unknown };
-export type AiPolicy = { zero_cost_mode: boolean; allowed_classifications: string[]; version: number };
+export type AiPolicy = { zero_cost_mode: boolean; allowed_classifications: string[]; redact_emails?: boolean; version: number };
 export type GenerateResult = {
   text: string;
   provider: string;

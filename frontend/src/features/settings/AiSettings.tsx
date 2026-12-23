@@ -22,7 +22,7 @@ const BILLING = [
   { value: "pay_as_you_go", label: "Pay as you go (may incur charges)" },
   { value: "unknown", label: "Unknown (blocked in zero-cost mode)" },
 ];
-export const CREDENTIAL_REF = /^env:[A-Za-z_][A-Za-z0-9_]*$/;
+export const CREDENTIAL_REF = /^env:AURA_AI_KEY_[A-Z0-9_]+$/;
 
 export function AiSettings() {
   const { active, isAdmin } = useTenancy();
@@ -44,7 +44,10 @@ function PolicyCard({ tenantId }: { tenantId: string }) {
   const toast = useToast();
   const query = useQuery({ queryKey: ["ai-policy", tenantId], queryFn: ({ signal }) => api<AiPolicy>("GET", tenantPath(tenantId, "/ai-policy"), { signal }) });
   const save = useMutation({
-    mutationFn: (p: AiPolicy) => api<AiPolicy>("PUT", tenantPath(tenantId, "/ai-policy"), { body: p }),
+    mutationFn: (p: AiPolicy) => api<AiPolicy>("PUT", tenantPath(tenantId, "/ai-policy"), {
+      body: { zero_cost_mode: p.zero_cost_mode, allowed_classifications: p.allowed_classifications, redact_emails: p.redact_emails ?? false, expected_version: p.version },
+      idempotencyKey: crypto.randomUUID(),
+    }),
     onSuccess: (data) => { qc.setQueryData(["ai-policy", tenantId], data); void qc.invalidateQueries({ queryKey: ["ai-policy", tenantId] }); toast.success("AI policy saved."); },
     onError: (e) => { toast.error(errorMessage(e)); void qc.invalidateQueries({ queryKey: ["ai-policy", tenantId] }); },
   });
@@ -89,18 +92,25 @@ function ProvidersCard({ tenantId }: { tenantId: string }) {
   const refresh = () => void qc.invalidateQueries({ queryKey: key });
 
   const toggle = useMutation({
-    mutationFn: (p: ProviderConfig) => api("PATCH", tenantPath(tenantId, `/ai/providers/${p.id}`), { body: { enabled: !p.enabled, version: p.version } }),
+    mutationFn: (p: ProviderConfig) => api("PUT", tenantPath(tenantId, `/ai/providers/${p.id}`), {
+      body: {
+        display_name: p.display_name, base_url: p.base_url, billing_mode: p.billing_mode, locality: p.locality,
+        allowed_classifications: p.allowed_classifications, models: p.models ?? [], allowance_remaining: p.allowance_remaining ?? null,
+        enabled: !p.enabled, expected_version: p.version,
+      },
+      idempotencyKey: crypto.randomUUID(),
+    }),
     onSuccess: refresh,
     onError: (e) => { toast.error(errorMessage(e)); refresh(); },
   });
   const remove = useMutation({
-    mutationFn: (p: ProviderConfig) => api("DELETE", tenantPath(tenantId, `/ai/providers/${p.id}`)),
+    mutationFn: (p: ProviderConfig) => api("DELETE", tenantPath(tenantId, `/ai/providers/${p.id}`), { idempotencyKey: crypto.randomUUID() }),
     onSuccess: () => { toast.success("Provider removed."); setDeleting(null); refresh(); },
   });
   const check = async (p: ProviderConfig) => {
     setHealth((h) => ({ ...h, [p.id]: { pending: true } }));
     try {
-      const result = await api<ProviderHealth>("POST", tenantPath(tenantId, `/ai/providers/${p.id}/health`));
+      const result = await api<ProviderHealth>("POST", tenantPath(tenantId, `/ai/providers/${p.id}/health`), { idempotencyKey: crypto.randomUUID() });
       setHealth((h) => ({ ...h, [p.id]: { result } }));
     } catch (e) {
       setHealth((h) => ({ ...h, [p.id]: { error: errorMessage(e) } }));
@@ -121,7 +131,7 @@ function ProvidersCard({ tenantId }: { tenantId: string }) {
                 <div className="provider-main">
                   <strong>{p.display_name}</strong>
                   <span className="muted small">{p.connector_type}{p.base_url ? ` - ${p.base_url}` : ""}</span>
-                  <span className="muted small">Credential: {p.credential_ref ?? "none"} - Billing: {p.billing_mode}</span>
+                  <span className="muted small">Credential: {p.credential_configured ? "configured" : "none"} - Billing: {p.billing_mode}</span>
                   <div><Badge tone={p.enabled ? "success" : "neutral"}>{p.enabled ? "enabled" : "disabled"}</Badge></div>
                   <div aria-live="polite">
                     {h?.pending && <span className="muted small">Checking...</span>}
@@ -160,7 +170,7 @@ function AddProvider({ open, tenantId, onClose, onDone }: { open: boolean; tenan
   const [baseUrl, setBaseUrl] = useState("");
   const [cred, setCred] = useState("");
   const [billing, setBilling] = useState("local_no_incremental_cost");
-  const credError = cred && !CREDENTIAL_REF.test(cred) ? "Use a reference like env:OPENAI_API_KEY. Never paste a secret here." : null;
+  const credError = cred && !CREDENTIAL_REF.test(cred) ? "Use a reference like env:AURA_AI_KEY_OPENAI. Never paste a secret here." : null;
   const needsCred = type === "openai_compatible" || type === "anthropic";
   const create = useMutation({
     mutationFn: () => api<ProviderConfig>("POST", tenantPath(tenantId, "/ai/providers"), {
@@ -175,7 +185,7 @@ function AddProvider({ open, tenantId, onClose, onDone }: { open: boolean; tenan
         <SelectField label="Connector" value={type} onChange={(e) => setType(e.target.value as ConnectorType)}>{CONNECTORS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</SelectField>
         <TextField label="Display name" required value={name} onChange={(e) => setName(e.target.value)} />
         <TextField label="Base URL" type="url" placeholder="http://localhost:11434" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} hint="Leave blank to use the connector default." />
-        <TextField label="Credential reference" required={needsCred} placeholder="env:PROVIDER_API_KEY" value={cred} error={credError} onChange={(e) => setCred(e.target.value)} hint="Name of a server-side environment variable. Not the secret itself." />
+        <TextField label="Credential reference" required={needsCred} placeholder="env:AURA_AI_KEY_PROVIDER" value={cred} error={credError} onChange={(e) => setCred(e.target.value)} hint="Name of a server-side environment variable. Not the secret itself." />
         <SelectField label="Billing mode" value={billing} onChange={(e) => setBilling(e.target.value)}>{BILLING.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}</SelectField>
         {create.isError && <Notice tone="danger">{errorMessage(create.error)}</Notice>}
         <div className="dialog-foot inline"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" busy={create.isPending}>Add provider</Button></div>
