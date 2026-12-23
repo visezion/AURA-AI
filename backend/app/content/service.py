@@ -352,6 +352,7 @@ async def create_agent_asset(
         claims=_qa_claims(claims),
         recent=await _recent_bodies(session, t, w, product_id, asset_id),
         evidence_corpus=corpus,
+        link_provenance="fail",  # model-written: invented links are a hard failure
     )
     await session.execute(
         text(

@@ -265,6 +265,26 @@ def _check_links(body: str) -> QACheck:
     return QACheck("links", "fail" if hard else "warn", "; ".join(dict.fromkeys(problems)))
 
 
+def _check_link_provenance(body: str, evidence_corpus: str, level: str) -> QACheck:
+    """Every link must come from the product profile or cited evidence (models invent URLs:
+    qwen2.5:3b added "http://example.com/brewbot" on the deployed stack)."""
+    corpus = evidence_corpus.lower()
+    unknown = []
+    for raw in _URL.findall(body):
+        url = raw.rstrip(".,;:!?")
+        if re.match(r"(?i)^(?:javascript|data|file|ftp):", url):
+            continue  # already a hard failure in the links check
+        bare = re.sub(r"(?i)^https?://(www\.)?", "", url).rstrip("/").lower()
+        if bare and bare not in corpus:
+            unknown.append(url)
+    if not unknown:
+        return QACheck("link_provenance", "pass", "Links come from the profile or evidence")
+    shown = ", ".join(dict.fromkeys(unknown))[:300]
+    return QACheck(
+        "link_provenance", level, f"Link not found in the product profile or evidence: {shown}"
+    )
+
+
 def _check_duplicates(body: str, recent: Sequence[tuple[Any, str]]) -> QACheck:
     own_hash, own_shingles = normalized_hash(body), shingles(body)
     best = 0.0
@@ -293,9 +313,11 @@ def run_deterministic_qa(
     recent: Sequence[tuple[Any, str]],
     evidence_corpus: str = "",
     policy: QAPolicy | None = None,
+    link_provenance: str = "warn",
 ) -> QAReport:
     """``recent`` holds ``(asset_id, current_body)`` of the product's other assets;
-    ``evidence_corpus`` is the evidence and profile text that statistics may be traced to."""
+    ``evidence_corpus`` is the evidence and profile text that statistics and links may be traced
+    to. ``link_provenance`` is "fail" for model-written drafts and "warn" for human edits."""
     policy = policy or QAPolicy()
     checks = (
         _check_length(channel, format, body),
@@ -303,6 +325,7 @@ def run_deterministic_qa(
         _check_banned(body, evidence_corpus),
         _check_spam(body, channel),
         _check_links(body),
+        _check_link_provenance(body, evidence_corpus, link_provenance),
         _check_duplicates(body, recent),
     )
     return QAReport(combine(checks), checks, policy.version)

@@ -343,3 +343,22 @@ def test_small_model_shape_drift_is_normalized_but_still_strict() -> None:
     assert DraftOutput.model_validate(normalize_draft({"body": "solo"})).items[0].body == "solo"
     with pytest.raises(ValidationError):
         DraftOutput.model_validate(normalize_draft({"items": [{"title": "no body"}]}))
+
+
+def test_model_written_links_must_come_from_profile_or_evidence() -> None:
+    """qwen2.5:3b invented "http://example.com/brewbot" on the deployed stack."""
+    from app.content.qa import run_deterministic_qa
+
+    def links_check(body: str, corpus: str, level: str = "fail"):
+        report = run_deterministic_qa(
+            channel="mastodon", format="post", body=body, claims=[], recent=[],
+            evidence_corpus=corpus, link_provenance=level,
+        )  # fmt: skip
+        return report, next(c for c in report.checks if c.key == "link_provenance")
+
+    report, check = links_check("BrewBot is here. Learn more: https://example.com/brewbot", "")
+    assert check.status == "fail" and report.status == "fail"
+    _, check = links_check("Shop at https://brewbot.io/shop.", "Buy at brewbot.io/shop today")
+    assert check.status == "pass"
+    _, check = links_check("Shop at https://other.example/x", "", level="warn")  # human edit
+    assert check.status == "warn"
