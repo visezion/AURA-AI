@@ -67,17 +67,43 @@ async def default_resolver(host: str, port: int) -> list[str]:
     return sorted({info[4][0] for info in infos})
 
 
-def is_public_address(value: str) -> bool:
-    try:
-        address = ipaddress.ip_address(value.split("%", 1)[0])
-    except ValueError:
-        return False
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def _unwrap(address: ipaddress.IPv4Address | ipaddress.IPv6Address):
+    """Reduce IPv4-mapped, 6to4 and NAT64 forms to the embedded IPv4 address."""
     if isinstance(address, ipaddress.IPv6Address):
         if address.ipv4_mapped is not None:
-            address = address.ipv4_mapped
-        elif address.sixtofour is not None:
-            address = address.sixtofour
+            return address.ipv4_mapped
+        if address.sixtofour is not None:
+            return address.sixtofour
+        if address in _NAT64:
+            return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+    return address
+
+
+def is_public_address(value: str) -> bool:
+    try:
+        address = _unwrap(ipaddress.ip_address(value.split("%", 1)[0]))
+    except ValueError:
+        return False
     return address.is_global and not address.is_multicast
+
+
+def is_permitted_address(value: str, *, allow_private: bool) -> bool:
+    """Public addresses always; private/loopback only when allowed. Link-local (cloud metadata),
+    unspecified, multicast and reserved ranges are refused in every mode."""
+    if is_public_address(value):
+        return True
+    if not allow_private:
+        return False
+    try:
+        address = _unwrap(ipaddress.ip_address(value.split("%", 1)[0]))
+    except ValueError:
+        return False
+    if address.is_link_local or address.is_unspecified or address.is_multicast:
+        return False
+    return address.is_private and not address.is_reserved
 
 
 def validate_url_syntax(url: str) -> tuple[str, str, int]:
@@ -101,7 +127,9 @@ def validate_url_syntax(url: str) -> tuple[str, str, int]:
     return parts.scheme, host, port or (443 if parts.scheme == "https" else 80)
 
 
-async def assert_public_host(host: str, port: int, resolver: Resolver = default_resolver) -> str:
+async def assert_public_host(
+    host: str, port: int, resolver: Resolver = default_resolver, *, allow_private: bool = False
+) -> str:
     """Resolve and require every address to be public; returns the first (for pinning)."""
     try:
         literal = ipaddress.ip_address(host)
@@ -109,7 +137,9 @@ async def assert_public_host(host: str, port: int, resolver: Resolver = default_
         addresses = await resolver(host, port)
     else:
         addresses = [str(literal)]
-    if not addresses or not all(is_public_address(a) for a in addresses):
+    if not addresses or not all(
+        is_permitted_address(a, allow_private=allow_private) for a in addresses
+    ):
         raise FetchError("ssrf_blocked")
     return addresses[0]
 
@@ -117,13 +147,18 @@ async def assert_public_host(host: str, port: int, resolver: Resolver = default_
 class GuardedNetworkBackend(httpcore.AsyncNetworkBackend):
     """Resolves, validates and connects to the validated IP; TLS still verifies the hostname."""
 
-    def __init__(self, resolver: Resolver = default_resolver) -> None:
+    def __init__(
+        self, resolver: Resolver = default_resolver, *, allow_private: bool = False
+    ) -> None:
         self._inner = httpcore.AnyIOBackend()
         self._resolver = resolver
+        self._allow_private = allow_private
 
     async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
         try:
-            ip = await assert_public_host(host, port, self._resolver)
+            ip = await assert_public_host(
+                host, port, self._resolver, allow_private=self._allow_private
+            )
         except FetchError as exc:
             raise httpcore.ConnectError(exc.code) from exc
         return await self._inner.connect_tcp(
@@ -138,7 +173,11 @@ class GuardedNetworkBackend(httpcore.AsyncNetworkBackend):
 
 
 def build_guarded_client(
-    timeout_seconds: float, resolver: Resolver = default_resolver
+    timeout_seconds: float,
+    resolver: Resolver = default_resolver,
+    *,
+    allow_private: bool = False,
+    headers: dict[str, str] | None = None,
 ) -> httpx.AsyncClient:
     transport = httpx.AsyncHTTPTransport(retries=0)
     transport._pool = httpcore.AsyncConnectionPool(  # noqa: SLF001 - pinned httpx 0.28.1
@@ -146,14 +185,14 @@ def build_guarded_client(
         max_connections=10,
         max_keepalive_connections=5,
         keepalive_expiry=15.0,
-        network_backend=GuardedNetworkBackend(resolver),
+        network_backend=GuardedNetworkBackend(resolver, allow_private=allow_private),
     )
     return httpx.AsyncClient(
         transport=transport,
         timeout=httpx.Timeout(timeout_seconds, connect=min(5.0, timeout_seconds)),
         follow_redirects=False,
         trust_env=False,
-        headers={"User-Agent": USER_AGENT, "Accept-Language": "*"},
+        headers={"User-Agent": USER_AGENT, "Accept-Language": "*"} if headers is None else headers,
     )
 
 

@@ -131,6 +131,7 @@ class Settings(BaseSettings):
     rate_limit_trust_forwarded_for: bool = False
     # --- first-party analytics (public collector) ---
     public_base_url: str | None = None
+    max_request_body_bytes: int = Field(default=8 * 1024 * 1024, ge=1024)
     analytics_max_body_bytes: int = Field(default=4096, ge=256, le=65536)
     analytics_rate_ip_per_minute: int = Field(default=120, ge=1)
     analytics_rate_ip_site_per_minute: int = Field(default=60, ge=1)

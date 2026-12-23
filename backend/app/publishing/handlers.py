@@ -3,7 +3,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import httpx
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -11,6 +10,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import get_settings
 from app.core.jobs import JobContext, register_handler
 from app.core.secrets import SecretStore
+from app.knowledge.safefetch import build_guarded_client
 from app.models import StopCapability
 from app.publishing.executor import collect_metrics, execute_publication
 from app.publishing.service import PublishingDeps
@@ -25,7 +25,7 @@ async def open_deps(context: JobContext) -> AsyncIterator[PublishingDeps]:
         settings.valkey_url, decode_responses=True, socket_connect_timeout=2, socket_timeout=5
     )
     try:
-        async with httpx.AsyncClient() as http:
+        async with build_guarded_client(30.0) as http:
             yield PublishingDeps(
                 store=SecretStore(),
                 http=http,

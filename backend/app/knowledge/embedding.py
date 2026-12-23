@@ -4,7 +4,6 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from uuid import UUID
 
-import httpx
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +13,7 @@ from app.gateway.credentials import CredentialBroker
 from app.gateway.embed import EmbeddingResult, embed
 from app.gateway.executor import GatewayRuntime
 from app.gateway.resilience import CircuitBreaker, ValkeyCircuitStateStore
+from app.knowledge.safefetch import build_guarded_client
 
 EMBEDDING_DIMENSIONS = 768
 
@@ -21,7 +21,7 @@ EMBEDDING_DIMENSIONS = 768
 @asynccontextmanager
 async def gateway_runtime(settings: Settings) -> AsyncIterator[GatewayRuntime]:
     """A short-lived runtime with its own clients (safe in a per-task event loop)."""
-    client = httpx.AsyncClient()
+    client = build_guarded_client(30.0, allow_private=settings.ai_private_hosts_allowed, headers={})
     redis = Redis.from_url(
         settings.valkey_url, decode_responses=True, socket_connect_timeout=2, socket_timeout=2
     )

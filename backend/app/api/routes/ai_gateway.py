@@ -2,7 +2,6 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
-import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +30,7 @@ from app.gateway.contracts import (
 from app.gateway.credentials import CredentialBroker
 from app.gateway.executor import GatewayRuntime
 from app.gateway.resilience import CircuitBreaker, ValkeyCircuitStateStore
+from app.knowledge.safefetch import build_guarded_client
 
 router = APIRouter(tags=["ai-gateway"])
 
@@ -52,7 +52,7 @@ _GATEWAY_STATUS = {
 
 
 async def get_gateway_runtime(settings: SettingsDep) -> AsyncIterator[GatewayRuntime]:
-    client = httpx.AsyncClient()
+    client = build_guarded_client(30.0, allow_private=settings.ai_private_hosts_allowed, headers={})
     try:
         registry = build_registry(
             client,
