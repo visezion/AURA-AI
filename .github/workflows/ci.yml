@@ -138,6 +138,19 @@ jobs:
       - run: cp .env.example .env
       - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
       - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml build
+      - name: Validate self-hosted LAN overlay (inert CI-only values)
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.selfhost.yml config --quiet
+        env:
+          AURA_DOMAIN: 192.0.2.10
+          POSTGRES_PASSWORD: ci-only-owner
+          POSTGRES_APP_PASSWORD: ci-only-app
+          AURA_SECRETS_MASTER_KEYS: '{"k1":"ci-only"}'
+          AURA_SECRETS_ACTIVE_KEY_ID: k1
+          AURA_EMAIL_SECRET_KEY: ci-only-email-secret-key-0123456789
+          AURA_METRICS_BEARER_TOKEN: ci-only-metrics-token
+          KEYCLOAK_DB_PASSWORD: ci-only-kc-db
+          KEYCLOAK_ADMIN_PASSWORD: ci-only-kc-admin
+          KEYCLOAK_CLIENT_SECRET: ci-only-kc-client
 
   e2e-identity:
     runs-on: ubuntu-24.04

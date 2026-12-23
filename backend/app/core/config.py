@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     browser_login_rate_limit: int = Field(default=20, ge=1, le=10000)
     browser_login_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
     ai_allow_private_provider_hosts: bool | None = None
+    # Exact single-label service names (for example "ollama") that may be used over plain HTTP as
+    # provider hosts. They are treated as private hosts, so cloud_saas still rejects them.
+    ai_internal_hosts: list[str] = Field(default_factory=list)
+    # Internal service names (for example "keycloak") over which the backend may call the JWKS and
+    # token endpoints without TLS in production. The issuer and browser-facing URLs stay HTTPS.
+    oidc_internal_hosts: list[str] = Field(default_factory=list)
     ai_allow_fake_connector: bool | None = None
     ai_credential_env_prefixes: list[str] = Field(default_factory=lambda: ["AURA_AI_KEY_"])
     ai_connect_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
@@ -202,6 +208,13 @@ class Settings(BaseSettings):
             return self.ai_allow_fake_connector
         return self.environment != "production"
 
+    def _https_or_internal(self, url: str | None) -> bool:
+        parsed = urlparse(url or "")
+        if parsed.scheme == "https":
+            return True
+        internal = {host.strip().lower() for host in self.oidc_internal_hosts}
+        return parsed.scheme == "http" and (parsed.hostname or "").lower() in internal
+
     @model_validator(mode="after")
     def validate_oidc_configuration(self) -> Settings:
         if self.oidc_enabled and not all(
@@ -215,12 +228,10 @@ class Settings(BaseSettings):
         ):
             raise ValueError("only the explicitly supported RS256 OIDC algorithm is allowed")
         if self.oidc_enabled and self.environment == "production":
-            for field_name, url in (
-                ("issuer", self.oidc_issuer_url),
-                ("JWKS", self.oidc_jwks_url),
-            ):
-                if urlparse(url or "").scheme != "https":
-                    raise ValueError(f"production OIDC {field_name} URL must use HTTPS")
+            if urlparse(self.oidc_issuer_url or "").scheme != "https":
+                raise ValueError("production OIDC issuer URL must use HTTPS")
+            if not self._https_or_internal(self.oidc_jwks_url):
+                raise ValueError("production OIDC JWKS URL must use HTTPS")
         browser_values = (
             self.browser_oidc_client_id,
             self.browser_oidc_client_secret,
@@ -232,8 +243,16 @@ class Settings(BaseSettings):
         if any(browser_values):
             if not self.oidc_enabled or not all(browser_values):
                 raise ValueError("browser OIDC requires enabled OIDC and complete configuration")
-            if self.environment == "production" and any(
-                urlparse(value or "").scheme != "https" for value in browser_values[2:]
+            if self.environment == "production" and (
+                any(
+                    urlparse(value or "").scheme != "https"
+                    for value in (
+                        self.browser_oidc_authorize_url,
+                        self.browser_oidc_redirect_uri,
+                        self.browser_post_login_url,
+                    )
+                )
+                or not self._https_or_internal(self.browser_oidc_token_url)
             ):
                 raise ValueError("production browser OIDC URLs must use HTTPS")
             if urlparse(self.browser_oidc_redirect_uri or "").fragment:

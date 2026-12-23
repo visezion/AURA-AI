@@ -103,6 +103,54 @@ Restore drill (do before go-live, then weekly): `infrastructure/backup/pg_restor
 ### 9. Monitoring (optional)
 Set `GRAFANA_ADMIN_PASSWORD`, then `$COMPOSE --profile monitoring up -d`. Prometheus (`127.0.0.1:9090`) and Grafana (`127.0.0.1:3000`) are reachable through an SSH tunnel only. Alert routing (Alertmanager, email or pager) is not provisioned: assign owners before production approval (`OPERATIONS.md`).
 
+## Self-hosted LAN install
+
+One Linux Docker host on a LAN, no public domain, reached by IP or LAN name (for example `https://172.16.43.128`). `docker-compose.selfhost.yml` is an overlay on the production files that adds the two things the production stack deliberately leaves to the operator and without which nobody can log in or run an agent:
+
+| Added service | Image | Role |
+|---|---|---|
+| `keycloak` | `quay.io/keycloak/keycloak:26.8.1` (`start`, production mode) | Login. Uses the existing PostgreSQL (database and role `keycloak`, created idempotently by the one-shot `keycloak-db-init`). Realm `aura` imported from `infrastructure/keycloak/aura-realm.template.json`. |
+| `ollama` | `ollama/ollama:0.12.6` (override with `OLLAMA_VERSION`) | Local models, internal network only (no host port), volume `ollama-data`. GPU block is commented in the overlay. |
+| `ollama-pull` | same image, profile `tools` | One-shot model pull from `AURA_OLLAMA_MODELS` (default `qwen2.5:3b,nomic-embed-text`). |
+| `caddy` (changed) | `caddy:2.11.9-alpine` | Uses `infrastructure/caddy/Caddyfile.selfhost`: `tls internal`, `/api/*` and `/l/*` to the backend, `/auth/*` to Keycloak, everything else to the console. |
+
+Requirements: Docker Engine with Compose v2, `openssl`, `curl`, 8 GB RAM (6 GB minimum), 20 GB free disk, outbound internet for image and model pulls. Open 80 and 443 (tcp, and 443/udp) to the LAN only.
+
+### Deploy (one command, run on the server)
+```bash
+git clone <repo> /opt/aura && cd /opt/aura && git checkout vX.Y.Z
+AURA_DOMAIN=172.16.43.128 AURA_FIRST_ADMIN_EMAIL=you@example.com scripts/ops/deploy-selfhost.sh
+```
+`AURA_FIRST_ADMIN_EMAIL` is optional (see "First owner"). The script is idempotent: preflight (Docker, Compose v2, disk, RAM), generate `.env` with `scripts/ops/generate-secrets.sh` if absent (mode 600, secrets never printed), build, start `db` and `valkey`, run `migrate` and `python -m app.cli bootstrap-plan`, start everything, pull models, wait for health, run `scripts/ops/smoke-test.sh` with `AURA_SMOKE_INSECURE=1`, check that the Keycloak issuer and the console login redirect line up, then print the console URL. The Keycloak bootstrap admin (`KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD`) lives only in `.env`. Equivalent manual compose prefix: `docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.selfhost.yml --env-file .env`.
+
+### How issuer and redirects line up
+Everything derives from `AURA_DOMAIN` (the host users type; changing it later needs a realm edit because the realm is imported once):
+
+| Setting | Value |
+|---|---|
+| Keycloak `KC_HOSTNAME` / `KC_HTTP_RELATIVE_PATH` | `https://$AURA_DOMAIN/auth` / `/auth` |
+| `AURA_OIDC_ISSUER_URL` (must equal the token `iss`) | `https://$AURA_DOMAIN/auth/realms/aura` |
+| `AURA_BROWSER_OIDC_AUTHORIZE_URL` (the user's browser) | `https://$AURA_DOMAIN/auth/realms/aura/protocol/openid-connect/auth` |
+| `AURA_OIDC_JWKS_URL`, `AURA_BROWSER_OIDC_TOKEN_URL` (backend to Keycloak, container network) | `http://keycloak:8080/auth/realms/aura/protocol/openid-connect/{certs,token}` |
+| `AURA_BROWSER_OIDC_REDIRECT_URI` (also the realm client's only redirect URI) | `https://$AURA_DOMAIN/api/v1/browser-session/callback` |
+| `AURA_AI_INTERNAL_HOSTS`, `AURA_OIDC_INTERNAL_HOSTS` | `["ollama"]`, `["keycloak"]` |
+
+Keycloak derives `iss` from the fixed `KC_HOSTNAME`, so tokens obtained through the internal back-channel still carry the public issuer. Production settings validation requires HTTPS for the issuer and browser-facing URLs and still does; it permits plain HTTP only for the JWKS and token URLs and only when the host is exactly one of `AURA_OIDC_INTERNAL_HOSTS`. This avoids the backend having to trust Caddy's local CA.
+
+### Trust the Caddy root CA
+Caddy issues the certificate for `AURA_DOMAIN` from its internal CA. The script copies the public root certificate to `./aura-caddy-root-ca.crt` (also at `/data/caddy/pki/authorities/local/root.crt` in the `caddy-data` volume). Import it on every client that will use the console: Windows `certmgr.msc` > Trusted Root Certification Authorities; macOS Keychain Access > System > Always Trust; Linux `update-ca-certificates` (and the browser's own store for Firefox). Without it browsers warn and `curl` needs `-k`. The Keycloak admin console (`/auth/admin/`) and the `master` realm are answered only for private source addresses.
+
+### First owner
+1. Create the first identity. Either pass `AURA_FIRST_ADMIN_EMAIL` to the script (it creates the user in realm `aura` through `kcadm.sh` and prints a one-time password once; Keycloak forces a change at first login), or open `https://$AURA_DOMAIN/auth/admin/`, sign in with `KEYCLOAK_ADMIN_USER` and `KEYCLOAK_ADMIN_PASSWORD` from `.env`, switch to realm `aura`, Users > Add user (set an email, tick Email verified), then Credentials > Set password. Public registration in Keycloak is off.
+2. Open `https://$AURA_DOMAIN/`, click Sign in, and create the organization and first workspace on the onboarding screen (`POST /api/v1/organizations`). This is allowed because the script sets `AURA_BOOTSTRAP_ALLOWED=true` (self-hosted only; permitted for an identity that has no workspace yet). The creator becomes `owner`.
+3. Lock it: `scripts/ops/deploy-selfhost.sh --lock-bootstrap` (sets `AURA_BOOTSTRAP_ALLOWED=false`, restarts `backend worker beat`). Additional users must then be invited or added to the organization; leave `AURA_PUBLIC_REGISTRATION_ENABLED=false`.
+
+### Local models in the console
+Settings > AI > Add provider: type Ollama (local), Base URL `http://ollama:11434`, billing mode stays `local_no_incremental_cost` (compatible with strict zero-cost mode), then discover models (`qwen2.5:3b` for text, `nomic-embed-text` for embeddings). No hand-made API calls are needed. The provider SSRF guard (`backend/app/gateway/netpolicy.py`) normally rejects a non-HTTPS non-IP hostname in production; `AURA_AI_INTERNAL_HOSTS=["ollama"]` exempts exactly that service name and nothing else. Metadata/link-local addresses, other hostnames and, for `cloud_saas`, every private target remain blocked. Add models later with `docker compose ... run --rm -e AURA_OLLAMA_MODELS=llama3.2:3b ollama-pull`.
+
+### Operations
+Upgrade: `git checkout vX.Y.Z && scripts/ops/deploy-selfhost.sh` (re-runs migrations and the smoke test). Backups: the cron jobs in step 8 above also work with the overlay; additionally back up the `keycloak` database (`pg_dump -d keycloak` through the `db` service) and the `ollama-data` volume only if you want to avoid re-pulling models. Status of this section: **unverified by execution** (no Docker host was available to the author); the first real install should record its result in `TESTING.md`.
+
 ## Upgrade and rollback
 
 Upgrade:

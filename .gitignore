@@ -16,3 +16,5 @@ frontend/dist/
 .tmp/
 
 .venv314/
+# Public CA certificate exported by scripts/ops/deploy-selfhost.sh
+aura-caddy-root-ca.crt

@@ -152,6 +152,11 @@ if is_true AURA_OIDC_ENABLED; then
   require_https AURA_OIDC_JWKS_URL
   alg="$(get AURA_OIDC_ALGORITHMS)"
   if [[ -n "$alg" && "$alg" != '["RS256"]' ]]; then err "AURA_OIDC_ALGORITHMS must be [\"RS256\"] (only supported algorithm)"; fi
+elif is_set KEYCLOAK_CLIENT_SECRET; then
+  ok "identity comes from docker-compose.selfhost.yml (Keycloak); OIDC settings are derived from AURA_DOMAIN"
+  min_len KEYCLOAK_CLIENT_SECRET 32
+  min_len KEYCLOAK_ADMIN_PASSWORD 24
+  min_len KEYCLOAK_DB_PASSWORD 24
 else
   warn "AURA_OIDC_ENABLED is not true: no authenticated users can use the API in production; set up an OIDC provider"
 fi

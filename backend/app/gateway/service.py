@@ -253,6 +253,7 @@ def _validate_provider(
                 payload.base_url,
                 allow_private_hosts=settings.ai_private_hosts_allowed,
                 production=settings.environment == "production",
+                internal_hosts=settings.ai_internal_hosts,
             )
         except BaseUrlError as exc:
             raise GatewayServiceError("invalid_base_url", detail=str(exc)) from exc

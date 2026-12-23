@@ -243,6 +243,21 @@ def test_base_url_guard() -> None:
         validate_base_url("http://api.example.test", allow_private_hosts=True, production=True)
 
 
+def test_base_url_guard_internal_hosts_allow_list() -> None:
+    kwargs = {"allow_private_hosts": True, "production": True, "internal_hosts": ["ollama"]}
+    assert validate_base_url("http://ollama:11434/", **kwargs) == "http://ollama:11434"
+    # Only the exact configured name is exempt; other names and metadata addresses stay blocked.
+    with pytest.raises(BaseUrlError):
+        validate_base_url("http://ollama.evil.test:11434", **kwargs)
+    with pytest.raises(BaseUrlError):
+        validate_base_url("http://metadata:80", **kwargs)
+    with pytest.raises(BaseUrlError):
+        validate_base_url("http://169.254.169.254", **kwargs)
+    # Internal names are private hosts: a deployment that forbids private hosts still rejects them.
+    with pytest.raises(BaseUrlError):
+        validate_base_url("http://ollama:11434", **{**kwargs, "allow_private_hosts": False})
+
+
 # ---------------------------------------------------------------- resilience
 
 
