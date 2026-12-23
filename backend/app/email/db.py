@@ -1,4 +1,4 @@
-# ruff: noqa: S608 - SQL fragments below are module constants or whitelisted identifiers
+# ruff: noqa: E501, S608 - SQL fragments below are module constants or whitelisted identifiers
 """Shared persistence helpers for the email domain (raw SQL under tenant RLS)."""
 
 import json
@@ -101,9 +101,7 @@ async def idem_insert(
 ) -> tuple[UUID, bool]:
     """Insert once per (tenant_id, idempotency_key). Returns (id, created)."""
     columns = ["id", *values]
-    placeholders = [
-        f"CAST(:{c} AS jsonb)" if c in json_columns else f":{c}" for c in columns
-    ]
+    placeholders = [f"CAST(:{c} AS jsonb)" if c in json_columns else f":{c}" for c in columns]
     params = {c: (json.dumps(v) if c in json_columns else v) for c, v in values.items()}
     params["id"] = uuid4()
     row = (
@@ -170,9 +168,7 @@ async def load_delivery(
         )
     return Delivery(
         Sender(row.sender_name, row.sender_email, row.reply_to, row.postal_address),
-        SmtpConfig(
-            row.smtp_host, row.smtp_port, row.smtp_security, row.smtp_username, password
-        ),
+        SmtpConfig(row.smtp_host, row.smtp_port, row.smtp_security, row.smtp_username, password),
         row.tracking_enabled,
     )
 

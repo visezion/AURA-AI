@@ -1,4 +1,4 @@
-# ruff: noqa: S608 - SQL fragments below are module constants or whitelisted identifiers
+# ruff: noqa: E501, S608 - SQL fragments below are module constants or whitelisted identifiers
 """Email campaigns: drafts from manual text or approved newsletter content, scheduling, stats."""
 
 import importlib
@@ -72,7 +72,9 @@ async def create_campaign(
     async with tx(session, t, w):
         found = (
             await session.execute(
-                text("SELECT 1 FROM email_lists WHERE id = :id AND tenant_id = :t AND workspace_id = :w"),
+                text(
+                    "SELECT 1 FROM email_lists WHERE id = :id AND tenant_id = :t AND workspace_id = :w"
+                ),
                 {"id": body.list_id, "t": t, "w": w},
             )
         ).first()
@@ -97,7 +99,9 @@ async def create_campaign(
         if created:
             await audit(session, ctx, "email.campaign.created", "email_campaign", campaign_id, key)
         row = (
-            await session.execute(text(_SELECT + " AND id = :id"), {"t": t, "w": w, "id": campaign_id})
+            await session.execute(
+                text(_SELECT + " AND id = :id"), {"t": t, "w": w, "id": campaign_id}
+            )
         ).one()
     return row_dict(row), created
 
@@ -133,7 +137,9 @@ async def get_campaign(
     await authorize(session, identity, t, w, READ)
     async with tx(session, t, w):
         row = (
-            await session.execute(text(_SELECT + " AND id = :id"), {"t": t, "w": w, "id": campaign_id})
+            await session.execute(
+                text(_SELECT + " AND id = :id"), {"t": t, "w": w, "id": campaign_id}
+            )
         ).one_or_none()
     if row is None:
         raise not_found()
@@ -179,7 +185,9 @@ async def update_campaign(
             await _raise_state_error(session, t, w, campaign_id)
         await audit(session, ctx, "email.campaign.updated", "email_campaign", campaign_id, key)
         out = (
-            await session.execute(text(_SELECT + " AND id = :id"), {"t": t, "w": w, "id": campaign_id})
+            await session.execute(
+                text(_SELECT + " AND id = :id"), {"t": t, "w": w, "id": campaign_id}
+            )
         ).one()
     return row_dict(out)
 
@@ -187,7 +195,9 @@ async def update_campaign(
 async def _raise_state_error(session: AsyncSession, t: UUID, w: UUID, campaign_id: UUID) -> None:
     exists = (
         await session.execute(
-            text("SELECT 1 FROM email_campaigns WHERE id = :id AND tenant_id = :t AND workspace_id = :w"),
+            text(
+                "SELECT 1 FROM email_campaigns WHERE id = :id AND tenant_id = :t AND workspace_id = :w"
+            ),
             {"id": campaign_id, "t": t, "w": w},
         )
     ).first()
@@ -267,7 +277,9 @@ async def schedule_campaign(
                 ),
                 {"at": run_at, "id": campaign_id, "t": t, "w": w},
             )
-            await audit(session, ctx, "email.campaign.scheduled", "email_campaign", campaign_id, key)
+            await audit(
+                session, ctx, "email.campaign.scheduled", "email_campaign", campaign_id, key
+            )
     await enqueue_job(
         session, t, w, "email.send_campaign", {"campaign_id": str(campaign_id)},
         f"email-campaign:{campaign_id}:start", actor_user_id=None, run_at=run_at,
@@ -327,7 +339,9 @@ async def campaign_stats(
     async with tx(session, t, w):
         campaign = (
             await session.execute(
-                text("SELECT status FROM email_campaigns WHERE id = :id AND tenant_id = :t AND workspace_id = :w"),
+                text(
+                    "SELECT status FROM email_campaigns WHERE id = :id AND tenant_id = :t AND workspace_id = :w"
+                ),
                 params,
             )
         ).one_or_none()

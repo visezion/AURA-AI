@@ -13,7 +13,6 @@ from app.core.cache import close_cache
 from app.core.config import get_settings
 from app.core.database import close_engine
 from app.core.entitlements import EntitlementDeniedError, IdempotencyConflictError
-from app.email.errors import EmailError
 from app.core.lifecycle import LifecycleError
 from app.core.logging import configure_logging
 from app.core.middleware import (
@@ -21,6 +20,7 @@ from app.core.middleware import (
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
 )
+from app.email.errors import EmailError
 
 
 @asynccontextmanager

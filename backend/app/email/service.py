@@ -1,4 +1,4 @@
-# ruff: noqa: S608 - SQL fragments below are module constants or whitelisted identifiers
+# ruff: noqa: E501, S608 - SQL fragments below are module constants or whitelisted identifiers
 """Workspace email administration: settings, lists, signup forms, contacts and imports."""
 
 import csv
@@ -85,9 +85,7 @@ def view_email(email: str | None, role: MembershipRole) -> str | None:
 def _settings_view(row: Any) -> dict[str, Any]:
     if row is None:
         return {"configured": False, "tracking_enabled": False, "webhook_configured": False}
-    configured = bool(
-        row.sender_name and row.sender_email and row.postal_address and row.smtp_host
-    )
+    configured = bool(row.sender_name and row.sender_email and row.postal_address and row.smtp_host)
     return {
         "configured": configured,
         "sender_name": row.sender_name,
@@ -185,7 +183,9 @@ async def put_email_settings(
                 },
             )
         ).one()
-        await audit(session, ctx, "email.settings.updated", "email_settings", row.id, idempotency_key)
+        await audit(
+            session, ctx, "email.settings.updated", "email_settings", row.id, idempotency_key
+        )
         view = (await session.execute(text(_SETTINGS_SELECT), {"t": t, "w": w})).one()
     return _settings_view(view)
 
@@ -254,7 +254,9 @@ async def rotate_webhook(
                 },
             )
         ).one()
-        await audit(session, ctx, "email.webhook.rotated", "email_settings", row.id, idempotency_key)
+        await audit(
+            session, ctx, "email.webhook.rotated", "email_settings", row.id, idempotency_key
+        )
     return {
         "webhook_path": f"/api/v1/public/email/events/{token}",
         "signing_secret": secret,
@@ -295,7 +297,9 @@ async def create_list(
         if created:
             await audit(session, ctx, "email.list.created", "email_list", list_id, key)
         row = (
-            await session.execute(text(_LIST_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": list_id})
+            await session.execute(
+                text(_LIST_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": list_id}
+            )
         ).one()
     return row_dict(row), created
 
@@ -306,7 +310,9 @@ async def list_lists(
     await authorize(session, identity, t, w, READ)
     async with tx(session, t, w):
         rows = (
-            await session.execute(text(_LIST_SELECT + " ORDER BY l.created_at, l.id"), {"t": t, "w": w})
+            await session.execute(
+                text(_LIST_SELECT + " ORDER BY l.created_at, l.id"), {"t": t, "w": w}
+            )
         ).all()
     return [row_dict(r) for r in rows]
 
@@ -317,7 +323,9 @@ async def get_list(
     await authorize(session, identity, t, w, READ)
     async with tx(session, t, w):
         row = (
-            await session.execute(text(_LIST_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": list_id})
+            await session.execute(
+                text(_LIST_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": list_id}
+            )
         ).one_or_none()
     if row is None:
         raise not_found()
@@ -352,7 +360,9 @@ async def update_list(
             raise not_found()
         await audit(session, ctx, "email.list.updated", "email_list", list_id, key)
         row = (
-            await session.execute(text(_LIST_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": list_id})
+            await session.execute(
+                text(_LIST_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": list_id}
+            )
         ).one()
     return row_dict(row)
 
@@ -396,7 +406,9 @@ async def change_members(
     async with tx(session, t, w):
         exists = (
             await session.execute(
-                text("SELECT 1 FROM email_lists WHERE id = :id AND tenant_id = :t AND workspace_id = :w"),
+                text(
+                    "SELECT 1 FROM email_lists WHERE id = :id AND tenant_id = :t AND workspace_id = :w"
+                ),
                 {"id": list_id, "t": t, "w": w},
             )
         ).first()
@@ -442,9 +454,7 @@ def _new_form_token() -> str:
 
 def _form_view(row: Any, token: str | None = None) -> dict[str, Any]:
     data = row_dict(row)
-    data["subscribe_path"] = (
-        f"/api/v1/public/forms/{token}/subscribe" if token else None
-    )
+    data["subscribe_path"] = f"/api/v1/public/forms/{token}/subscribe" if token else None
     if token:
         data["token"] = token
     return data
@@ -455,7 +465,9 @@ async def _require_list_and_product(
 ) -> None:
     found = (
         await session.execute(
-            text("SELECT 1 FROM email_lists WHERE id = :id AND tenant_id = :t AND workspace_id = :w"),
+            text(
+                "SELECT 1 FROM email_lists WHERE id = :id AND tenant_id = :t AND workspace_id = :w"
+            ),
             {"id": list_id, "t": t, "w": w},
         )
     ).first()
@@ -512,7 +524,9 @@ async def create_form(
         if created:
             await audit(session, ctx, "email.form.created", "signup_form", form_id, key)
         row = (
-            await session.execute(text(_FORM_SELECT + " AND id = :id"), {"t": t, "w": w, "id": form_id})
+            await session.execute(
+                text(_FORM_SELECT + " AND id = :id"), {"t": t, "w": w, "id": form_id}
+            )
         ).one()
     # The raw token is only ever returned by the request that created it.
     return _form_view(row, token if created else None), created
@@ -535,7 +549,9 @@ async def get_form(
     await authorize(session, identity, t, w, MANAGE)
     async with tx(session, t, w):
         row = (
-            await session.execute(text(_FORM_SELECT + " AND id = :id"), {"t": t, "w": w, "id": form_id})
+            await session.execute(
+                text(_FORM_SELECT + " AND id = :id"), {"t": t, "w": w, "id": form_id}
+            )
         ).one_or_none()
     if row is None:
         raise not_found()
@@ -565,7 +581,9 @@ async def update_form(
             params[column] = changes[column]
     if "allowed_origins" in changes:
         sets.append("allowed_origins = CAST(:allowed_origins AS jsonb)")
-        params["allowed_origins"] = json.dumps(_validate_origin_list(changes["allowed_origins"] or []))
+        params["allowed_origins"] = json.dumps(
+            _validate_origin_list(changes["allowed_origins"] or [])
+        )
     token: str | None = None
     if rotate_token:
         token = _new_form_token()
@@ -574,7 +592,9 @@ async def update_form(
     async with tx(session, t, w):
         current = (
             await session.execute(
-                text("SELECT consent_texts, current_consent_version FROM signup_forms WHERE id = :id AND tenant_id = :t AND workspace_id = :w FOR UPDATE"),
+                text(
+                    "SELECT consent_texts, current_consent_version FROM signup_forms WHERE id = :id AND tenant_id = :t AND workspace_id = :w FOR UPDATE"
+                ),
                 {"id": form_id, "t": t, "w": w},
             )
         ).one_or_none()
@@ -589,18 +609,25 @@ async def update_form(
                 texts[version] = consent_text
             sets.append("consent_texts = CAST(:consent_texts AS jsonb)")
             params["consent_texts"] = json.dumps(texts)
-        if changes.get("current_consent_version", "") and changes["current_consent_version"] not in texts:
+        if (
+            changes.get("current_consent_version", "")
+            and changes["current_consent_version"] not in texts
+        ):
             raise EmailError("consent_version_unknown", 422)
         if not sets:
             raise EmailError("no_changes", 422)
         await session.execute(
-            text(f"UPDATE signup_forms SET {', '.join(sets)}, updated_at = now() WHERE id = :id AND tenant_id = :t AND workspace_id = :w"),
+            text(
+                f"UPDATE signup_forms SET {', '.join(sets)}, updated_at = now() WHERE id = :id AND tenant_id = :t AND workspace_id = :w"
+            ),
             params,
         )
         action = "email.form.token_rotated" if rotate_token else "email.form.updated"
         await audit(session, ctx, action, "signup_form", form_id, key)
         row = (
-            await session.execute(text(_FORM_SELECT + " AND id = :id"), {"t": t, "w": w, "id": form_id})
+            await session.execute(
+                text(_FORM_SELECT + " AND id = :id"), {"t": t, "w": w, "id": form_id}
+            )
         ).one()
     return _form_view(row, token)
 
@@ -647,9 +674,7 @@ async def list_contacts(
         term = q.strip()[:100]
         exact = normalize_email(term)
         clauses = ["ct.name ILIKE :like ESCAPE '\\'"]
-        params["like"] = (
-            term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        )
+        params["like"] = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         if exact:
             clauses.append("ct.email_hash = :exact_hash")
             params["exact_hash"] = email_keys(settings).email_hash(t, exact)
@@ -751,7 +776,9 @@ async def export_contact(
             "WHERE contact_id = :id AND tenant_id = :t",
         }.items():
             sections[name] = [row_dict(r) for r in (await session.execute(text(sql), params)).all()]
-        await audit(session, ctx, "email.contact.exported", "contact", contact_id, f"export:{uuid4()}")
+        await audit(
+            session, ctx, "email.contact.exported", "contact", contact_id, f"export:{uuid4()}"
+        )
     return {"contact": row_dict(contact), **sections}
 
 
@@ -768,7 +795,9 @@ async def erase_contact(
     async with tx(session, t, w):
         contact = (
             await session.execute(
-                text("SELECT email_hash FROM contacts WHERE id = :id AND tenant_id = :t AND workspace_id = :w FOR UPDATE"),
+                text(
+                    "SELECT email_hash FROM contacts WHERE id = :id AND tenant_id = :t AND workspace_id = :w FOR UPDATE"
+                ),
                 {"id": contact_id, "t": t, "w": w},
             )
         ).one_or_none()
@@ -807,8 +836,14 @@ def parse_csv(csv_text: str, max_rows: int) -> list[tuple[str, str | None]]:
     return rows
 
 
-async def _upsert_contact(
-    session: AsyncSession, t: UUID, w: UUID, email_hash: str, email: str, name: str | None, source: str
+async def upsert_contact(
+    session: AsyncSession,
+    t: UUID,
+    w: UUID,
+    email_hash: str,
+    email: str,
+    name: str | None,
+    source: str,
 ) -> tuple[UUID, bool]:
     row = (
         await session.execute(
@@ -819,7 +854,15 @@ async def _upsert_contact(
                 "name = COALESCE(contacts.name, EXCLUDED.name) "
                 "RETURNING id, (xmax = 0) AS inserted"
             ),
-            {"id": uuid4(), "t": t, "w": w, "email": email, "h": email_hash, "name": name, "source": source},
+            {
+                "id": uuid4(),
+                "t": t,
+                "w": w,
+                "email": email,
+                "h": email_hash,
+                "name": name,
+                "source": source,
+            },
         )
     ).one()
     return row.id, bool(row.inserted)
@@ -884,7 +927,7 @@ async def import_contacts(
                 if blocked is not None:
                     counts["suppressed"] += 1
                     continue
-                contact_id, inserted = await _upsert_contact(
+                contact_id, inserted = await upsert_contact(
                     session, t, w, email_hash, email, name, "import_with_consent"
                 )
                 counts["imported" if inserted else "duplicates"] += 1
@@ -977,4 +1020,3 @@ async def list_imports(
             )
         ).all()
     return [row_dict(r) for r in rows]
-

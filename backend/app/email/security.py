@@ -21,13 +21,13 @@ from app.core.config import Settings
 from app.email.errors import EmailError
 
 _EMAIL = re.compile(r"^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
-TOKEN_PREFIX = "v1"
+TOKEN_PREFIX = "v1"  # noqa: S105 - token format version, not a credential
 
 
 def normalize_email(value: str) -> str | None:
     """Lower-case and validate; returns None for anything that is not a plain address."""
     candidate = (value or "").strip().lower()
-    if len(candidate) > 254 or any(ch in candidate for ch in "\r\n\0 <>,;\"\\"):
+    if len(candidate) > 254 or any(ch in candidate for ch in '\r\n\0 <>,;"\\'):
         return None
     if not _EMAIL.fullmatch(candidate):
         return None

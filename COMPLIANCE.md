@@ -19,3 +19,7 @@ AURA AI will provide controls needed to support privacy obligations, including d
 
 Do not claim GDPR compliance, SOC 2, ISO certification or another legal/security status without a completed formal assessment and current evidence.
 
+
+## Email communications
+
+Newsletter and lead email is consent-based only (double opt-in or attested import with re-confirmation), with immutable tenant-wide suppression, RFC 8058 one-click unsubscribe, contact export and erasure that keeps only a keyed suppression hash. See `docs/EMAIL.md`. This is a control set, not a legal compliance claim; sender identity, postal address and regional rules need review per customer.

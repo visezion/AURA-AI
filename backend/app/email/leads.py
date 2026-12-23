@@ -1,9 +1,8 @@
-# ruff: noqa: S608 - SQL fragments below are module constants or whitelisted identifiers
+# ruff: noqa: E501, S608 - SQL fragments below are module constants or whitelisted identifiers
 """Lead management for contacts that have given consent (no scraped or purchased leads)."""
 
-import json
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,7 +59,9 @@ async def create_lead_in_tx(
     """Create a lead only when the contact has a granted consent; caller owns the transaction."""
     contact = (
         await session.execute(
-            text("SELECT source FROM contacts WHERE id = :c AND tenant_id = :t AND workspace_id = :w"),
+            text(
+                "SELECT source FROM contacts WHERE id = :c AND tenant_id = :t AND workspace_id = :w"
+            ),
             {"c": contact_id, "t": t, "w": w},
         )
     ).one_or_none()
@@ -82,7 +83,9 @@ async def create_lead_in_tx(
     if product_id is not None:
         product = (
             await session.execute(
-                text("SELECT 1 FROM products WHERE id = :p AND tenant_id = :t AND workspace_id = :w"),
+                text(
+                    "SELECT 1 FROM products WHERE id = :p AND tenant_id = :t AND workspace_id = :w"
+                ),
                 {"p": product_id, "t": t, "w": w},
             )
         ).first()
@@ -152,7 +155,11 @@ async def create_lead(
         )  # fmt: skip
         if created:
             await audit(session, ctx, "email.lead.created", "lead", lead_id, key)
-        row = (await session.execute(text(_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": lead_id})).one()
+        row = (
+            await session.execute(
+                text(_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": lead_id}
+            )
+        ).one()
     return _view(row, ctx.role), created
 
 
@@ -179,7 +186,11 @@ async def list_leads(
     async with tx(session, t, w):
         rows = (
             await session.execute(
-                text(_SELECT + clause + " ORDER BY l.score DESC, l.created_at DESC, l.id LIMIT :limit OFFSET :offset"),
+                text(
+                    _SELECT
+                    + clause
+                    + " ORDER BY l.score DESC, l.created_at DESC, l.id LIMIT :limit OFFSET :offset"
+                ),
                 params,
             )
         ).all()
@@ -192,7 +203,9 @@ async def get_lead(
     ctx = await authorize(session, identity, t, w, READ)
     async with tx(session, t, w):
         row = (
-            await session.execute(text(_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": lead_id})
+            await session.execute(
+                text(_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": lead_id}
+            )
         ).one_or_none()
     if row is None:
         raise not_found()
@@ -229,14 +242,20 @@ async def update_lead(
         if row is None:
             exists = (
                 await session.execute(
-                    text("SELECT 1 FROM leads WHERE id = :id AND tenant_id = :t AND workspace_id = :w"),
+                    text(
+                        "SELECT 1 FROM leads WHERE id = :id AND tenant_id = :t AND workspace_id = :w"
+                    ),
                     {"id": lead_id, "t": t, "w": w},
                 )
             ).first()
             raise not_found() if exists is None else EmailError("version_conflict", 409)
         action = "email.lead.stage_changed" if "stage" in changes else "email.lead.updated"
         await audit(session, ctx, action, "lead", lead_id, key)
-        out = (await session.execute(text(_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": lead_id})).one()
+        out = (
+            await session.execute(
+                text(_SELECT + " AND l.id = :id"), {"t": t, "w": w, "id": lead_id}
+            )
+        ).one()
     return _view(out, ctx.role)
 
 
@@ -247,13 +266,12 @@ async def delete_lead(
     async with tx(session, t, w):
         row = (
             await session.execute(
-                text("DELETE FROM leads WHERE id = :id AND tenant_id = :t AND workspace_id = :w RETURNING id"),
+                text(
+                    "DELETE FROM leads WHERE id = :id AND tenant_id = :t AND workspace_id = :w RETURNING id"
+                ),
                 {"id": lead_id, "t": t, "w": w},
             )
         ).one_or_none()
         if row is None:
             raise not_found()
         await audit(session, ctx, "email.lead.deleted", "lead", lead_id, key)
-
-
-__all__ = ["json", "uuid4"]

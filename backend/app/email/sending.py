@@ -1,4 +1,4 @@
-# ruff: noqa: S608 - SQL fragments below are module constants or whitelisted identifiers
+# ruff: noqa: E501, S608 - SQL fragments below are module constants or whitelisted identifiers
 """Worker-side delivery: double opt-in emails and campaign sends with per-message checks.
 
 Before every campaign message the worker re-checks (in this order): campaign still sending,
@@ -129,7 +129,12 @@ async def send_confirmations(
                 rows = (
                     await session.execute(
                         text(_PENDING_SQL),
-                        {"t": t, "w": w, "cid": payload.get("consent_id"), "iid": payload.get("import_id")},
+                        {
+                            "t": t,
+                            "w": w,
+                            "cid": payload.get("consent_id"),
+                            "iid": payload.get("import_id"),
+                        },
                     )
                 ).all()
         rows = [r for r in rows if r.consent_id not in seen]
@@ -138,7 +143,9 @@ async def send_confirmations(
         for row in rows:
             seen.add(row.consent_id)
             await _await_rate(limiter, sleep, t)
-            outcome = await _send_one_confirmation(session_factory, settings, keys, delivery, transport, t, w, row)
+            outcome = await _send_one_confirmation(
+                session_factory, settings, keys, delivery, transport, t, w, row
+            )
             sent += outcome == "sent"
             transient = transient or outcome == "retry"
     if transient:
@@ -165,7 +172,9 @@ async def _send_one_confirmation(
             if form_id and version:
                 forms = (
                     await session.execute(
-                        text("SELECT consent_texts FROM signup_forms WHERE id = :f AND tenant_id = :t"),
+                        text(
+                            "SELECT consent_texts FROM signup_forms WHERE id = :f AND tenant_id = :t"
+                        ),
                         {"f": form_id, "t": t},
                     )
                 ).one_or_none()
@@ -206,7 +215,10 @@ async def _send_one_confirmation(
     try:
         await transport.send(message)
     except TransportError as exc:
-        logger.warning("confirmation send failed", extra={"error_code": exc.code, "ref": log_ref(row.email_hash)})
+        logger.warning(
+            "confirmation send failed",
+            extra={"error_code": exc.code, "ref": log_ref(row.email_hash)},
+        )
         if not exc.permanent:
             async with session_factory() as session:
                 async with tenant_transaction(session, t, w):
@@ -221,7 +233,12 @@ async def _send_one_confirmation(
 
 # -------------------------------------------------------------------------------- campaigns
 async def _set_campaign(
-    session_factory: SessionFactory, t: UUID, w: UUID, campaign_id: UUID, status: str, code: str | None
+    session_factory: SessionFactory,
+    t: UUID,
+    w: UUID,
+    campaign_id: UUID,
+    status: str,
+    code: str | None,
 ) -> None:
     async with session_factory() as session:
         async with tenant_transaction(session, t, w):
@@ -309,14 +326,18 @@ async def run_campaign(
                 async with tenant_transaction(session, t, w):
                     status = (
                         await session.execute(
-                            text("SELECT status FROM email_campaigns WHERE id = :id AND tenant_id = :t"),
+                            text(
+                                "SELECT status FROM email_campaigns WHERE id = :id AND tenant_id = :t"
+                            ),
                             {"id": campaign_id, "t": t},
                         )
                     ).scalar_one_or_none()
                     if status != "sending":
                         return "stopped"
                     try:
-                        stopped = await is_stopped_in_transaction(session, t, StopCapability.PUBLISHING)
+                        stopped = await is_stopped_in_transaction(
+                            session, t, StopCapability.PUBLISHING
+                        )
                     except Exception:
                         stopped = True  # unknown state fails closed
                     if stopped:
@@ -455,13 +476,17 @@ async def _send_one(
 
     async with session_factory() as session:
         try:
-            reservation = await reserve_quota(session, t, w, "emails.monthly", 1, f"email-msg:{message.id}")
+            reservation = await reserve_quota(
+                session, t, w, "emails.monthly", 1, f"email-msg:{message.id}"
+            )
         except (EntitlementDeniedError, IdempotencyConflictError) as exc:
             await _mark(session_factory, t, w, message.id, "skipped", reason="quota_exceeded")
             raise _QuotaExhaustedError from exc
     await _await_rate(limiter, sleep, t)
 
-    unsubscribe_token = keys.mint_token("unsubscribe", settings.email_unsubscribe_token_ttl_days * 86400)
+    unsubscribe_token = keys.mint_token(
+        "unsubscribe", settings.email_unsubscribe_token_ttl_days * 86400
+    )
     async with session_factory() as session:
         async with tenant_transaction(session, t, w):
             await session.execute(
@@ -475,7 +500,8 @@ async def _send_one(
                     "w": w,
                     "h": token_digest(unsubscribe_token),
                     "c": message.contact_id,
-                    "exp": datetime.now(UTC) + timedelta(days=settings.email_unsubscribe_token_ttl_days),
+                    "exp": datetime.now(UTC)
+                    + timedelta(days=settings.email_unsubscribe_token_ttl_days),
                 },
             )
     mime = build_message(
@@ -490,7 +516,9 @@ async def _send_one(
     try:
         provider_id = await transport.send(mime)
     except TransportError as exc:
-        logger.warning("campaign send failed", extra={"error_code": exc.code, "ref": log_ref(check.email_hash)})
+        logger.warning(
+            "campaign send failed", extra={"error_code": exc.code, "ref": log_ref(check.email_hash)}
+        )
         if exc.permanent or message.attempts >= settings.email_max_message_attempts:
             await _mark(session_factory, t, w, message.id, "failed", code=exc.code)
             return "failed"

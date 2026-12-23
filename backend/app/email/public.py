@@ -1,4 +1,4 @@
-# ruff: noqa: S608 - SQL fragments below are module constants or whitelisted identifiers
+# ruff: noqa: E501, S608 - SQL fragments below are module constants or whitelisted identifiers
 """Unauthenticated flows: double opt-in subscribe, confirm, unsubscribe and provider webhooks.
 
 Every response is uniform so callers cannot enumerate tenants, forms, contacts or suppression
@@ -32,7 +32,7 @@ from app.email.security import (
     seal_aad,
     token_digest,
 )
-from app.email.service import _upsert_contact
+from app.email.service import upsert_contact
 
 PENDING_RESEND_WINDOW = timedelta(minutes=10)
 _SUPPRESS_CONSENTS_SQL = (
@@ -91,7 +91,9 @@ async def suppress_contact(
         {"id": uuid4(), "t": t, "w": w, "h": email_hash, "r": reason},
     )
     await session.execute(
-        text("UPDATE contacts SET status = 'suppressed', updated_at = now() WHERE id = :c AND tenant_id = :t"),
+        text(
+            "UPDATE contacts SET status = 'suppressed', updated_at = now() WHERE id = :c AND tenant_id = :t"
+        ),
         {"c": contact_id, "t": t},
     )
     await session.execute(
@@ -136,7 +138,7 @@ async def subscribe(
         ).first()
         if suppressed is not None:
             return
-        contact_id, _ = await _upsert_contact(
+        contact_id, _ = await upsert_contact(
             session, t, w, email_hash, email, (body.name or "").strip()[:200] or None, "signup_form"
         )
         await session.execute(
@@ -177,7 +179,14 @@ async def subscribe(
                 "status, evidence) VALUES (:id, :t, :w, :c, :p, 'double_opt_in', 'pending', "
                 "CAST(:e AS jsonb))"
             ),
-            {"id": consent_id, "t": t, "w": w, "c": contact_id, "p": form.purpose, "e": json.dumps(evidence)},
+            {
+                "id": consent_id,
+                "t": t,
+                "w": w,
+                "c": contact_id,
+                "p": form.purpose,
+                "e": json.dumps(evidence),
+            },
         )
     await enqueue_job(
         session, t, w, "email.send_confirmations", {"consent_id": str(consent_id)},
@@ -266,7 +275,12 @@ async def confirm(
             ).one_or_none()
             if form is not None and form.product_id is not None:
                 await create_lead_in_tx(
-                    session, t, w, pending.contact_id, form.product_id, f"form-confirm:{row.consent_id}"
+                    session,
+                    t,
+                    w,
+                    pending.contact_id,
+                    form.product_id,
+                    f"form-confirm:{row.consent_id}",
                 )
     return "confirmed"
 
@@ -358,7 +372,9 @@ async def ingest_webhook(
     async with tx(session, t, w):
         tracking = (
             await session.execute(
-                text("SELECT tracking_enabled FROM email_settings WHERE tenant_id = :t AND workspace_id = :w"),
+                text(
+                    "SELECT tracking_enabled FROM email_settings WHERE tenant_id = :t AND workspace_id = :w"
+                ),
                 {"t": t, "w": w},
             )
         ).scalar_one_or_none()
