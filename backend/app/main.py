@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
+from app.core.browser_session import SessionCookieAliasMiddleware
 from app.core.cache import close_cache
 from app.core.config import get_settings
 from app.core.database import close_engine
@@ -32,6 +33,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Accept", "Authorization", "Content-Type", "Idempotency-Key", "X-CSRF-Token"],
 )
+app.add_middleware(SessionCookieAliasMiddleware, production=settings.environment == "production")
 app.include_router(api_router)
 
 
