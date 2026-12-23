@@ -151,6 +151,8 @@ def upgrade() -> None:
     op.create_table(
         "subscription_events",
         sa.Column("id", sa.Uuid(), nullable=False),
+        # Monotonic append order: created_at ties inside one transaction and ids are random.
+        sa.Column("seq", sa.BigInteger(), sa.Identity(always=True), nullable=False),
         sa.Column("tenant_id", sa.Uuid(), nullable=False),
         sa.Column("source", sa.String(160), nullable=False),
         sa.Column("from_status", sa.String(20)),

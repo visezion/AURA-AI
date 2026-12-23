@@ -634,7 +634,7 @@ async def test_webhook_receipt_is_verified_idempotent_and_drives_the_lifecycle(e
         transitions = (
             await c.execute(
                 text(
-                    "SELECT to_status, source FROM subscription_events WHERE tenant_id = :t ORDER BY created_at, id"
+                    "SELECT to_status, source FROM subscription_events WHERE tenant_id = :t ORDER BY seq"
                 ),
                 {"t": env.tenant_a},
             )

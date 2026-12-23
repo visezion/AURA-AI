@@ -41,7 +41,7 @@ Five worktree agents delivered AURA-017 hardening, AURA-018 lifecycle, AURA-008/
 
 ## Rounds 1–2 (2026-12-23)
 
-Knowledge, agents/content, publishing, campaigns, research, email/leads, analytics and billing/admin backends are merged; migrations chain `0006 → … → 0013 → 0015 → 0014 → 0017 → 0016 → 0018`. Unit suite: 324 passed, 112 skipped. Live PostgreSQL 18.7 now runs locally without Docker; the pre-Round-1 live suite passed (155) and Round 1–2 live failures are being fixed by two agents. Round 2 console screens are in progress. CI results remain unreadable from this host (no GitHub CLI).
+Knowledge, agents/content, publishing, campaigns, research, email/leads, analytics and billing/admin backends are merged; migrations chain `0006 → … → 0013 → 0015 → 0014 → 0017 → 0016 → 0018`. Unit suite: 324 passed, 112 skipped. Live PostgreSQL 18.7 runs locally without Docker; after the live-DB fixes the **full live suite passes: 432 passed, 4 skipped** (Playwright, Keycloak, Ollama, pgvector unavailable locally). Round 2 console screens are merged. CI results remain unreadable from this host (no GitHub CLI).
 
 ## Partial or unverified work
 
