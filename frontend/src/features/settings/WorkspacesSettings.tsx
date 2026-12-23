@@ -58,7 +58,10 @@ function CreateWorkspace({ open, tenantId, onClose, onDone }: { open: boolean; t
   const [slug, setSlug] = useState("");
   const [touched, setTouched] = useState(false);
   const create = useMutation({
-    mutationFn: () => api<Workspace>("POST", tenantPath(tenantId, "/workspaces"), { body: { name: name.trim(), slug }, idempotencyKey: key.get() }),
+    mutationFn: () => {
+      const body = { name: name.trim(), slug };
+      return api<Workspace>("POST", tenantPath(tenantId, "/workspaces"), { body, idempotencyKey: key.get(body) });
+    },
     onSuccess: () => { key.reset(); toast.success("Workspace created."); setName(""); setSlug(""); setTouched(false); onDone(); onClose(); },
   });
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };

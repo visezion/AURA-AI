@@ -175,7 +175,7 @@ function EditorCard({ content, canEdit }: { content: ContentDetail; canEdit: boo
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate({ body: current, version: content.version }, { onSuccess: () => toast.success("Draft saved as a new version.") });
+    save.mutate({ body: current, version: content.version }, { onSuccess: () => toast.success("Saved as a new version. It now awaits review.") });
   };
   return (
     <Card title={isThread ? "Thread" : "Draft"}>

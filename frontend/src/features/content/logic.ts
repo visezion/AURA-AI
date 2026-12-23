@@ -1,4 +1,5 @@
-import type { ContentChannel, ContentStatus } from "../../api/types";
+import { ApiError, errorMessage } from "../../api/client";
+import type { ContentChannel, ContentFormat, ContentStatus } from "../../api/types";
 
 /** Counts user-perceived characters (graphemes) when Intl.Segmenter is available. */
 export function graphemeCount(text: string): number {
@@ -78,6 +79,20 @@ export function localToUtcIso(value: string): string | null {
   if (!value) return null;
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** Valid formats per channel; mirrors backend valid_channel_format. */
+export function formatsForChannel(channel: ContentChannel): ContentFormat[] {
+  if (channel === "mastodon" || channel === "bluesky") return ["post", "thread"];
+  if (channel === "email") return ["newsletter", "post"];
+  if (channel === "blog") return ["article", "post"];
+  return ["post", "thread", "article", "newsletter"];
+}
+
+/** Human message for a blocked agent run's error_code. */
+export function runCodeMessage(code: string | null | undefined): string {
+  if (!code) return "Generation was blocked by policy, a plan limit or an emergency stop.";
+  return `Generation was blocked: ${errorMessage(new ApiError(409, code))}`;
 }
 
 export const isTerminalRun = (status: string) => ["succeeded", "failed", "blocked", "cancelled"].includes(status);

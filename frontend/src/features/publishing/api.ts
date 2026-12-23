@@ -73,6 +73,7 @@ export function useCancelPublication(scope: Scope) {
       void qc.invalidateQueries({ queryKey: publicationKeys.all(scope) });
       void qc.invalidateQueries({ queryKey: ["content", scope.tenantId, scope.workspaceId] });
     },
+    onError: () => { void qc.invalidateQueries({ queryKey: publicationKeys.all(scope) }); },
   });
 }
 

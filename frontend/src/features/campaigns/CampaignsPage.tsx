@@ -78,7 +78,8 @@ export function CampaignFormDialog({ products, campaign, onClose }: { products: 
   const key = useSubmitKey();
   const create = useCreateCampaign(scope);
   const update = useUpdateCampaign(scope, campaign?.id ?? "");
-  const [productId, setProductId] = useState(campaign?.product_id ?? products[0]?.id ?? "");
+  const [chosenProduct, setProductId] = useState(campaign?.product_id ?? "");
+  const productId = chosenProduct || (products[0]?.id ?? "");
   const [name, setName] = useState(campaign?.name ?? "");
   const [objective, setObjective] = useState<Objective>(campaign?.objective ?? "awareness");
   const [start, setStart] = useState(campaign?.start_date ?? new Date().toISOString().slice(0, 10));
@@ -102,6 +103,7 @@ export function CampaignFormDialog({ products, campaign, onClose }: { products: 
     if (channels.length === 0) return setFormError("Select at least one channel.");
     if (messages.length > 8) return setFormError("Use at most 8 key messages.");
     if (end && end < start) return setFormError("The end date must not be before the start date.");
+    if (campaign?.end_date && !end) return setFormError("An end date cannot be removed once set. Choose a new end date instead.");
     const cadenceOut: Partial<Record<CampaignChannel, number>> = {};
     for (const c of channels) {
       const raw = cadence[c];
@@ -118,7 +120,7 @@ export function CampaignFormDialog({ products, campaign, onClose }: { products: 
       if (!Number.isInteger(n) || n < 1) return setFormError(`The ${m} target must be a whole number of at least 1.`);
       metricsOut[m] = n;
     }
-    const body = { name: name.trim(), objective, start_date: start, end_date: end || null, channels, cadence: cadenceOut, audience_notes: audience.trim() || null, key_messages: messages.map((m) => m.trim()).filter(Boolean), success_metrics: metricsOut };
+    const body = { name: name.trim(), objective, start_date: start, end_date: end || null, channels, cadence: cadenceOut, audience_notes: campaign ? audience.trim() : audience.trim() || null, key_messages: messages.map((m) => m.trim()).filter(Boolean), success_metrics: metricsOut };
     if (campaign) {
       update.mutate({ ...body, version: campaign.version }, { onSuccess: onClose });
     } else {

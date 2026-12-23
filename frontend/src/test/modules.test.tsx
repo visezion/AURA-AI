@@ -76,6 +76,11 @@ describe("helpers", () => {
     expect(errorMessage(new ApiError(404, "billing_disabled"))).toBe("Billing is not enabled on this deployment.");
     expect(errorMessage(new ApiError(422, "no_cadence"))).toMatch(/cadence/);
   });
+  it("explains email, publishing and analytics backend codes", () => {
+    expect(errorMessage(new ApiError(409, "publication_not_cancellable"))).toMatch(/no longer be cancelled/);
+    expect(errorMessage(new ApiError(409, "consent_version_immutable"))).toMatch(/new version/);
+    expect(errorMessage(new ApiError(409, "channel_not_active"))).toMatch(/not active/);
+  });
 });
 
 describe("announcement banner", () => {

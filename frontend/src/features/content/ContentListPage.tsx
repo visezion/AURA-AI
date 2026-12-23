@@ -2,14 +2,14 @@ import { Sparkles } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { errorMessage } from "../../api/client";
-import type { ContentChannel, ContentFormat, ContentStatus, Product } from "../../api/types";
+import type { ContentChannel, ContentFormat, ContentStatus, Product, QaStatus } from "../../api/types";
 import { useSubmitKey } from "../../api/useSubmitKey";
 import { Dialog } from "../../components/Dialog";
 import { Badge, Button, Card, EmptyState, ErrorState, formatDate, Notice, PageHeader, SelectField, Skeleton, TextArea, TextField } from "../../components/ui";
 import { useScope } from "../../tenancy/TenancyProvider";
 import { useProducts } from "../products/api";
 import { useAgentRun, useContentList, useGenerate, type ContentFilters } from "./api";
-import { canWriteContent, STATUS_LABEL, STATUS_TONE } from "./logic";
+import { canWriteContent, formatsForChannel, runCodeMessage, STATUS_LABEL, STATUS_TONE } from "./logic";
 
 export const CHANNELS: ContentChannel[] = ["mastodon", "bluesky", "blog", "email", "generic"];
 export const FORMATS: ContentFormat[] = ["post", "thread", "article", "newsletter"];
@@ -95,14 +95,15 @@ export function ContentListPage() {
   );
 }
 
-export function QaBadge({ status }: { status: "pass" | "warn" | "fail" }) {
-  return <Badge tone={status === "pass" ? "success" : status === "warn" ? "warning" : "danger"}>QA {status}</Badge>;
+export function QaBadge({ status }: { status: QaStatus }) {
+  return <Badge tone={status === "pass" ? "success" : status === "warn" ? "warning" : status === "pending" ? "neutral" : "danger"}>QA {status}</Badge>;
 }
 
 function GenerateDialog({ products, onClose }: { products: Product[]; onClose: () => void }) {
   const scope = useScope();
   const key = useSubmitKey();
-  const [productId, setProductId] = useState(products[0]?.id ?? "");
+  const [chosenProduct, setProductId] = useState("");
+  const productId = chosenProduct || (products[0]?.id ?? "");
   const [channel, setChannel] = useState<ContentChannel>("mastodon");
   const [format, setFormat] = useState<ContentFormat>("post");
   const [goal, setGoal] = useState("");
@@ -116,7 +117,7 @@ function GenerateDialog({ products, onClose }: { products: Product[]; onClose: (
     event.preventDefault();
     if (!productId || !goal.trim()) return;
     gen.mutate(
-      { body: { channel, format, goal: goal.trim(), brief: brief.trim() || undefined, count: Math.min(10, Math.max(1, Number(count) || 1)) }, key: key.get() },
+      { body: { channel, format, goal: goal.trim(), brief: brief.trim() || undefined, count: Math.min(5, Math.max(1, Number(count) || 1)) }, key: key.get() },
       { onSuccess: (r) => { key.reset(); setRunId(r.run_id); } },
     );
   };
@@ -139,7 +140,7 @@ function GenerateDialog({ products, onClose }: { products: Product[]; onClose: (
             </Notice>
           )}
           {status === "failed" && <Notice tone="danger">Generation failed{run.data?.error_code ? ` (${run.data.error_code})` : ""}. Check AI provider settings and try again.</Notice>}
-          {status === "blocked" && <Notice tone="warning">Generation was blocked by policy or an emergency stop{run.data?.error_code ? ` (${run.data.error_code})` : ""}.</Notice>}
+          {status === "blocked" && <Notice tone="warning">{runCodeMessage(run.data?.error_code)}</Notice>}
           {status === "cancelled" && <Notice tone="warning">Generation was cancelled.</Notice>}
         </div>
       ) : products.length === 0 ? (
@@ -150,12 +151,12 @@ function GenerateDialog({ products, onClose }: { products: Product[]; onClose: (
             {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </SelectField>
           <div className="grid-2">
-            <SelectField label="Channel" value={channel} onChange={(e) => setChannel(e.target.value as ContentChannel)}>{CHANNELS.map((c) => <option key={c}>{c}</option>)}</SelectField>
-            <SelectField label="Format" value={format} onChange={(e) => setFormat(e.target.value as ContentFormat)}>{FORMATS.map((f) => <option key={f}>{f}</option>)}</SelectField>
+            <SelectField label="Channel" value={channel} onChange={(e) => { const c = e.target.value as ContentChannel; setChannel(c); if (!formatsForChannel(c).includes(format)) setFormat(formatsForChannel(c)[0]); }}>{CHANNELS.map((c) => <option key={c}>{c}</option>)}</SelectField>
+            <SelectField label="Format" value={format} onChange={(e) => setFormat(e.target.value as ContentFormat)}>{formatsForChannel(channel).map((f) => <option key={f}>{f}</option>)}</SelectField>
           </div>
-          <TextField label="Goal" required maxLength={300} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. Announce the new reporting feature" />
-          <TextArea label="Brief (optional)" rows={3} maxLength={2000} value={brief} onChange={(e) => setBrief(e.target.value)} hint="Angle, audience or points to include." />
-          <TextField label="Number of drafts" type="number" min={1} max={10} value={count} onChange={(e) => setCount(e.target.value)} />
+          <TextField label="Goal" required maxLength={500} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. Announce the new reporting feature" />
+          <TextArea label="Brief (optional)" rows={3} maxLength={4000} value={brief} onChange={(e) => setBrief(e.target.value)} hint="Angle, audience or points to include." />
+          <TextField label="Number of drafts" type="number" min={1} max={5} value={count} onChange={(e) => setCount(e.target.value)} />
           {gen.isError && <Notice tone="danger">{errorMessage(gen.error)}</Notice>}
         </form>
       )}

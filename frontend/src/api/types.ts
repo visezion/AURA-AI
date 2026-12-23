@@ -21,8 +21,10 @@ export type Member = {
   status: string;
   version?: number;
 };
-export type Invitation = { invitation_id: string; email?: string; role?: string; workspace_id?: string | null; expires_at: string };
-export type InvitationCreated = Invitation & { accept_token: string };
+export type Invitation = { invitation_id: string; email: string; role: string; workspace_id: string; expires_at: string; created_at: string };
+/** accept_token is null when the response is an idempotent replay: the token is shown only once. */
+export type InvitationCreated = { invitation_id: string; expires_at: string; accept_token: string | null };
+export type AcceptedInvitation = { membership_id: string; tenant_id: string; workspace_id: string; role: string };
 
 export type ProductProfile = {
   website_url: string | null;
@@ -63,18 +65,22 @@ export type ProviderConfig = {
   last_health_status: string | null;
   last_health_at: string | null;
 };
-export type ProviderHealth = { ok?: boolean; status?: string; detail?: string; latency_ms?: number; [k: string]: unknown };
+export type ProviderHealth = { provider_id: string; healthy: boolean; detail: string | null; latency_ms: number | null; models_discovered: number };
 export type AiPolicy = { zero_cost_mode: boolean; allowed_classifications: string[]; redact_emails?: boolean; version: number };
 export type GenerateResult = {
-  text: string;
-  provider: string;
-  model: string;
-  usage: Record<string, unknown>;
-  route_explanation: unknown;
+  request_id: string;
+  idempotent_replay: boolean;
+  text: string | null;
+  connector_type: string | null;
+  model: string | null;
+  usage: { input_tokens: number; output_tokens: number };
+  outcome: "succeeded" | "failed" | "blocked";
+  latency_ms: number | null;
+  route: unknown;
 };
 
 export type EmergencyCapability = "all" | "publishing" | "ai" | "jobs";
-export type EmergencyStopEntry = { capability: string; reason?: string | null; created_at?: string | null };
+export type EmergencyStopEntry = { id: string; tenant_id: string | null; scope: "tenant" | "platform" | string; capability: string; reason: string; engaged_at: string };
 
 export type SourceKind = "url" | "github_repo" | "text" | "file";
 export type SourceStatus = "queued" | "ingesting" | "ready" | "failed" | "disabled";
@@ -95,7 +101,7 @@ export type KnowledgeHit = { chunk_id: string; source_id: string; source_uri: st
 export type ContentChannel = "mastodon" | "bluesky" | "blog" | "email" | "generic";
 export type ContentFormat = "post" | "thread" | "article" | "newsletter";
 export type ContentStatus = "draft" | "in_review" | "approved" | "rejected" | "scheduled" | "published" | "archived";
-export type QaStatus = "pass" | "warn" | "fail";
+export type QaStatus = "pending" | "pass" | "warn" | "fail";
 export type ContentSummary = {
   id: string;
   product_id: string;

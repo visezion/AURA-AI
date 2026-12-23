@@ -12,10 +12,10 @@ import { Badge, Button, Card, EmptyState, ErrorState, formatDate, Notice, PageHe
 import { useScope, useTenancy } from "../../tenancy/TenancyProvider";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAgentRun } from "../content/api";
-import { canWriteContent, localToUtcIso } from "../content/logic";
+import { canWriteContent, localToUtcIso, runCodeMessage } from "../content/logic";
 import { useProducts } from "../products/api";
 import { CampaignFormDialog } from "./CampaignsPage";
-import { campaignKeys, CAMPAIGN_CHANNELS, STATUS_TONE, useCampaign, useCampaignTransition, usePerformance, useRequestStrategy, useSaveAutomation, useSlotAction, useUpdateCampaign, type Autonomy, type CampaignChannel, type CampaignDetail, type Slot, type SlotStatus } from "./api";
+import { campaignKeys, CAMPAIGN_CHANNELS, isEditableStatus, STATUS_TONE, useCampaign, useCampaignTransition, usePerformance, useRequestStrategy, useSaveAutomation, useSlotAction, useUpdateCampaign, type Autonomy, type CampaignChannel, type CampaignDetail, type Slot, type SlotStatus } from "./api";
 
 type TabKey = "overview" | "plan" | "automation" | "performance";
 const SLOT_TONE: Record<SlotStatus, "neutral" | "success" | "warning" | "danger" | "info"> = { planned: "neutral", drafted: "info", approved: "success", scheduled: "info", published: "success", skipped: "warning" };
@@ -40,6 +40,7 @@ function Detail({ campaign }: { campaign: CampaignDetail }) {
   const productList = useMemo(() => products.data?.pages.flatMap((p) => p.items) ?? [], [products.data]);
   const productName = productList.find((p) => p.id === campaign.product_id)?.name;
   const canWrite = canWriteContent(scope.role) && campaign.status !== "archived";
+  const canEdit = canWrite && isEditableStatus(campaign.status);
 
   const COPY = {
     activate: { title: "Activate campaign", confirm: "Activate", body: "Activation starts the automated cycle: slots in the look-ahead window are drafted by the Content Agent, and what happens next depends on the Automation level. You become the accountable user for this campaign." },
@@ -61,7 +62,7 @@ function Detail({ campaign }: { campaign: CampaignDetail }) {
         actions={
           <>
             <Badge tone={STATUS_TONE[campaign.status]}>{campaign.status}</Badge>
-            {canWrite && <Button onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" /> Edit</Button>}
+            {canEdit && <Button onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" /> Edit</Button>}
             {canWrite && (campaign.status === "draft" || campaign.status === "paused") && <Button variant="primary" onClick={() => setConfirm("activate")}><Play size={16} aria-hidden="true" /> Activate</Button>}
             {canWrite && campaign.status === "active" && <Button onClick={() => setConfirm("pause")}><Pause size={16} aria-hidden="true" /> Pause</Button>}
             {canWrite && <Button variant="danger" onClick={() => setConfirm("archive")}><Archive size={16} aria-hidden="true" /> Archive</Button>}
@@ -72,7 +73,7 @@ function Detail({ campaign }: { campaign: CampaignDetail }) {
         <Notice tone="warning">Paused: {campaign.paused_reason === "manual" ? "paused manually" : `${campaign.paused_reason.replace(/_/g, " ")} (automatic safeguard)`}. Review the plan and automation settings, then activate again.</Notice>
       )}
       <Tabs label="Campaign sections" idPrefix="campaign" value={tab} onChange={setTab} tabs={[{ key: "overview", label: "Overview" }, { key: "plan", label: "Plan" }, { key: "automation", label: "Automation" }, { key: "performance", label: "Performance" }]}>
-        {tab === "overview" && <Overview campaign={campaign} canWrite={canWrite} />}
+        {tab === "overview" && <Overview campaign={campaign} canWrite={canWrite} canEdit={canEdit} />}
         {tab === "plan" && <PlanTab campaign={campaign} canWrite={canWrite} />}
         {tab === "automation" && <AutomationTab campaign={campaign} canWrite={canWrite} />}
         {tab === "performance" && <PerformanceTab campaign={campaign} />}
@@ -87,7 +88,7 @@ function Detail({ campaign }: { campaign: CampaignDetail }) {
   );
 }
 
-function Overview({ campaign, canWrite }: { campaign: CampaignDetail; canWrite: boolean }) {
+function Overview({ campaign, canWrite, canEdit }: { campaign: CampaignDetail; canWrite: boolean; canEdit: boolean }) {
   const scope = useScope();
   const toast = useToast();
   const qc = useQueryClient();
@@ -133,7 +134,7 @@ function Overview({ campaign, canWrite }: { campaign: CampaignDetail; canWrite: 
             {running && <><Skeleton lines={2} label="Running strategy" /><p>{status === "running" ? "Drafting a strategy..." : "Waiting to start..."}</p></>}
             {run.isError && <Notice tone="danger">{errorMessage(run.error)}</Notice>}
             {status === "failed" && <Notice tone="danger">The strategy run failed{run.data?.error_code ? ` (${run.data.error_code})` : ""}. Check AI provider settings and try again.</Notice>}
-            {status === "blocked" && <Notice tone="warning">The strategy run was blocked by policy or an emergency stop{run.data?.error_code ? ` (${run.data.error_code})` : ""}.</Notice>}
+            {status === "blocked" && <Notice tone="warning">{runCodeMessage(run.data?.error_code).replace("Generation", "The strategy run")}</Notice>}
             {status === "cancelled" && <Notice tone="warning">The strategy run was cancelled.</Notice>}
             {status === "succeeded" && <Notice tone="success">Strategy ready. See the proposal below.</Notice>}
           </div>
@@ -148,7 +149,7 @@ function Overview({ campaign, canWrite }: { campaign: CampaignDetail; canWrite: 
             <div><h3>Proposed themes</h3><ul className="plain left">{proposal.themes.map((t) => <li key={t.name}><strong>{t.name}</strong>: {t.rationale}</li>)}</ul></div>
             <div><h3>Proposed cadence</h3><p>{Object.entries(proposal.cadence).map(([c, n]) => `${c}: ${n}/week`).join(", ") || "No changes proposed."}</p></div>
             <p className="small muted">Messages, themes and cadence are only filled in automatically where the campaign had none. Apply replaces this campaign's key messages and cadence with the proposal.</p>
-            {canWrite && <div><Button busy={update.isPending} onClick={apply}>Apply proposed messages and cadence</Button></div>}
+            {canEdit && <div><Button busy={update.isPending} onClick={apply}>Apply proposed messages and cadence</Button></div>}
             {update.isError && <Notice tone="danger">{errorMessage(update.error)}</Notice>}
           </div>
         ) : !runId && <EmptyState title="No strategy yet">{canWrite ? "Run a strategy to get proposed key messages, themes and a cadence." : "Someone with write access can run a strategy."}</EmptyState>}
@@ -308,7 +309,8 @@ function AutomationTab({ campaign, canWrite }: { campaign: CampaignDetail; canWr
         </fieldset>
         <p className="small muted">The cycle looks {policy.lookahead_days} days ahead. Automated scheduling works for Mastodon and Bluesky; other channels wait for you.</p>
         {save.isError && !confirming && <Notice tone="danger">{errorMessage(save.error)}</Notice>}
-        {canWrite && <div><Button variant="primary" type="submit" busy={save.isPending && !confirming} disabled={!dirty}>Save automation settings</Button></div>}
+        {level === "autopilot" && !isAdmin && <p className="small muted">Only owners and admins can change autopilot settings.</p>}
+        {canWrite && <div><Button variant="primary" type="submit" busy={save.isPending && !confirming} disabled={!dirty || (level === "autopilot" && !isAdmin)}>Save automation settings</Button></div>}
       </form>
       <ConfirmDialog open={confirming} title="Enable autopilot" confirmLabel="Enable autopilot" danger busy={save.isPending} error={save.error} onConfirm={doSave} onClose={() => { setConfirming(false); save.reset(); }}>
         <p>You will become the accountable user for everything autopilot approves on this campaign. Posts on {allowed.length ? allowed.join(", ") : "no channels (nothing will be auto-approved)"} may be published without a human review, up to {cap} per channel per day.</p>
@@ -326,7 +328,7 @@ function PerformanceTab({ campaign }: { campaign: CampaignDetail }) {
   const rows = (map: Record<string, typeof d.totals>) => Object.entries(map);
   return (
     <>
-      <Card title="Observed performance" actions={<Badge tone={d.data_sufficient ? "success" : "warning"}>data_sufficient: {String(d.data_sufficient)}</Badge>}>
+      <Card title="Observed performance" actions={<Badge tone={d.data_sufficient ? "success" : "warning"}>{d.data_sufficient ? "Enough observed data" : "Not enough observed data"}</Badge>}>
         <Notice tone="info">Only engagement that Mastodon and Bluesky have reported is counted (source: {d.source}). Nothing is estimated, and no reach, traffic or signup numbers are claimed here.</Notice>
         {!d.data_sufficient ? (
           <EmptyState title="Not enough observed data yet">No published post of this campaign has collected engagement. Once posts are published and the platforms report likes, reposts and replies, they appear here. Until then the Marketing Director does not claim what works.</EmptyState>
@@ -345,7 +347,7 @@ function PerformanceTab({ campaign }: { campaign: CampaignDetail }) {
                   <table>
                     <caption>{title as string}</caption>
                     <thead><tr><th>{(title as string) === "By channel" ? "Channel" : "Theme"}</th><th className="num">Posts</th><th className="num">With metrics</th><th className="num">Likes</th><th className="num">Reposts</th><th className="num">Replies</th><th className="num">Mean engagement</th></tr></thead>
-                    <tbody>{(entries as [string, typeof d.totals][]).map(([k, b]) => <tr key={k}><td>{k}</td><td className="num">{b.posts}</td><td className="num">{b.posts_with_metrics}</td><td className="num">{b.likes}</td><td className="num">{b.reposts}</td><td className="num">{b.replies}</td><td className="num">{b.mean_engagement ?? "-"}</td></tr>)}</tbody>
+                    <tbody>{(entries as [string, typeof d.totals][]).map(([k, b]) => <tr key={k}><td>{k === "null" ? "No theme" : k}</td><td className="num">{b.posts}</td><td className="num">{b.posts_with_metrics}</td><td className="num">{b.likes}</td><td className="num">{b.reposts}</td><td className="num">{b.replies}</td><td className="num">{b.mean_engagement ?? "-"}</td></tr>)}</tbody>
                   </table>
                 </div>
               )

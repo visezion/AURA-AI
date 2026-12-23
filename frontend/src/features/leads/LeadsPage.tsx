@@ -47,6 +47,7 @@ function Pipeline() {
   }
   return (
     <>
+      {leads.data.items.length >= 100 && <Notice tone="info">Showing the 100 highest-scoring leads.</Notice>}
       <p className="muted small">Scores are deterministic and explained per lead: consent quality and signals such as a self-signup form or product interest. Change a lead&apos;s stage with its selector.</p>
       <div className="pipeline" role="list" aria-label="Lead pipeline by stage">
         {STAGES.map((stage) => {
