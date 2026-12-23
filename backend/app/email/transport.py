@@ -1,7 +1,9 @@
 """Outbound mail port with an SMTP adapter and an in-memory fake for tests."""
 
 import asyncio
+import ipaddress
 import smtplib
+import socket
 import ssl
 from dataclasses import dataclass, field
 from email.message import EmailMessage
@@ -25,6 +27,37 @@ class SmtpConfig:
     username: str | None
     password: str | None
     timeout: float = 20.0
+    allow_private: bool = False
+
+
+def _is_public(value: str) -> bool:
+    try:
+        address = ipaddress.ip_address(value.split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
+        elif address.sixtofour is not None:
+            address = address.sixtofour
+    return address.is_global and not address.is_multicast
+
+
+def resolve_smtp_host(host: str, port: int, *, allow_private: bool) -> str:
+    """Resolve once and return an address that is safe to connect to (SSRF guard).
+
+    Hostnames are re-resolved on every delivery, so a name that was public at save time but
+    now points at an internal service (or a numeric/octal/hex IPv4 spelling) is refused.
+    The caller connects to the returned address, which pins the validated resolution.
+    """
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise TransportError("smtp_unavailable", permanent=False) from exc
+    addresses = sorted({str(info[4][0]) for info in infos})
+    if not addresses or (not allow_private and not all(_is_public(a) for a in addresses)):
+        raise TransportError("smtp_host_not_allowed", permanent=True)
+    return addresses[0]
 
 
 class EmailTransport(Protocol):
@@ -44,18 +77,24 @@ class SmtpTransport:
         config = self._config
         context = ssl.create_default_context()
         try:
+            address = resolve_smtp_host(
+                config.host, config.port, allow_private=config.allow_private
+            )
             if config.security == "ssl":
-                client: smtplib.SMTP = smtplib.SMTP_SSL(
-                    config.host, config.port, timeout=config.timeout, context=context
-                )
+                client: smtplib.SMTP = smtplib.SMTP_SSL(timeout=config.timeout, context=context)
+                client._host = config.host  # TLS verifies the name, the socket uses the pin
+                client.connect(address, config.port)
             else:
-                client = smtplib.SMTP(config.host, config.port, timeout=config.timeout)
+                client = smtplib.SMTP(address, config.port, timeout=config.timeout)
+                client._host = config.host
             with client:
                 if config.security == "starttls":
                     client.starttls(context=context)
                 if config.username and config.password:
                     client.login(config.username, config.password)
                 refused = client.send_message(message)
+        except TransportError:
+            raise
         except smtplib.SMTPRecipientsRefused as exc:
             raise TransportError("recipient_refused", permanent=True) from exc
         except smtplib.SMTPAuthenticationError as exc:

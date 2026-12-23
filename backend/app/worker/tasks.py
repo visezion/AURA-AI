@@ -8,7 +8,6 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from uuid import UUID
 
-import httpx
 from celery.signals import worker_ready
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -21,6 +20,7 @@ from app.core.config import get_settings
 from app.core.jobs import execute_job, sweep_stale_jobs
 from app.core.logging import configure_logging
 from app.core.secrets import SecretStore
+from app.knowledge.safefetch import build_guarded_client
 from app.publishing.service import PublishingDeps, sweep_metric_collections
 from app.worker.celery_app import celery_app
 
@@ -85,7 +85,7 @@ def sweep_analytics_task() -> int:
 def sweep_metrics_task() -> int:
     async def _run() -> int:
         async with _runtime() as (session_factory, redis):
-            async with httpx.AsyncClient() as http:
+            async with build_guarded_client(30.0) as http:
                 deps = PublishingDeps(
                     store=SecretStore(),
                     http=http,

@@ -6,7 +6,6 @@ from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -18,6 +17,7 @@ from app.core.cache import get_cache
 from app.core.config import get_settings
 from app.core.database import get_database_session
 from app.core.secrets import SecretStore, SecretStoreError
+from app.knowledge.safefetch import build_guarded_client
 from app.publishing import service
 from app.publishing.service import PublishingDeps, PublishingError
 
@@ -28,7 +28,7 @@ WORKSPACE = "/tenants/{tenant_id}/workspaces/{workspace_id}"
 
 
 async def get_publishing_deps() -> AsyncIterator[PublishingDeps]:
-    async with httpx.AsyncClient() as http:
+    async with build_guarded_client(30.0) as http:
         yield PublishingDeps(
             store=SecretStore(), http=http, redis=get_cache(), settings=get_settings()
         )

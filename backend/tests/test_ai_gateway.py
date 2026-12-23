@@ -707,3 +707,36 @@ async def test_ollama_receives_the_validated_context_window() -> None:
     await client.aclose()
     assert bodies[0]["options"]["num_ctx"] == 8192
     assert "num_ctx" not in bodies[1]["options"]
+
+
+def test_saas_credential_refs_are_confined_to_the_tenant_namespace() -> None:
+    """A tenant must not reference a shared platform key and aim it at its own base_url."""
+    from app.core.config import DeploymentModel, Settings
+    from app.gateway.service import (
+        GatewayServiceError,
+        ProviderInput,
+        _validate_provider,
+        tenant_credential_prefix,
+    )
+
+    manifest = (
+        build_registry(httpx.AsyncClient(), CredentialBroker()).get("openai_compatible").manifest
+    )
+    tenant, other = uuid4(), uuid4()
+
+    def payload(ref: str) -> ProviderInput:
+        return ProviderInput(
+            display_name="x",
+            base_url="https://api.example.com/v1",
+            credential_ref=ref,
+        )
+
+    saas = Settings(deployment_model=DeploymentModel.CLOUD_SAAS)
+    own = f"env:{tenant_credential_prefix(tenant)}OPENAI"
+    for denied in ("env:AURA_AI_KEY_PLATFORM", f"env:{tenant_credential_prefix(other)}OPENAI"):
+        with pytest.raises(GatewayServiceError) as err:
+            _validate_provider(manifest, payload(denied), saas, tenant)
+        assert err.value.code == "invalid_credential_ref"
+    assert _validate_provider(manifest, payload(own), saas, tenant).credential_ref == own
+    shared = Settings(deployment_model=DeploymentModel.SELF_HOSTED)
+    assert _validate_provider(manifest, payload("env:AURA_AI_KEY_X"), shared, tenant)

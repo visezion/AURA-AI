@@ -142,6 +142,10 @@ async def test_smtp_transport_uses_starttls_and_maps_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(smtplib, "SMTP", _FakeSmtp)
+    monkeypatch.setattr(
+        "app.email.transport.socket.getaddrinfo",
+        lambda *a, **k: [(2, 1, 6, "", ("93.184.216.34", 587))],
+    )
     _FakeSmtp.calls, _FakeSmtp.fail = [], None
     message = build_message(
         sender=SENDER, to_email="a@example.test", subject="s", preheader=None,
@@ -238,3 +242,55 @@ def test_migration_enables_forced_rls_and_append_only_grants() -> None:
     grants = re.search(r"GRANTS = \{(.*?)\}", source, re.S).group(1)
     assert '"consents": "SELECT, INSERT"' in grants and '"suppressions": "SELECT, INSERT"' in grants
     assert source.count("STABLE SECURITY DEFINER") == 3
+
+
+@pytest.mark.parametrize(
+    "resolved", ["127.0.0.1", "10.0.0.5", "169.254.169.254", "::ffff:127.0.0.1", "::1"]
+)
+async def test_smtp_transport_blocks_hosts_resolving_to_internal_addresses(
+    monkeypatch: pytest.MonkeyPatch, resolved: str
+) -> None:
+    """A hostname (or 2130706433-style spelling) that resolves internally is never dialled."""
+    monkeypatch.setattr(smtplib, "SMTP", _FakeSmtp)
+    monkeypatch.setattr(
+        "app.email.transport.socket.getaddrinfo",
+        lambda *a, **k: [(2, 1, 6, "", (resolved, 25))],
+    )
+    _FakeSmtp.calls, _FakeSmtp.fail = [], None
+    message = build_message(
+        sender=SENDER, to_email="a@example.test", subject="s", preheader=None,
+        body_text="b", unsubscribe_url=None,
+    )  # fmt: skip
+    transport = SmtpTransport(SmtpConfig("internal.example.test", 25, "none", None, None))
+    with pytest.raises(TransportError) as denied:
+        await transport.send(message)
+    assert denied.value.code == "smtp_host_not_allowed" and denied.value.permanent
+    assert _FakeSmtp.calls == []
+
+
+async def test_public_email_routes_are_throttled_per_client_ip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The global limiter exempts /api/v1/public/, so confirm/unsubscribe/webhook self-limit."""
+    from types import SimpleNamespace
+
+    from app.api.routes import email_public
+    from app.core.ratelimit import RateDecision
+    from app.email import public as public_module
+
+    subjects: list[str] = []
+
+    async def deny(cache, settings, subject, klass, method):
+        subjects.append(subject)
+        return RateDecision(allowed=False, retry_after_seconds=5)
+
+    monkeypatch.setattr(public_module, "consume", deny)
+    settings = SimpleNamespace(rate_limit_enabled=True, rate_limit_trust_forwarded_for=False)
+    monkeypatch.setattr(email_public, "get_settings", lambda: settings)
+    monkeypatch.setattr(public_module, "get_cache", lambda: None)
+    request = SimpleNamespace(scope={"headers": [], "client": ("203.0.113.9", 1234)})
+    with pytest.raises(EmailError) as denied:
+        await email_public.ip_throttle(request)  # type: ignore[arg-type]
+    assert denied.value.status_code == 429
+    assert subjects and "203.0.113.9" not in subjects[0]
+    assert email_public.router.dependencies

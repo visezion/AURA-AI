@@ -257,3 +257,12 @@ def test_public_announcements_route_is_registered() -> None:
     paths = set(app.openapi()["paths"])
     assert "/api/v1/announcements/active" in paths
     assert "/api/v1/plans" in paths
+
+
+def test_stripe_non_ascii_signature_candidate_is_rejected_not_a_server_error() -> None:
+    provider = StripeProvider(settings())
+    body = stripe_event("invoice.paid", {"id": "in_1", "customer": "cus_1"})
+    ts = str(int(NOW.timestamp()))
+    with pytest.raises(BillingProviderError) as bad:
+        provider.verify_webhook(body, f"t={ts},v1=éé", now=NOW)
+    assert bad.value.status_code == 400

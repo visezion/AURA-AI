@@ -193,7 +193,13 @@ async def upload_object_bytes(
     scanner: MalwareScanner,
 ) -> ObjectRecord:
     """Server-side upload of a registered object, followed by completion and scanning."""
+    await authorize_membership(
+        session, identity, tenant_id, workspace_id, Permission.WORKSPACE_WRITE
+    )
     row = await _require(session, tenant_id, workspace_id, object_id)
+    if row.scan_status != ScanStatus.PENDING.value:
+        # A scanned object is immutable: overwriting it would bypass the malware verdict.
+        raise ObjectError("object_conflict")
     if len(data) != row.size_bytes:
         raise ObjectError("size_mismatch")
     await storage.put(

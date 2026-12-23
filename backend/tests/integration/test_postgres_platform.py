@@ -528,6 +528,19 @@ async def test_objects_are_unservable_until_clean_and_isolated(
             scanner=StaticScanner(ScanStatus.CLEAN),
         )  # fmt: skip
         assert record.scan_status == "clean" and record.sha256
+        # A scanned object is immutable and a viewer cannot upload at all.
+        with pytest.raises(ObjectError, match="object_conflict"):
+            await upload_object_bytes(
+                session, platform.admin_identity, platform.tenant_a, platform.workspace_a,
+                registered.id, payload, settings=settings, storage=storage,
+                scanner=StaticScanner(ScanStatus.CLEAN),
+            )  # fmt: skip
+        with pytest.raises(AuthorizationDeniedError):
+            await upload_object_bytes(
+                session, platform.viewer_identity, platform.tenant_a, platform.workspace_a,
+                registered.id, payload, settings=settings, storage=storage,
+                scanner=StaticScanner(ScanStatus.CLEAN),
+            )  # fmt: skip
         served = await get_servable_object(
             session, platform.admin_identity, platform.tenant_a, platform.workspace_a, registered.id
         )

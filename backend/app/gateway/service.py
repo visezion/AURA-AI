@@ -24,7 +24,7 @@ from app.core.authorization import (
     Permission,
     authorize_membership,
 )
-from app.core.config import Settings
+from app.core.config import DeploymentModel, Settings
 from app.core.entitlements import (
     EntitlementDeniedError,
     commit_reservation,
@@ -235,8 +235,15 @@ class _ValidatedProvider:
     allowance_remaining: Decimal | None
 
 
+def tenant_credential_prefix(tenant_id: UUID) -> str:
+    return f"AURA_AI_KEY_T{tenant_id.hex.upper()}_"
+
+
 def _validate_provider(
-    manifest: ConnectorManifest, payload: ProviderInput, settings: Settings
+    manifest: ConnectorManifest,
+    payload: ProviderInput,
+    settings: Settings,
+    tenant_id: UUID | None = None,
 ) -> _ValidatedProvider:
     if manifest.connector_type == "fake" and not settings.ai_fake_connector_allowed:
         raise GatewayServiceError("connector_not_permitted")
@@ -264,7 +271,19 @@ def _validate_provider(
         if AuthMode.API_KEY not in manifest.auth_modes:
             raise GatewayServiceError("connector_does_not_use_credentials")
         try:
-            validate_credential_ref(credential_ref, tuple(settings.ai_credential_env_prefixes))
+            name = validate_credential_ref(
+                credential_ref, tuple(settings.ai_credential_env_prefixes)
+            )
+            if (
+                settings.deployment_model is DeploymentModel.CLOUD_SAAS
+                and tenant_id is not None
+                and not name.startswith(tenant_credential_prefix(tenant_id))
+            ):
+                # Shared namespace keys belong to the platform: a tenant could otherwise point
+                # one at its own base_url and receive it as a bearer token.
+                raise CredentialReferenceError(
+                    "credential_ref variable is not in this organization's namespace"
+                )
         except CredentialReferenceError as exc:
             raise GatewayServiceError("invalid_credential_ref", detail=str(exc)) from exc
     elif manifest.requires_credential:
@@ -322,7 +341,7 @@ async def create_provider(
     auth = await authorize_tenant_permission(session, identity, tenant_id, Permission.AI_MANAGE)
     if manifest is None:
         raise GatewayServiceError("unknown_connector_type")
-    validated = _validate_provider(manifest, payload, settings)
+    validated = _validate_provider(manifest, payload, settings, tenant_id)
     params = _provider_params(validated, payload)
     provider_id = uuid4()
     try:
@@ -444,7 +463,7 @@ async def update_provider(
     if payload.credential_ref is None and current.credential_ref:
         # The stored reference is never returned to clients; omitting it keeps it.
         payload = payload.model_copy(update={"credential_ref": current.credential_ref})
-    validated = _validate_provider(manifest, payload, settings)
+    validated = _validate_provider(manifest, payload, settings, tenant_id)
     try:
         async with tenant_transaction(session, tenant_id):
             row = (

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -65,12 +65,20 @@ async def open_portal(
     )
 
 
+MAX_WEBHOOK_BYTES = 1_048_576
+
+
 @router.post("/billing/webhooks/stripe", response_model=service.WebhookResult)
 async def stripe_webhook(
     request: Request, session: Session, settings: AppSettings
 ) -> service.WebhookResult:
     """Raw body is verified before anything is parsed; no cookie or bearer auth applies."""
+    declared = request.headers.get("content-length", "0")
+    if not declared.isdigit() or int(declared) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(413, detail={"code": "payload_too_large"})
     raw = await request.body()
+    if len(raw) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(413, detail={"code": "payload_too_large"})
     return await service.receive_webhook(
         session,
         settings,
