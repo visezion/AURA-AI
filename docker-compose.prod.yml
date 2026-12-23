@@ -1,7 +1,33 @@
+# Production overlay: Caddy terminates TLS (ADR-016); nothing else is published.
 services:
   backend:
     environment:
       AURA_ENVIRONMENT: production
+      # Caddy overwrites X-Forwarded-For with the real client address, so the rightmost
+      # entry is trustworthy. Never enable this when the API is reachable without the proxy.
+      AURA_RATE_LIMIT_TRUST_FORWARDED_FOR: "true"
   frontend:
-    ports: ["127.0.0.1:8080:80"]
+    ports: !reset []
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      AURA_DOMAIN: ${AURA_DOMAIN:?set AURA_DOMAIN to the public host name}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [aura-internal]
 
+volumes:
+  caddy-data:
+  caddy-config:

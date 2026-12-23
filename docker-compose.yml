@@ -1,5 +1,17 @@
 name: aura-ai
 
+# Platform runtime settings shared by the API, worker and beat (storage, scanning, queues).
+x-platform-env: &platform-env
+  AURA_STORAGE_BACKEND: ${AURA_STORAGE_BACKEND:-local}
+  AURA_STORAGE_LOCAL_ROOT: /var/lib/aura/objects
+  AURA_S3_ENDPOINT_URL: ${AURA_S3_ENDPOINT_URL:-}
+  AURA_S3_BUCKET: ${AURA_S3_BUCKET:-}
+  AURA_S3_ACCESS_KEY_ID: ${AURA_S3_ACCESS_KEY_ID:-}
+  AURA_S3_SECRET_ACCESS_KEY: ${AURA_S3_SECRET_ACCESS_KEY:-}
+  AURA_MALWARE_SCANNER: ${AURA_MALWARE_SCANNER:-disabled}
+  AURA_CLAMAV_HOST: ${AURA_CLAMAV_HOST:-clamav}
+  AURA_JOBS_TENANT_CONCURRENCY: ${AURA_JOBS_TENANT_CONCURRENCY:-5}
+
 services:
   db:
     image: pgvector/pgvector:1.0.0-pg18
@@ -36,6 +48,7 @@ services:
   backend:
     build: ./backend
     environment:
+      <<: *platform-env
       AURA_ENVIRONMENT: ${AURA_ENVIRONMENT:-production}
       AURA_DEPLOYMENT_MODEL: ${AURA_DEPLOYMENT_MODEL:-self_hosted}
       AURA_PUBLIC_REGISTRATION_ENABLED: ${AURA_PUBLIC_REGISTRATION_ENABLED:-false}
@@ -50,6 +63,8 @@ services:
       AURA_OIDC_ALGORITHMS: ${AURA_OIDC_ALGORITHMS:-["RS256"]}
       AURA_OIDC_CLOCK_SKEW_SECONDS: ${AURA_OIDC_CLOCK_SKEW_SECONDS:-30}
       AURA_CORS_ORIGINS: ${AURA_CORS_ORIGINS:-["http://localhost:8080"]}
+    volumes:
+      - object-data:/var/lib/aura/objects
     depends_on:
       db:
         condition: service_healthy
@@ -62,6 +77,74 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+    networks: [aura-internal]
+
+  worker:
+    build: ./backend
+    command: ["celery", "-A", "app.worker.celery_app:celery_app", "worker", "--loglevel=INFO", "--concurrency=4"]
+    environment:
+      <<: *platform-env
+      AURA_ENVIRONMENT: ${AURA_ENVIRONMENT:-production}
+      AURA_LOG_LEVEL: ${AURA_LOG_LEVEL:-INFO}
+      AURA_DATABASE_URL: ${AURA_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_APP_USER:-aura_app}:${POSTGRES_APP_PASSWORD}@db:5432/${POSTGRES_DB:-aura}}
+      AURA_VALKEY_URL: ${AURA_VALKEY_URL:-redis://valkey:6379/0}
+      AURA_WORKER_METRICS_PORT: ${AURA_WORKER_METRICS_PORT:-9100}
+    volumes:
+      - object-data:/var/lib/aura/objects
+    depends_on:
+      db:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker.celery_app:celery_app inspect ping -d celery@$$HOSTNAME"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+    networks: [aura-internal]
+
+  # Single instance only: Beat has no leader election. Scale out via worker replicas instead.
+  beat:
+    build: ./backend
+    command: ["celery", "-A", "app.worker.celery_app:celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    environment:
+      AURA_ENVIRONMENT: ${AURA_ENVIRONMENT:-production}
+      AURA_LOG_LEVEL: ${AURA_LOG_LEVEL:-INFO}
+      AURA_VALKEY_URL: ${AURA_VALKEY_URL:-redis://valkey:6379/0}
+    depends_on:
+      valkey:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks: [aura-internal]
+
+  # Optional self-hosted S3 backend (ADR-015). Enable with: --profile storage
+  seaweedfs:
+    profiles: ["storage"]
+    image: chrislusf/seaweedfs:4.59
+    command: ["server", "-s3", "-dir=/data", "-ip.bind=0.0.0.0"]
+    volumes:
+      - seaweedfs-data:/data
+    restart: unless-stopped
+    networks: [aura-internal]
+
+  # Optional malware scanner (ClamAV clamd on 3310). Enable with: --profile scanner
+  clamav:
+    profiles: ["scanner"]
+    image: clamav/clamav:1.5.5
+    volumes:
+      - clamav-data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
     restart: unless-stopped
     networks: [aura-internal]
 
@@ -97,4 +180,7 @@ networks:
 volumes:
   postgres-data:
   valkey-data:
+  object-data:
+  seaweedfs-data:
+  clamav-data:
 

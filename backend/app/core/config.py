@@ -2,7 +2,7 @@ from enum import StrEnum
 from functools import lru_cache
 from urllib.parse import urlparse
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,6 +42,55 @@ class Settings(BaseSettings):
     browser_oidc_token_url: str | None = None
     browser_oidc_redirect_uri: str | None = None
     browser_post_login_url: str | None = None
+    # --- durable jobs (ADR-005) ---
+    celery_broker_url: str | None = None
+    jobs_tenant_concurrency: int = Field(default=5, ge=1, le=100)
+    jobs_default_max_attempts: int = Field(default=5, ge=1, le=20)
+    jobs_retry_base_seconds: int = Field(default=15, ge=1, le=3600)
+    jobs_retry_max_seconds: int = Field(default=900, ge=1, le=86400)
+    jobs_slot_ttl_seconds: int = Field(default=900, ge=30, le=86400)
+    jobs_sweep_interval_seconds: int = Field(default=60, ge=5, le=3600)
+    jobs_stale_after_seconds: int = Field(default=120, ge=10, le=86400)
+    worker_metrics_port: int | None = Field(default=None, ge=1024, le=65535)
+    # --- object storage (ADR-015/022) ---
+    storage_backend: str = Field(default="local", pattern="^(local|s3)$")
+    storage_local_root: str = "./var/objects"
+    storage_max_object_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
+    storage_allowed_content_types: list[str] = Field(
+        default_factory=lambda: [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "application/pdf",
+            "text/plain",
+            "text/csv",
+            "application/json",
+        ]
+    )
+    storage_presign_ttl_seconds: int = Field(default=300, ge=10, le=900)
+    s3_endpoint_url: str | None = None
+    s3_bucket: str | None = None
+    s3_region: str = "us-east-1"
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
+    s3_addressing_style: str = Field(default="path", pattern="^(path|virtual|auto)$")
+    malware_scanner: str = Field(default="disabled", pattern="^(disabled|clamav)$")
+    clamav_host: str = "clamav"
+    clamav_port: int = Field(default=3310, ge=1, le=65535)
+    clamav_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    # --- observability ---
+    log_json: bool = True
+    metrics_enabled: bool = False
+    metrics_allowed_networks: list[str] = Field(default_factory=lambda: ["127.0.0.1/32", "::1/128"])
+    metrics_bearer_token: SecretStr | None = None
+    # --- rate limiting ---
+    rate_limit_enabled: bool = True
+    rate_limit_read_per_minute: int = Field(default=240, ge=1)
+    rate_limit_write_per_minute: int = Field(default=60, ge=1)
+    rate_limit_auth_per_minute: int = Field(default=20, ge=1)
+    rate_limit_trust_forwarded_for: bool = False
+    # --- feature flag defaults (ADR-025); database rows override these ---
+    feature_flag_defaults: dict[str, bool] = Field(default_factory=dict)
     cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
@@ -86,7 +135,18 @@ class Settings(BaseSettings):
                 raise ValueError("production browser OIDC URLs must use HTTPS")
             if urlparse(self.browser_oidc_redirect_uri or "").fragment:
                 raise ValueError("browser OIDC redirect URI cannot have a fragment")
+        if self.storage_backend == "s3" and not (
+            self.s3_bucket and self.s3_access_key_id and self.s3_secret_access_key
+        ):
+            raise ValueError("S3 storage requires bucket, access key id and secret access key")
+        if self.metrics_enabled and self.environment == "production":
+            if not self.metrics_bearer_token and not self.metrics_allowed_networks:
+                raise ValueError("production metrics require a bearer token or allowed networks")
         return self
+
+    @property
+    def broker_url(self) -> str:
+        return self.celery_broker_url or self.valkey_url
 
 
 @lru_cache

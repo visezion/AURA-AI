@@ -12,7 +12,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY alembic.ini ./alembic.ini
 COPY alembic ./alembic
 COPY app ./app
-RUN chown -R aura:aura /app
+RUN mkdir -p /var/lib/aura/objects && chown -R aura:aura /app /var/lib/aura
 
 USER aura
 EXPOSE 8000
