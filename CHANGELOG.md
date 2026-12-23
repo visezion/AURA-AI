@@ -2,6 +2,18 @@
 
 All notable project changes are recorded here. The project has not yet published a release.
 
+## 2026-12-23 — simpler console, connections, oversight, social inbox
+
+### Added
+- Settings > Connections: one-click "Connect Claude" / "Connect ChatGPT (Codex)" that issues a scoped access token and shows ready-to-paste MCP setup for Claude Code, Claude Desktop and Codex; one-field dialogs to add a Claude or OpenAI API key (optionally allowing paid use with a monthly limit) or the local Ollama model; the Caddy self-host route `/aura-root-ca.crt` serves the public local CA certificate.
+- Social engagement inbox (migration `20261230_0022`): Mastodon and Bluesky mentions and replies synced via official APIs, triage, and reply drafts that go through the normal approval pipeline (publications carry the reply reference).
+- Oversight (migration `20261230_0023`): agent run list and stats, tenant audit trail with CSV export and retention policy (owner-only, SECURITY DEFINER purge), workspace health with scheduled provider health probes and history.
+- Command Center cards: recent agent runs, needs-your-approval, inbox; header health flag only when something needs attention. Campaign autopilot reduced to one switch plus "ask me before publishing" / "publish within limits", with a run log.
+
+### Changed
+- Navigation reduced to eight entries (Home, Products, Research, Campaigns, Content, Audience, Analytics, Settings); related pages are tabs; all "Not available yet" placeholder modules removed.
+- Mastodon connections request `read:notifications`; existing connections must be reconnected for the inbox.
+
 ## 2026-12-23 — AI brains, MCP, liquid-glass console, server drills
 
 ### Added

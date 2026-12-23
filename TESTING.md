@@ -4,6 +4,17 @@
 
 Status date: 2026-12-23
 
+## 2026-12-23 simpler console round (migrations 0022–0023)
+
+| Scope | Command | Result |
+|---|---|---|
+| Backend unit | `..\.venv\Scripts\python.exe -m pytest tests -q -p no:cacheprovider` | 479 passed, 158 skipped |
+| Backend live | full suite on fresh `aura_test_final2` (head `20261230_0023`) | 632 passed, 5 skipped |
+| Frontend | `npm.cmd run check`; `npx.cmd vitest run`; `npm.cmd run build` | 180 calls / 77 types OK; 78 passed; build OK |
+| Caddy | `caddy validate` in the server container; `/aura-root-ca.crt` | valid; 200 certificate; `/root.crt` 404; key never served |
+
+Not verified: real Mastodon/Bluesky notification payloads, Celery beat running the new sync/purge/probe tasks end to end, live Claude Code/Codex connections.
+
 ## 2026-12-23 production verification (merged `main`, LAN self-host server)
 
 Local (Windows, PostgreSQL 18.7 portable, `.venv314`):
