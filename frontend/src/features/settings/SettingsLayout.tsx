@@ -5,6 +5,7 @@ const TABS = [
   { to: "/settings/workspaces", label: "Workspaces" },
   { to: "/settings/members", label: "Members and invitations" },
   { to: "/settings/ai", label: "AI providers and policy" },
+  { to: "/settings/channels", label: "Channels" },
   { to: "/settings/emergency", label: "Emergency stop" },
 ];
 

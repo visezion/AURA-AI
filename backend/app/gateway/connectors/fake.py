@@ -2,11 +2,14 @@
 
 import hashlib
 import json
-from collections.abc import AsyncIterator
+import math
+import re
+from collections.abc import AsyncIterator, Sequence
 
 from app.gateway.connectors.base import (
     ConnectorCall,
     ConnectorOutput,
+    EmbedOutput,
     HealthReport,
     ProviderTarget,
     StreamChunk,
@@ -81,6 +84,13 @@ class FakeConnector:
         )
         return ConnectorOutput(text=text, usage=usage, finish_reason="stop")
 
+    async def embed(self, target: ProviderTarget, model: str, texts: Sequence[str]) -> EmbedOutput:
+        """Deterministic hashed bag-of-words vectors (768-d, unit length) for tests."""
+        if model in _FAILURES:
+            raise GatewayError(_FAILURES[model], f"fake_{model}")
+        vectors = tuple(_hashed_vector(t) for t in texts)
+        return EmbedOutput(vectors, Usage(input_tokens=sum(len(t) // 4 + 1 for t in texts)))
+
     async def stream(
         self, target: ProviderTarget, call: ConnectorCall
     ) -> AsyncIterator[StreamChunk]:
@@ -88,3 +98,12 @@ class FakeConnector:
         for index in range(0, len(output.text), 8):
             yield StreamChunk(text=output.text[index : index + 8])
         yield StreamChunk(usage=output.usage, done=True)
+
+
+def _hashed_vector(text: str, dimensions: int = 768) -> tuple[float, ...]:
+    values = [0.0] * dimensions
+    for word in re.findall(r"\w+", text.lower()):
+        digest = hashlib.sha256(word.encode()).digest()
+        values[int.from_bytes(digest[:4], "big") % dimensions] += 1.0
+    norm = math.sqrt(sum(v * v for v in values)) or 1.0
+    return tuple(v / norm for v in values)

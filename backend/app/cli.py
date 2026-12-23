@@ -24,7 +24,15 @@ COMMUNITY_ENTITLEMENTS: dict[str, tuple[str, str, int]] = {
     "workspaces.count": ("workspace", "Workspaces per organization", 5),
     "members.count": ("member", "Members per organization", 25),
     "ai.requests.monthly": ("request", "AI requests per billing period", 1000),
+    "content.generations.monthly": (
+        "generation",
+        "Content generation runs per billing period",
+        200,
+    ),
     "storage.bytes": ("byte", "Object storage capacity", GIBIBYTE),
+    "knowledge.sources.count": ("source", "Knowledge sources per billing period", 50),
+    "publications.monthly": ("publication", "Publications per billing period", 300),
+    "research.runs.monthly": ("run", "Research runs per billing period", 30),
 }
 
 
@@ -196,10 +204,28 @@ async def set_billing_price(
         await engine.dispose()
 
 
+async def rotate_secrets(database_url: str) -> int:
+    """Re-wrap data keys under the active master key using the privileged database role."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.core.secrets import SecretStore, rewrap_all, wrapper_from_settings
+
+    store = SecretStore(wrapper_from_settings())
+    engine = create_async_engine(database_url)
+    try:
+        async with AsyncSession(engine) as session, session.begin():
+            return await rewrap_all(session, store, store.wrapper.active_key_id)
+    finally:
+        await engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("bootstrap-plan", help="Seed the default 'community' plan (idempotent).")
+    commands.add_parser(
+        "rotate-secrets", help="Re-wrap all stored secrets under AURA_SECRETS_ACTIVE_KEY_ID."
+    )
     admin = commands.add_parser("platform-admin", help="Manage platform administrators.")
     admin_commands = admin.add_subparsers(dest="action", required=True)
     grant = admin_commands.add_parser("grant", help="Grant or change a platform role.")
@@ -227,6 +253,10 @@ def main(argv: list[str] | None = None) -> int:
             set_billing_price(url, args.plan_code, args.provider, args.price_id, args.interval)
         )
         sys.stdout.write("billing price mapped\n")
+        return 0
+    if args.command == "rotate-secrets":
+        count = asyncio.run(rotate_secrets(url))
+        sys.stdout.write(f"re-wrapped {count} secret(s)\n")
         return 0
     created = asyncio.run(bootstrap_plan(url))
     sys.stdout.write("community plan created\n" if created else "community plan already present\n")

@@ -139,9 +139,14 @@ Status date: 2026-12-22
 - Status: Accepted (2026-12-24); crash/restart validation pending (ADR-005 gate remains)
 - Decision: The `jobs` table is the system of record; Celery messages carry only identifiers. Rows commit before publishing; a Beat sweeper re-publishes stale queued jobs and recovers jobs stuck running after a worker loss. Execution claims the row atomically, honors emergency stops (fail closed), enforces a per-tenant Valkey concurrency cap, and retries with bounded exponential backoff before dead-lettering.
 
+### ADR-014 — Interim secret store: envelope encryption in PostgreSQL (AURA-023)
+
+- Decision: Integration credentials (channel tokens, OAuth client secrets) are stored in the tenant-scoped, forced-RLS `encrypted_secrets` table using envelope encryption: a random AES-256-GCM data key per secret, wrapped by an AES-256-GCM master key chosen by `key_id` from `AURA_SECRETS_MASTER_KEYS` / `AURA_SECRETS_ACTIVE_KEY_ID`. AAD binds tenant id, secret id and purpose. Rotation is `python -m app.cli rotate-secrets` (re-wraps data keys only). Production fails closed without keys; development uses a loud ephemeral key. Secrets are internal-only and never returned over HTTP, logged or audited.
+- Consequence: no mandatory commercial service. The `KeyWrapper` port (see `app/core/secrets.py`) allows a later Vault Transit or cloud KMS adapter without schema change. Master keys live in the deployment environment, so compromise of the app host exposes them; Vault/KMS remains the recommended upgrade for regulated deployments.
+
 ## Open decisions
 
 | ID | Decision needed | Key questions |
 |---|---|---|
-| ADR-014 | Production secret backend | Select before live integration credentials |
+| ADR-014b | Vault/KMS key-wrapping adapter | Implement the `KeyWrapper` port for hardened/enterprise profiles |
 

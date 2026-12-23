@@ -6,18 +6,20 @@ zero-additional-cost mode treats as ineligible. No host is hard-coded.
 
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 from app.gateway.connectors.base import (
     ConnectorCall,
     ConnectorOutput,
+    EmbedOutput,
     HealthReport,
     HttpConnectorBase,
     ProviderTarget,
     StreamChunk,
     monotonic_ms,
     parse_json,
+    parse_vectors,
 )
 from app.gateway.contracts import (
     AuthMode,
@@ -106,6 +108,24 @@ class OpenAICompatibleConnector(HttpConnectorBase):
             usage=_usage(usage_payload),
             finish_reason=choice.get("finish_reason"),
             usage_reported=isinstance(usage_payload, dict),
+        )
+
+    async def embed(self, target: ProviderTarget, model: str, texts: Sequence[str]) -> EmbedOutput:
+        response = await self._request(
+            "POST",
+            f"{self._base(target)}/embeddings",
+            headers=self._headers(target),
+            json_body={"model": model, "input": list(texts)},
+        )
+        payload = parse_json(response)
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, list) or not all(isinstance(d, dict) for d in data):
+            raise GatewayError(ErrorKind.TRANSIENT, "provider_malformed_response")
+        ordered = sorted(data, key=lambda d: d.get("index", 0))
+        usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+        return EmbedOutput(
+            vectors=parse_vectors([d.get("embedding") for d in ordered], len(texts)),
+            usage=Usage(input_tokens=int(usage.get("prompt_tokens") or 0)),
         )
 
     async def stream(

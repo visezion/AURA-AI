@@ -2,18 +2,20 @@
 
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 from app.gateway.connectors.base import (
     ConnectorCall,
     ConnectorOutput,
+    EmbedOutput,
     HealthReport,
     HttpConnectorBase,
     ProviderTarget,
     StreamChunk,
     monotonic_ms,
     parse_json,
+    parse_vectors,
 )
 from app.gateway.contracts import (
     AuthMode,
@@ -58,7 +60,7 @@ class OllamaConnector(HttpConnectorBase):
             ModelSpec(
                 id=name,
                 context_tokens=DEFAULT_CONTEXT_TOKENS,
-                capabilities=(Capability.TEXT, Capability.STREAMING, Capability.JSON_OUTPUT),
+                capabilities=_capabilities_for(name),
             )
             for name in names
             if isinstance(name, str) and name
@@ -101,6 +103,19 @@ class OllamaConnector(HttpConnectorBase):
             usage_reported="eval_count" in payload,
         )
 
+    async def embed(self, target: ProviderTarget, model: str, texts: Sequence[str]) -> EmbedOutput:
+        response = await self._request(
+            "POST",
+            f"{self._base(target)}/api/embed",
+            json_body={"model": model, "input": list(texts)},
+        )
+        payload = parse_json(response)
+        raw = payload.get("embeddings") if isinstance(payload, dict) else None
+        return EmbedOutput(
+            vectors=parse_vectors(raw, len(texts)),
+            usage=Usage(input_tokens=int((payload or {}).get("prompt_eval_count") or 0)),
+        )
+
     async def stream(
         self, target: ProviderTarget, call: ConnectorCall
     ) -> AsyncIterator[StreamChunk]:
@@ -120,6 +135,16 @@ class OllamaConnector(HttpConnectorBase):
                 return
             if content:
                 yield StreamChunk(text=content)
+
+
+EMBEDDING_MODEL_HINTS = ("embed", "bge-", "minilm", "e5-", "gte-")
+
+
+def _capabilities_for(name: str) -> tuple[Capability, ...]:
+    """Embedding models cannot chat; keep them out of text routing."""
+    if any(hint in name.lower() for hint in EMBEDDING_MODEL_HINTS):
+        return (Capability.EMBEDDINGS,)
+    return (Capability.TEXT, Capability.STREAMING, Capability.JSON_OUTPUT)
 
 
 def _usage(payload: dict[str, Any]) -> Usage:

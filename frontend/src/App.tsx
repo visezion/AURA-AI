@@ -10,6 +10,11 @@ import { InviteAccept } from "./features/auth/InviteAccept";
 import { Onboarding } from "./features/auth/Onboarding";
 import { SessionError, SignIn } from "./features/auth/SignIn";
 import { CommandCenter } from "./features/home/CommandCenter";
+import { ContentDetailPage } from "./features/content/ContentDetailPage";
+import { ContentListPage } from "./features/content/ContentListPage";
+import { AnalyticsPage } from "./features/publishing/AnalyticsPage";
+import { CalendarPage } from "./features/publishing/CalendarPage";
+import { ChannelsSettings } from "./features/settings/ChannelsSettings";
 import { ProductDetailPage } from "./features/products/ProductDetailPage";
 import { ProductsPage } from "./features/products/ProductsPage";
 import { AiSettings } from "./features/settings/AiSettings";
@@ -65,6 +70,10 @@ function AuthedRoutes() {
       ) : (
         <Route element={<AppShell />}>
           <Route index element={<CommandCenter />} />
+          <Route path="content" element={<ContentListPage />} />
+          <Route path="content/:contentId" element={<ContentDetailPage />} />
+          <Route path="calendar" element={<CalendarPage />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/:productId" element={<ProductDetailPage />} />
           <Route path="settings" element={<SettingsLayout />}>
@@ -72,6 +81,7 @@ function AuthedRoutes() {
             <Route path="workspaces" element={<WorkspacesSettings />} />
             <Route path="members" element={<MembersSettings />} />
             <Route path="ai" element={<AiSettings />} />
+            <Route path="channels" element={<ChannelsSettings />} />
             <Route path="emergency" element={<EmergencySettings />} />
           </Route>
           {NOT_AVAILABLE.map((m) => <Route key={m.key} path={m.path.slice(1)} element={<NotAvailable module={m} />} />)}

@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
+import httpx
 from celery.signals import worker_ready
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -18,6 +19,8 @@ from app.core.cache import platform_key
 from app.core.config import get_settings
 from app.core.jobs import execute_job, sweep_stale_jobs
 from app.core.logging import configure_logging
+from app.core.secrets import SecretStore
+from app.publishing.service import PublishingDeps, sweep_metric_collections
 from app.worker.celery_app import celery_app
 
 logger = logging.getLogger("aura.worker")
@@ -62,6 +65,23 @@ def run_job_task(job_id: str, tenant_id: str, workspace_id: str) -> str:
                 redis=redis,
                 settings=get_settings(),
             )
+
+    return asyncio.run(_run())
+
+
+@celery_app.task(name="aura.sweep_metrics")
+def sweep_metrics_task() -> int:
+    async def _run() -> int:
+        async with _runtime() as (session_factory, redis):
+            async with httpx.AsyncClient() as http:
+                deps = PublishingDeps(
+                    store=SecretStore(),
+                    http=http,
+                    redis=redis,
+                    settings=get_settings(),
+                    session_factory=session_factory,
+                )
+                return await sweep_metric_collections(session_factory, deps)
 
     return asyncio.run(_run())
 

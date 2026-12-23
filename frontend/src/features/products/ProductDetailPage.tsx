@@ -8,6 +8,7 @@ import { TagInput } from "../../components/TagInput";
 import { useToast } from "../../components/Toast";
 import { Badge, Button, Card, ErrorState, Notice, PageHeader, Skeleton, TextArea, TextField } from "../../components/ui";
 import { useScope } from "../../tenancy/TenancyProvider";
+import { KnowledgeTab } from "../knowledge/KnowledgeTab";
 import { useProduct, useProductLifecycle, useSaveProfile, useUpdateProduct } from "./api";
 
 export function ProductDetailPage() {
@@ -26,6 +27,8 @@ function ProductDetail({ product }: { product: Product }) {
   const lifecycle = useProductLifecycle(scope, product.id);
   const [confirming, setConfirming] = useState(false);
   const archived = product.status !== "active";
+  const [tab, setTab] = useState<"details" | "knowledge">("details");
+  const canWrite = scope.role !== "viewer";
 
   const run = () =>
     lifecycle.mutate(
@@ -49,8 +52,21 @@ function ProductDetail({ product }: { product: Product }) {
         }
       />
       {archived && <Notice tone="warning">This product is archived. Restore it to make edits available to other modules.</Notice>}
-      <BasicsForm key={`b${product.version}`} product={product} />
-      <ProfileForm key={`p${product.profile?.version ?? 0}-${product.version}`} product={product} />
+      <div className="tabs" role="tablist" aria-label="Product sections">
+        {(["details", "knowledge"] as const).map((t) => (
+          <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls={`panel-${t}`} className={`tab-btn${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
+            {t === "details" ? "Details" : "Knowledge"}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === "details" ? (
+          <>
+            <BasicsForm key={`b${product.version}`} product={product} />
+            <ProfileForm key={`p${product.profile?.version ?? 0}-${product.version}`} product={product} />
+          </>
+        ) : <KnowledgeTab productId={product.id} canWrite={canWrite} />}
+      </div>
       <ConfirmDialog
         open={confirming}
         title={archived ? "Restore product?" : "Archive product?"}
