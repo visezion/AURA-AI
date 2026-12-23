@@ -24,6 +24,7 @@ COMMUNITY_ENTITLEMENTS: dict[str, tuple[str, str, int]] = {
     "members.count": ("member", "Members per organization", 25),
     "ai.requests.monthly": ("request", "AI requests per billing period", 1000),
     "storage.bytes": ("byte", "Object storage capacity", GIBIBYTE),
+    "publications.monthly": ("publication", "Publications per billing period", 300),
 }
 
 
@@ -87,12 +88,34 @@ async def bootstrap_plan(database_url: str, code: str = COMMUNITY_PLAN_CODE) -> 
     return created
 
 
+async def rotate_secrets(database_url: str) -> int:
+    """Re-wrap data keys under the active master key using the privileged database role."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.core.secrets import SecretStore, rewrap_all, wrapper_from_settings
+
+    store = SecretStore(wrapper_from_settings())
+    engine = create_async_engine(database_url)
+    try:
+        async with AsyncSession(engine) as session, session.begin():
+            return await rewrap_all(session, store, store.wrapper.active_key_id)
+    finally:
+        await engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("bootstrap-plan", help="Seed the default 'community' plan (idempotent).")
-    parser.parse_args(argv)
+    commands.add_parser(
+        "rotate-secrets", help="Re-wrap all stored secrets under AURA_SECRETS_ACTIVE_KEY_ID."
+    )
+    args = parser.parse_args(argv)
     url = os.getenv("AURA_MIGRATION_DATABASE_URL") or get_settings().database_url
+    if args.command == "rotate-secrets":
+        count = asyncio.run(rotate_secrets(url))
+        sys.stdout.write(f"re-wrapped {count} secret(s)\n")
+        return 0
     created = asyncio.run(bootstrap_plan(url))
     sys.stdout.write("community plan created\n" if created else "community plan already present\n")
     return 0

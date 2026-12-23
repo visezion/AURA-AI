@@ -107,6 +107,15 @@ class Settings(BaseSettings):
     rate_limit_write_per_minute: int = Field(default=60, ge=1)
     rate_limit_auth_per_minute: int = Field(default=20, ge=1)
     rate_limit_trust_forwarded_for: bool = False
+    # --- secret store (ADR-014) and publishing ---
+    secrets_master_keys: SecretStr | None = None
+    secrets_active_key_id: str | None = None
+    console_url: str = "http://localhost:5173"
+    public_api_url: str = "http://localhost:8000"
+    publishing_rate_per_connection_per_hour: int = Field(default=30, ge=1, le=1000)
+    publishing_quiet_hours: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}-\d{2}:\d{2}$")
+    publishing_max_attempts: int = Field(default=6, ge=1, le=20)
+    metrics_collection_days: int = Field(default=7, ge=1, le=30)
     # --- feature flag defaults (ADR-025); database rows override these ---
     feature_flag_defaults: dict[str, bool] = Field(default_factory=dict)
     cors_origins: list[str] = Field(
