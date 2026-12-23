@@ -23,6 +23,12 @@ JOBS = Counter(
     ["job_type", "outcome"],
     registry=REGISTRY,
 )
+ANALYTICS_EVENTS = Counter(
+    "aura_analytics_events_total",
+    "Analytics collector outcomes by bounded reason (accepted, dnt, bot, quota, ...).",
+    ["outcome"],
+    registry=REGISTRY,
+)
 RATE_LIMITED = Counter(
     "aura_rate_limited_total",
     "Requests rejected by rate limiting, by route class and reason.",

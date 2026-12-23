@@ -118,6 +118,13 @@ class Settings(BaseSettings):
     rate_limit_write_per_minute: int = Field(default=60, ge=1)
     rate_limit_auth_per_minute: int = Field(default=20, ge=1)
     rate_limit_trust_forwarded_for: bool = False
+    # --- first-party analytics (public collector) ---
+    public_base_url: str | None = None
+    analytics_max_body_bytes: int = Field(default=4096, ge=256, le=65536)
+    analytics_rate_ip_per_minute: int = Field(default=120, ge=1)
+    analytics_rate_ip_site_per_minute: int = Field(default=60, ge=1)
+    analytics_rate_site_per_minute: int = Field(default=6000, ge=1)
+    analytics_link_rate_per_minute: int = Field(default=120, ge=1)
     # --- secret store (ADR-014) and publishing ---
     secrets_master_keys: SecretStr | None = None
     secrets_active_key_id: str | None = None

@@ -19,3 +19,7 @@ AURA AI will provide controls needed to support privacy obligations, including d
 
 Do not claim GDPR compliance, SOC 2, ISO certification or another legal/security status without a completed formal assessment and current evidence.
 
+
+## Analytics (first-party)
+
+The built-in web analytics sets no cookies, stores no raw IP address or user agent, honors Do Not Track and Global Privacy Control by dropping events, hashes visitors with a daily-rotating discarded salt (no cross-day or cross-site linkage), keeps raw events only for the per-site retention period (default 90 days) and removes site data on deletion. This is a capability description, not a legal conclusion; see docs/ANALYTICS.md.

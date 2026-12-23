@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
+from app.api.routes.analytics_public import redirect_router as analytics_redirect_router
 from app.api.routes.metrics import router as metrics_router
 from app.core.authorization import AuthorizationDeniedError
 from app.core.browser_session import SessionCookieAliasMiddleware
@@ -60,6 +61,7 @@ app.add_middleware(SecurityHeadersMiddleware, production=settings.environment ==
 app.add_middleware(RequestContextMiddleware)
 app.include_router(api_router)
 app.include_router(metrics_router)
+app.include_router(analytics_redirect_router)
 
 
 def _error(status_code: int, code: str) -> JSONResponse:
