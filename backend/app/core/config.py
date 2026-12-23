@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     ai_credential_env_prefixes: list[str] = Field(default_factory=lambda: ["AURA_AI_KEY_"])
     ai_connect_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     ai_request_timeout_seconds: float = Field(default=120.0, gt=0, le=900)
+    content_llm_review_enabled: bool = False
     ai_max_retries: int = Field(default=2, ge=0, le=5)
     ai_max_failover_providers: int = Field(default=3, ge=1, le=10)
     ai_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)

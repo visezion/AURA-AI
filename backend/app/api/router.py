@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes.ai_gateway import router as ai_gateway_router
 from app.api.routes.browser_session import router as browser_session_router
 from app.api.routes.catalog import router as catalog_router
+from app.api.routes.content import router as content_router
 from app.api.routes.emergency_stop import router as emergency_stop_router
 from app.api.routes.health import router as health_router
 from app.api.routes.identity import router as identity_router
@@ -22,3 +23,4 @@ api_router.include_router(workspaces_router)
 api_router.include_router(members_router)
 api_router.include_router(ai_gateway_router)
 api_router.include_router(emergency_stop_router)
+api_router.include_router(content_router)
