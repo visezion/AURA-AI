@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Post-deployment smoke test through the public entry point.
 # Usage: scripts/ops/smoke-test.sh https://app.example.com
-#        AURA_SMOKE_INSECURE=1 scripts/ops/smoke-test.sh https://localhost   (self-signed/local TLS)
+#        AURA_SMOKE_CACERT=./aura-caddy-root-ca.crt scripts/ops/smoke-test.sh https://192.0.2.10   (local CA)
+#        AURA_SMOKE_INSECURE=1 scripts/ops/smoke-test.sh https://localhost   (skip verification; last resort)
 set -euo pipefail
 
 BASE="${1:-}"
@@ -10,13 +11,16 @@ if [[ -z "$BASE" ]]; then
   exit 2
 fi
 BASE="${BASE%/}"
-CURL=(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15)
-[[ "${AURA_SMOKE_INSECURE:-0}" == "1" ]] && CURL+=(--insecure)
+TLS=()
+[[ -n "${AURA_SMOKE_CACERT:-}" ]] && TLS+=(--cacert "$AURA_SMOKE_CACERT")
+[[ "${AURA_SMOKE_INSECURE:-0}" == "1" ]] && TLS+=(--insecure)
+CURL=(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 "${TLS[@]}")
 
 failures=0
 check() { # name, expected status regex, path
   local name="$1" expect="$2" path="$3" code
-  code="$("${CURL[@]}" "$BASE$path" || echo "000")"
+  code="$("${CURL[@]}" "$BASE$path" || true)"
+  [[ "$code" =~ ^[0-9]{3}$ ]] || code="000"
   if [[ "$code" =~ ^($expect)$ ]]; then
     printf 'PASS  %-34s %s (%s)\n' "$name" "$path" "$code"
   else
@@ -36,7 +40,7 @@ check "Swagger UI not exposed" '404' /docs
 check "Metrics not exposed publicly" '404' /metrics
 
 # The console must carry security headers.
-headers="$(curl --silent --show-error --head --max-time 15 ${AURA_SMOKE_INSECURE:+--insecure} "$BASE/" || true)"
+headers="$(curl --silent --show-error --head --max-time 15 "${TLS[@]}" "$BASE/" || true)"
 for h in strict-transport-security content-security-policy x-content-type-options; do
   if grep -qi "^$h:" <<<"$headers"; then
     printf 'PASS  %-34s header %s\n' "Security headers" "$h"

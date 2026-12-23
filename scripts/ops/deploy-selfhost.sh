@@ -293,7 +293,7 @@ cat <<EOF
      Platform admin: scripts/ops/deploy-selfhost.sh --grant-platform-admin <email>  (after that
      user signed in once). Lost password: --reset-admin-password <email>; lost device: --reset-mfa <email>.
      Second factor applies to role "$(env_get AURA_MFA_ROLE)" (blank = everyone, the default); users enrol an
-     authenticator app or passkey at their first sign-in.
+     authenticator app (TOTP) at their first sign-in.
   4. Add the local model: Settings > AI > Add provider > Ollama (local), Base URL
      http://ollama:11434, then Discover models. Models pulled: $(env_get AURA_OLLAMA_MODELS)
 
