@@ -55,6 +55,105 @@ export const TRUST_COMMANDS = {
 };
 export const NODE_CA_ENV = (file = CA_FILE) => `NODE_EXTRA_CA_CERTS=${file}`;
 
+/* ------------------------------------------------------------- self-hosted bridge setup */
+// Self-hosted LAN installs use a private certificate authority that desktop AI apps do not trust
+// (and Claude Code ignores NODE_EXTRA_CA_CERTS for MCP). The bridge (served at /aura-mcp-bridge.mjs,
+// runs on Node.js) trusts only this server's CA, so one paste sets everything up.
+
+export const BRIDGE_FILE = "aura-mcp-bridge.mjs";
+
+/** True for private-network hosts (IP ranges, localhost, .local/.lan/.internal names). */
+export function isSelfHostedOrigin(origin: string): boolean {
+  let host: string;
+  try { host = new URL(origin).hostname.toLowerCase(); } catch { return false; }
+  if (host === "localhost" || /\.(local|lan|internal|home\.arpa)$/.test(host)) return true;
+  const m = host.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
+  if (m) {
+    const a = Number(m[1]), b = Number(m[2]);
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  return host.startsWith("[fd") || host.startsWith("[fc");
+}
+
+const BS = "\\";
+const trimBase = (origin: string) => origin.replace(/\/+$/, "");
+
+/** PowerShell: download the CA (first use) and then the bridge, verified with that CA. */
+function winDownload(origin: string): string[] {
+  const o = trimBase(origin);
+  return [
+    `$d = "$HOME${BS}.aura"; New-Item -ItemType Directory -Force $d | Out-Null`,
+    `curl.exe -fsSk "${o}/${CA_FILE}" -o "$d${BS}${CA_FILE}"`,
+    `curl.exe -fsS --ssl-no-revoke --cacert "$d${BS}${CA_FILE}" "${o}/${BRIDGE_FILE}" -o "$d${BS}${BRIDGE_FILE}"`,
+  ];
+}
+function unixDownload(origin: string): string[] {
+  const o = trimBase(origin);
+  return [
+    "mkdir -p ~/.aura",
+    `curl -fsSk "${o}/${CA_FILE}" -o ~/.aura/${CA_FILE}`,
+    `curl -fsS --cacert ~/.aura/${CA_FILE} "${o}/${BRIDGE_FILE}" -o ~/.aura/${BRIDGE_FILE}`,
+  ];
+}
+const WIN_HOME_FWD = `$h = $HOME -replace '${BS}${BS}','/'`;
+
+export type OS = "windows" | "unix";
+
+export function claudeCodeBridgeSnippet(origin: string, token: string, os: OS): string {
+  const url = mcpUrl(origin);
+  if (os === "windows") {
+    return [
+      ...winDownload(origin),
+      "claude mcp remove aura -s user 2>$null; claude mcp remove aura -s local 2>$null",
+      `claude mcp add -s user aura -e AURA_MCP_URL=${url} -e AURA_MCP_TOKEN=${token} -e "AURA_CA_FILE=$d${BS}${CA_FILE}" -- node "$d${BS}${BRIDGE_FILE}"`,
+    ].join("\n");
+  }
+  return [
+    ...unixDownload(origin),
+    "claude mcp remove aura -s user 2>/dev/null; claude mcp remove aura -s local 2>/dev/null",
+    `claude mcp add -s user aura -e AURA_MCP_URL=${url} -e AURA_MCP_TOKEN=${token} -e AURA_CA_FILE="$HOME/.aura/${CA_FILE}" -- node "$HOME/.aura/${BRIDGE_FILE}"`,
+  ].join("\n");
+}
+
+export function codexBridgeSnippet(origin: string, token: string, os: OS): string {
+  const url = mcpUrl(origin);
+  if (os === "windows") {
+    const q = '`"';
+    const toml = `${"`n"}[mcp_servers.aura]${"`n"}command = ${q}node${q}${"`n"}args = [${q}$h/.aura/${BRIDGE_FILE}${q}]${"`n"}env = { AURA_MCP_URL = ${q}${url}${q}, AURA_MCP_TOKEN = ${q}${token}${q}, AURA_CA_FILE = ${q}$h/.aura/${CA_FILE}${q} }`;
+    return [
+      ...winDownload(origin),
+      `${WIN_HOME_FWD}; New-Item -ItemType Directory -Force "$HOME${BS}.codex" | Out-Null`,
+      `Add-Content "$HOME${BS}.codex${BS}config.toml" "${toml}"`,
+    ].join("\n");
+  }
+  return [
+    ...unixDownload(origin),
+    "mkdir -p ~/.codex && cat >> ~/.codex/config.toml <<EOF",
+    "",
+    "[mcp_servers.aura]",
+    'command = "node"',
+    `args = ["$HOME/.aura/${BRIDGE_FILE}"]`,
+    `env = { AURA_MCP_URL = "${url}", AURA_MCP_TOKEN = "${token}", AURA_CA_FILE = "$HOME/.aura/${CA_FILE}" }`,
+    "EOF",
+  ].join("\n");
+}
+
+export function claudeDesktopBridgeSnippet(origin: string, token: string, os: OS): string {
+  const url = mcpUrl(origin);
+  if (os === "windows") {
+    return [
+      ...winDownload(origin),
+      `${WIN_HOME_FWD}; $p = "$env:APPDATA${BS}Claude${BS}claude_desktop_config.json"; New-Item -ItemType Directory -Force (Split-Path $p) | Out-Null`,
+      "$c = if (Test-Path $p) { Get-Content $p -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }",
+      "if (-not $c.mcpServers) { $c | Add-Member -Force mcpServers ([pscustomobject]@{}) }",
+      `$c.mcpServers | Add-Member -Force aura ([pscustomobject]@{ command = "node"; args = @("$h/.aura/${BRIDGE_FILE}"); env = [pscustomobject]@{ AURA_MCP_URL = "${url}"; AURA_MCP_TOKEN = "${token}"; AURA_CA_FILE = "$h/.aura/${CA_FILE}" } })`,
+      "[IO.File]::WriteAllText($p, ($c | ConvertTo-Json -Depth 10))",
+    ].join("\n");
+  }
+  const json = JSON.stringify({ mcpServers: { aura: { command: "node", args: [`/Users/YOU/.aura/${BRIDGE_FILE}`], env: { AURA_MCP_URL: url, AURA_MCP_TOKEN: token, AURA_CA_FILE: `/Users/YOU/.aura/${CA_FILE}` } } } }, null, 2);
+  return [...unixDownload(origin), "# Then put this in ~/Library/Application Support/Claude/claude_desktop_config.json (replace YOU):", json].join("\n");
+}
+
 /* ------------------------------------------------------------- connection status */
 
 /** Readable name for the MCP client's self-reported clientInfo.name (informational only). */

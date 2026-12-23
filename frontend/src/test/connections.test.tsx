@@ -8,7 +8,7 @@ import { ToastProvider } from "../components/Toast";
 import { cycleLine } from "../features/campaigns/CampaignDetailPage";
 import { ConnectionsPage } from "../features/settings/connections/ConnectionsPage";
 import {
-  CONNECT_SCOPES, connectionState, friendlyClient, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets, mcpUrl, tokenName, tokenPlan,
+  CONNECT_SCOPES, isSelfHostedOrigin, connectionState, friendlyClient, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets, mcpUrl, tokenName, tokenPlan,
 } from "../features/settings/connections/snippets";
 import { MODULES } from "../modules";
 
@@ -91,11 +91,18 @@ describe("Connections page", () => {
     const post = calls.find((c) => c.method === "POST" && c.url.endsWith("/access-tokens"))!;
     expect(post.body).toMatchObject({ role: "operator", expires_in_days: 90, scopes: CONNECT_SCOPES });
     expect(String(post.body!.name)).toMatch(/^Claude Code on \d{4}-\d{2}-\d{2}$/);
-    expect(within(dialog).getByLabelText("Claude Code command")).toHaveTextContent(`--header "Authorization: Bearer ${TOKEN}"`);
-    expect(within(dialog).getByLabelText("Claude Code command")).toHaveTextContent(`${window.location.origin}/mcp`);
+    // jsdom runs on localhost, a self-hosted origin: the one-paste bridge setup is shown
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Windows" }));
+    const win = within(dialog).getByLabelText("Claude Code setup");
+    expect(win).toHaveTextContent(`-e AURA_MCP_TOKEN=${TOKEN}`);
+    expect(win).toHaveTextContent(`-e AURA_MCP_URL=${window.location.origin}/mcp`);
+    expect(win).toHaveTextContent("--ssl-no-revoke --cacert");
+    expect(win).toHaveTextContent("-- node");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "macOS or Linux" }));
+    expect(within(dialog).getByLabelText("Claude Code setup")).toHaveTextContent('AURA_CA_FILE="$HOME/.aura/aura-root-ca.crt"');
     await userEvent.click(within(dialog).getByRole("radio", { name: "Claude Desktop" }));
-    expect(within(dialog).getByLabelText("Claude Desktop config")).toHaveTextContent("mcp-remote");
-    expect(within(dialog).getByRole("link", { name: /Download certificate/ })).toHaveAttribute("href", `${window.location.origin}/aura-root-ca.crt`);
+    expect(within(dialog).getByLabelText("Claude Desktop setup")).toHaveTextContent("aura-mcp-bridge.mjs");
+    expect(within(dialog).queryByRole("link", { name: /Download certificate/ })).toBeNull();
   });
 
   it("shows the Codex config and per-OS environment commands", async () => {
@@ -103,9 +110,11 @@ describe("Connections page", () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: /Connect ChatGPT/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Codex config")).toHaveTextContent('bearer_token_env_var = "AURA_MCP_TOKEN"');
-    expect(within(dialog).getByLabelText(/Windows command/)).toHaveTextContent(`setx AURA_MCP_TOKEN "${TOKEN}"`);
-    expect(within(dialog).getByLabelText(/macOS and Linux command/)).toHaveTextContent(`export AURA_MCP_TOKEN="${TOKEN}"`);
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Windows" }));
+    const setup = within(dialog).getByLabelText("Codex setup");
+    expect(setup).toHaveTextContent("[mcp_servers.aura]");
+    expect(setup).toHaveTextContent(`AURA_MCP_TOKEN = \`"${TOKEN}\`"`);
+    expect(setup).toHaveTextContent('config.toml');
   });
 
   it("adds a Claude API key with the anthropic preset, tests it first and routes unassigned agents only", async () => {
@@ -215,4 +224,11 @@ describe("connection status", () => {
     tokenList = [...tokenList, { ...baseToken, last_client_name: "claude-code", last_client_version: "2.1.0", last_client_at: new Date().toISOString() }];
     expect(await within(dialog).findByText(/Claude Code 2.1.0, last seen just now/, {}, { timeout: 8000 })).toBeInTheDocument();
   }, 15000);
+});
+
+describe("self-hosted detection", () => {
+  it("uses the bridge for private hosts and the direct URL for public ones", () => {
+    for (const o of ["https://172.16.43.152", "https://10.0.0.5", "https://192.168.1.2", "https://aura.lan", "http://localhost:5173"]) expect(isSelfHostedOrigin(o)).toBe(true);
+    for (const o of ["https://app.aura.example", "https://8.8.8.8", "https://172.32.0.1"]) expect(isSelfHostedOrigin(o)).toBe(false);
+  });
 });

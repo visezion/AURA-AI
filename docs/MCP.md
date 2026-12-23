@@ -125,3 +125,21 @@ Do not disable certificate verification; the bearer token would then be exposed 
 * Production requires the secret store (`AURA_SECRETS_MASTER_KEYS`) so tokens survive restarts. In development without it a process-local key is used and tokens are invalid after a restart.
 * Keep tokens out of source control. They are prefixed `aura_pat_` so secret scanners can detect them; revoke any leaked token immediately.
 * Unverified here: behaviour against the live clients named above (the protocol is covered by automated tests; client-specific configuration keys can change between client versions).
+
+
+## Self-hosted (private network) installs: the bridge
+
+Desktop AI apps do not trust a self-hosted server's private certificate authority, and Claude Code
+ignores `NODE_EXTRA_CA_CERTS` for MCP connections. AURA therefore ships a tiny stdio bridge,
+`/aura-mcp-bridge.mjs` (Node.js 18+, no dependencies). The client starts it locally; it forwards
+JSON-RPC to `/mcp` with the token and trusts only the CA file given in `AURA_CA_FILE` (verification
+is never disabled). Settings > Connections detects private hosts and shows a one-paste setup for
+Windows (PowerShell) or macOS/Linux that:
+
+1. downloads `aura-root-ca.crt` (first use) and then the bridge, verified with that CA
+   (`curl.exe --ssl-no-revoke` on Windows because a private CA publishes no revocation list);
+2. registers AURA in Claude Code (`claude mcp add -s user aura -e ... -- node ~/.aura/aura-mcp-bridge.mjs`),
+   Claude Desktop (`claude_desktop_config.json`) or Codex (`~/.codex/config.toml`, stdio server).
+
+The status in Settings > Connections turns to Connected as soon as the client's MCP `initialize`
+arrives.

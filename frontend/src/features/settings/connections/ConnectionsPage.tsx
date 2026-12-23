@@ -17,7 +17,8 @@ import { cleanModels } from "../ai/ModelsEditor";
 import { providersKey } from "../ai/ProvidersTab";
 import {
   CA_FILE, CLIENT_LABEL, NODE_CA_ENV, TRUST_COMMANDS, caUrl, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets,
-  connectionState, isConnectionToken, mcpUrl, tokenName, tokenPlan, type Client,
+  claudeCodeBridgeSnippet, claudeDesktopBridgeSnippet, codexBridgeSnippet, connectionState, isConnectionToken, isSelfHostedOrigin, mcpUrl, tokenName, tokenPlan,
+  type Client, type OS,
 } from "./snippets";
 
 export function ConnectionsPage() {
@@ -122,6 +123,8 @@ function ConnectDialog({ client: initial, token, tokenId, onClose }: { client: C
   const isCodex = initial === "codex";
   const [client, setClient] = useState<Client>(initial);
   const env = codexEnvSnippets(token);
+  const selfHosted = isSelfHostedOrigin(origin);
+  const [os, setOs] = useState<OS>(() => (/win/i.test(navigator.userAgent) ? "windows" : "unix"));
   return (
     <Dialog open title={isCodex ? "Connect ChatGPT (Codex)" : "Connect Claude"} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
       <div className="form">
@@ -130,29 +133,48 @@ function ConnectDialog({ client: initial, token, tokenId, onClose }: { client: C
         {!isCodex && (
           <SegmentedControl label="Which Claude app" value={client} onChange={setClient} options={[{ value: "claude-code", label: "Claude Code" }, { value: "claude-desktop", label: "Claude Desktop" }]} />
         )}
-        {client === "claude-code" && (
+        {selfHosted ? (
           <>
-            <p>Run this once in a terminal, then type <code>/mcp</code> inside Claude Code to check it is connected.</p>
-            <CopyBox label="Claude Code command" value={claudeCodeSnippet(url, token)} multiline />
+            <SegmentedControl label="Your computer" value={os} onChange={setOs} options={[{ value: "windows", label: "Windows" }, { value: "unix", label: "macOS or Linux" }]} />
+            <p>
+              Paste this into {os === "windows" ? "PowerShell" : "a terminal"} and press Enter. It downloads a small connector and this server&apos;s certificate into
+              {os === "windows" ? <code> %USERPROFILE%\.aura</code> : <code> ~/.aura</code>}, then {client === "claude-code" ? "adds AURA to Claude Code" : client === "codex" ? "adds AURA to Codex" : "adds AURA to Claude Desktop"}. Needs Node.js 18 or newer.
+            </p>
+            {client === "claude-code" && <CopyBox label="Claude Code setup" value={claudeCodeBridgeSnippet(origin, token, os)} multiline />}
+            {client === "claude-desktop" && <CopyBox label="Claude Desktop setup" value={claudeDesktopBridgeSnippet(origin, token, os)} multiline />}
+            {client === "codex" && <CopyBox label="Codex setup" value={codexBridgeSnippet(origin, token, os)} multiline />}
+            <p className="hint">
+              Then {client === "claude-code" ? <>start <code>claude</code> (or type <code>/mcp</code> in a running session)</> : client === "codex" ? <>start <code>codex</code></> : "restart Claude Desktop"}. The status above turns green when it connects.
+              {client === "codex" && " If an older [mcp_servers.aura] section exists in config.toml, delete it first."}
+            </p>
           </>
-        )}
-        {client === "claude-desktop" && (
+        ) : (
           <>
-            <p>Needs Node.js. In Claude Desktop open Settings, Developer, Edit Config, put this in <code>claude_desktop_config.json</code> and restart the app.</p>
-            <CopyBox label="Claude Desktop config" value={claudeDesktopSnippet(url, token)} multiline />
-          </>
-        )}
-        {client === "codex" && (
-          <>
-            <p>1. Add this to <code>~/.codex/config.toml</code> (on Windows <code>%USERPROFILE%\.codex\config.toml</code>).</p>
-            <CopyBox label="Codex config" value={codexConfigSnippet(url)} multiline />
-            <p>2. Store the token in an environment variable, then open a new terminal and start <code>codex</code>.</p>
-            <CopyBox label="Windows command (PowerShell)" value={env.windows} />
-            <CopyBox label="macOS and Linux command" value={env.unix} />
+            {client === "claude-code" && (
+              <>
+                <p>Run this once in a terminal, then type <code>/mcp</code> inside Claude Code to check it is connected.</p>
+                <CopyBox label="Claude Code command" value={claudeCodeSnippet(url, token)} multiline />
+              </>
+            )}
+            {client === "claude-desktop" && (
+              <>
+                <p>Needs Node.js. In Claude Desktop open Settings, Developer, Edit Config, put this in <code>claude_desktop_config.json</code> and restart the app.</p>
+                <CopyBox label="Claude Desktop config" value={claudeDesktopSnippet(url, token)} multiline />
+              </>
+            )}
+            {client === "codex" && (
+              <>
+                <p>1. Add this to <code>~/.codex/config.toml</code> (on Windows <code>%USERPROFILE%\.codex\config.toml</code>).</p>
+                <CopyBox label="Codex config" value={codexConfigSnippet(url)} multiline />
+                <p>2. Store the token in an environment variable, then open a new terminal and start <code>codex</code>.</p>
+                <CopyBox label="Windows command (PowerShell)" value={env.windows} />
+                <CopyBox label="macOS and Linux command" value={env.unix} />
+              </>
+            )}
           </>
         )}
         <CopyBox label="MCP address" value={url} />
-        <LanCertificate client={client} origin={origin} />
+        {!selfHosted && <LanCertificate client={client} origin={origin} />}
       </div>
     </Dialog>
   );
