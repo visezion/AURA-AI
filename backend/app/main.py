@@ -17,6 +17,7 @@ from app.core.entitlements import EntitlementDeniedError, IdempotencyConflictErr
 from app.core.lifecycle import LifecycleError
 from app.core.logging import configure_logging
 from app.core.middleware import (
+    BodySizeLimitMiddleware,
     RateLimitMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
@@ -42,6 +43,7 @@ app = FastAPI(
 )
 # Added innermost-first: rate limit -> CORS -> security headers -> request context (outermost).
 app.add_middleware(RateLimitMiddleware, settings=settings)
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.request_max_body_bytes)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

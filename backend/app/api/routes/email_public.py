@@ -4,6 +4,7 @@ No cookies are read or set here, so there is no ambient authority to forge (CSRF
 failures are uniform and carry no tenant information.
 """
 
+import hashlib
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Request, status
@@ -16,7 +17,17 @@ from app.core.middleware import client_ip
 from app.email import public, schemas
 from app.email.errors import EmailError
 
-router = APIRouter(prefix="/public", tags=["email-public"])
+
+async def ip_throttle(request: Request) -> None:
+    """Per-client throttle: /api/v1/public/ is exempt from the global middleware bucket."""
+    settings = get_settings()
+    if not settings.rate_limit_enabled:
+        return
+    ip = client_ip(request.scope, trust_forwarded_for=settings.rate_limit_trust_forwarded_for)
+    await public.throttle(settings, "email-pub-ip-" + hashlib.sha256(ip.encode()).hexdigest()[:32])
+
+
+router = APIRouter(prefix="/public", tags=["email-public"], dependencies=[Depends(ip_throttle)])
 Session = Annotated[AsyncSession, Depends(get_database_session)]
 Token = Annotated[str, Query(min_length=10, max_length=200)]
 

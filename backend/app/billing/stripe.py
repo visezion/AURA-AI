@@ -223,7 +223,9 @@ class StripeProvider:
         if not timestamp or not timestamp.isdigit() or not candidates:
             raise BillingProviderError("invalid_signature", 400)
         expected = hmac_sha256_hex(secret.get_secret_value(), timestamp.encode() + b"." + raw_body)
-        if not any(hmac.compare_digest(expected, candidate) for candidate in candidates):
+        if not any(
+            hmac.compare_digest(expected.encode(), candidate.encode()) for candidate in candidates
+        ):
             raise BillingProviderError("invalid_signature", 400)
         current = (now or datetime.now(UTC)).timestamp()
         if abs(current - int(timestamp)) > self._settings.billing_webhook_tolerance_seconds:
