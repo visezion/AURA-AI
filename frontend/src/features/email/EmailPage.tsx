@@ -97,7 +97,7 @@ function ListDialog({ list, onClose }: { list?: EmailList; onClose: () => void }
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim()) return;
-    if (list) m.update.mutate({ id: list.id, body: { name: name.trim(), description: description.trim() || undefined } }, { onSuccess: onClose });
+    if (list) m.update.mutate({ id: list.id, body: { name: name.trim(), description: description.trim() || null } }, { onSuccess: onClose });
     else m.create.mutate({ body: { name: name.trim(), description: description.trim() || undefined, purpose }, key: key.get() }, { onSuccess: () => { key.reset(); onClose(); } });
   };
   const err = m.create.error ?? m.update.error;
@@ -300,7 +300,7 @@ function ImportsTab() {
   const lists = useLists(scope);
   const create = useCreateImport(scope);
   const [listId, setListId] = useState("");
-  const [purpose, setPurpose] = useState<Purpose>("newsletter");
+  const [purposeChoice, setPurposeChoice] = useState<Purpose | null>(null);
   const [csv, setCsv] = useState("");
   const [attested, setAttested] = useState(false);
   const [text, setText] = useState("");
@@ -308,6 +308,8 @@ function ImportsTab() {
   const [problem, setProblem] = useState<string | null>(null);
   const listName = useMemo(() => new Map((lists.data ?? []).map((l) => [l.id, l.name])), [lists.data]);
   const selected = listId || lists.data?.[0]?.id || "";
+  const purpose: Purpose = purposeChoice ?? lists.data?.find((l) => l.id === selected)?.purpose ?? "newsletter";
+  const setPurpose = (p: Purpose) => setPurposeChoice(p);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -381,6 +383,7 @@ function CampaignsTab({ senderReady }: { senderReady: boolean }) {
         </SelectField>
       </div>
       {lists.isSuccess && lists.data.length === 0 && <Notice tone="info">Create a list in the Lists tab before writing a campaign.</Notice>}
+      {list.data && list.data.items.length >= 100 && <Notice tone="info">Showing the 100 most recent campaigns. Use the status filter to narrow the list.</Notice>}
       {list.isPending ? <Skeleton lines={4} label="Loading email campaigns" /> : list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} title="Could not load email campaigns" /> : list.data.items.length === 0 ? (
         <EmptyState title="No email campaigns">Write a campaign from an approved newsletter in Content Studio, or type a plain-text body. Nothing is sent until you schedule it.</EmptyState>
       ) : (
@@ -400,7 +403,7 @@ function CampaignsTab({ senderReady }: { senderReady: boolean }) {
                       {c.status !== "draft" && <Button onClick={() => setStats(c)} aria-label={`Stats for ${c.name}`}>Stats</Button>}
                       {canWrite && c.status === "draft" && <Button variant="primary" onClick={() => setScheduling(c)} aria-label={`Schedule ${c.name}`}>Schedule</Button>}
                       {canWrite && (c.status === "scheduled" || c.status === "sending") && <Button onClick={() => setCancelling(c)} aria-label={`Cancel ${c.name}`}>Cancel</Button>}
-                      {canWrite && c.status === "draft" && <Button variant="danger" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}>Delete</Button>}
+                      {canWrite && (c.status === "draft" || c.status === "cancelled") && <Button variant="danger" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}>Delete</Button>}
                     </div>
                   </td>
                 </tr>

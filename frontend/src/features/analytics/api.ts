@@ -64,6 +64,7 @@ export function useSiteMutations(scope: Scope) {
       mutationFn: ({ site, changes }: { site: Site; changes: Partial<Pick<SiteInput, "name" | "domains" | "props_allowlist" | "retention_days">> & { status?: "active" | "paused" } }) =>
         api<Site>("PATCH", ws(scope, `/sites/${encodeURIComponent(site.id)}`), { body: { version: site.version, ...changes } }),
       onSuccess: done,
+      onError: done,
     }),
     remove: useMutation({ mutationFn: (id: string) => api<void>("DELETE", ws(scope, `/sites/${encodeURIComponent(id)}`)), onSuccess: done }),
   };
@@ -84,7 +85,7 @@ export function useLinkMutations(scope: Scope) {
   const done = () => qc.invalidateQueries({ queryKey: analyticsKeys.all(scope) });
   return {
     create: useMutation({ mutationFn: ({ body, key }: { body: LinkInput; key: string }) => api<TrackedLink>("POST", ws(scope, "/links"), { body, idempotencyKey: key }), onSuccess: done }),
-    update: useMutation({ mutationFn: ({ link, status }: { link: TrackedLink; status: "active" | "archived" }) => api<TrackedLink>("PATCH", ws(scope, `/links/${encodeURIComponent(link.id)}`), { body: { version: link.version, status } }), onSuccess: done }),
+    update: useMutation({ mutationFn: ({ link, status }: { link: TrackedLink; status: "active" | "archived" }) => api<TrackedLink>("PATCH", ws(scope, `/links/${encodeURIComponent(link.id)}`), { body: { version: link.version, status } }), onSuccess: done, onError: done }),
     remove: useMutation({ mutationFn: (id: string) => api<void>("DELETE", ws(scope, `/links/${encodeURIComponent(id)}`)), onSuccess: done }),
   };
 }

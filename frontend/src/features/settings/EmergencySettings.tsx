@@ -15,17 +15,9 @@ export const CAPABILITIES: { value: EmergencyCapability; label: string; help: st
   { value: "jobs", label: "Background jobs", help: "Pauses scheduled and queued jobs." },
 ];
 
-/** The GET shape is not fixed by the contract; accept a list, or an object with a list or a single stop. */
+/** GET returns a list of active stops (tenant-level and platform-wide); anything else is treated as none. */
 export function normalizeStops(data: unknown): EmergencyStopEntry[] {
-  if (Array.isArray(data)) return data.filter((x): x is EmergencyStopEntry => !!x && typeof x === "object" && "capability" in x);
-  if (data && typeof data === "object") {
-    const o = data as Record<string, unknown>;
-    for (const k of ["stops", "items", "active_stops", "capabilities"]) {
-      if (Array.isArray(o[k])) return (o[k] as unknown[]).map((x) => (typeof x === "string" ? { capability: x } : (x as EmergencyStopEntry)));
-    }
-    if (typeof o.capability === "string" && o.active !== false) return [o as unknown as EmergencyStopEntry];
-  }
-  return [];
+  return Array.isArray(data) ? data.filter((x): x is EmergencyStopEntry => !!x && typeof x === "object" && typeof (x as { capability?: unknown }).capability === "string") : [];
 }
 
 export function useEmergencyStops(tenantId: string, enabled = true) {
@@ -61,9 +53,9 @@ export function EmergencySettings() {
         <>
           <Notice tone="danger">An emergency stop is active.</Notice>
           <ul className="provider-list">{stops.map((s) => (
-            <li key={s.capability} className="provider">
-              <div className="provider-main"><strong><Badge tone="danger">{s.capability}</Badge></strong>{s.reason && <span className="muted">Reason: {s.reason}</span>}</div>
-              <div className="row-actions"><Button onClick={() => clear.mutate(s.capability)} busy={clear.isPending}>Clear</Button></div>
+            <li key={s.id ?? `${s.scope}-${s.capability}`} className="provider">
+              <div className="provider-main"><strong><Badge tone="danger">{s.capability}</Badge></strong>{s.scope === "platform" && <span className="muted small">Platform-wide stop set by the operator</span>}{s.reason && <span className="muted">Reason: {s.reason}</span>}</div>
+              <div className="row-actions">{s.scope === "platform" ? <span className="muted small">Only the platform operator can clear this.</span> : <Button onClick={() => clear.mutate(s.capability)} busy={clear.isPending}>Clear</Button>}</div>
             </li>))}
           </ul>
         </>

@@ -18,7 +18,10 @@ export function Onboarding() {
   const [workspace, setWorkspace] = useState("Main");
 
   const create = useMutation({
-    mutationFn: () => api<WorkspaceChoice>("POST", "/organizations", { body: { name: name.trim(), slug, workspace_name: workspace.trim() }, idempotencyKey: key.get() }),
+    mutationFn: () => {
+      const body = { name: name.trim(), slug, workspace_name: workspace.trim() };
+      return api<WorkspaceChoice>("POST", "/organizations", { body, idempotencyKey: key.get(body) });
+    },
     onSuccess: async (choice) => {
       key.reset();
       setActive(choice.tenant_id, choice.workspace_id);
@@ -34,9 +37,9 @@ export function Onboarding() {
         <h1>Create your organization</h1>
         <p className="muted">You are not a member of any organization yet. Create one to start, or ask an admin to invite you and open the invitation link.</p>
         <form className="form" onSubmit={submit}>
-          <TextField label="Organization name" required maxLength={120} value={name} onChange={(e) => { setName(e.target.value); if (!touched) setSlug(suggestSlug(e.target.value)); }} />
-          <TextField label="Organization slug" required minLength={2} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(e) => { setTouched(true); setSlug(e.target.value); }} hint="Lowercase letters, numbers and hyphens." />
-          <TextField label="First workspace name" required value={workspace} onChange={(e) => setWorkspace(e.target.value)} />
+          <TextField label="Organization name" required maxLength={160} value={name} onChange={(e) => { setName(e.target.value); if (!touched) setSlug(suggestSlug(e.target.value)); }} />
+          <TextField label="Organization slug" required minLength={3} maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(e) => { setTouched(true); setSlug(e.target.value); }} hint="Lowercase letters, numbers and hyphens." />
+          <TextField label="First workspace name" required maxLength={160} value={workspace} onChange={(e) => setWorkspace(e.target.value)} />
           {create.isError && <Notice tone={disabled ? "warning" : "danger"}>{errorMessage(create.error)}</Notice>}
           <div className="row">
             <Button type="submit" variant="primary" busy={create.isPending} disabled={disabled}>Create organization</Button>

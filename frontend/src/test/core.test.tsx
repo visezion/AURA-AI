@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, errorMessage, setCsrfToken, setUnauthorizedHandler } from "../api/client";
 import { Dialog } from "../components/Dialog";
 import { TagInput } from "../components/TagInput";
+import { useSubmitKey } from "../api/useSubmitKey";
 import { normalizeStops } from "../features/settings/EmergencySettings";
 import { suggestSlug } from "../features/products/api";
 
@@ -52,9 +53,37 @@ describe("helpers", () => {
     expect(suggestSlug("  Crème Brûlée & Co.! ")).toBe("creme-brulee-co");
   });
   it("normalizes emergency stop shapes", () => {
-    expect(normalizeStops([{ capability: "ai" }])).toHaveLength(1);
-    expect(normalizeStops({ stops: ["jobs"] })[0].capability).toBe("jobs");
+    expect(normalizeStops([{ id: "1", tenant_id: null, scope: "platform", capability: "ai", reason: "x", engaged_at: "2026-01-01T00:00:00Z" }])).toHaveLength(1);
     expect(normalizeStops({ active: false })).toEqual([]);
+  });
+
+  it("maps real backend error codes and surfaces 422 validation arrays", async () => {
+    expect(errorMessage(new ApiError(403, "quota_exceeded"))).toMatch(/plan limit/i);
+    expect(errorMessage(new ApiError(403, "subscription_inactive"))).toMatch(/subscription/i);
+    expect(errorMessage(new ApiError(410, "invitation_invalid"))).toMatch(/invalid, expired/);
+    expect(errorMessage(new ApiError(409, "slug_taken"))).toMatch(/slug/);
+    expect(errorMessage(new ApiError(409, "last_owner"))).toMatch(/owner/);
+    expect(errorMessage(new ApiError(403, "policy_blocked", null, "emergency_stop"))).toMatch(/emergency stop/i);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: [{ loc: ["body", "slug"], msg: "String should match pattern", type: "string_pattern_mismatch" }] }), { status: 422 })));
+    const err = (await api("POST", "/x", { body: {} }).catch((e: unknown) => e)) as ApiError;
+    expect(err.code).toBe("validation_error");
+    expect(errorMessage(err)).toContain("slug: String should match pattern");
+  });
+
+  it("issues a fresh idempotency key when the submitted content changes", () => {
+    let a = "";
+    let b = "";
+    let c = "";
+    function Probe() {
+      const key = useSubmitKey();
+      a = key.get({ n: 1 });
+      b = key.get({ n: 1 });
+      c = key.get({ n: 2 });
+      return null;
+    }
+    render(<Probe />);
+    expect(a).toBe(b);
+    expect(c).not.toBe(a);
   });
 });
 

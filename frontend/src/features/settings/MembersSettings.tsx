@@ -111,7 +111,10 @@ function InviteDialog({ open, tenantId, onClose, onCreated }: { open: boolean; t
   const [workspaceId, setWorkspaceId] = useState("");
   const wsId = workspaceId || workspaces.data?.find((w) => w.status === "active")?.id || choices.find((c) => c.tenant_id === tenantId)?.workspace_id || "";
   const create = useMutation({
-    mutationFn: () => api<InvitationCreated>("POST", tenantPath(tenantId, "/invitations"), { body: { email: email.trim(), role, workspace_id: wsId }, idempotencyKey: key.get() }),
+    mutationFn: () => {
+      const body = { email: email.trim(), role, workspace_id: wsId };
+      return api<InvitationCreated>("POST", tenantPath(tenantId, "/invitations"), { body, idempotencyKey: key.get(body) });
+    },
     onSuccess: (c) => { key.reset(); setEmail(""); onCreated(c); },
   });
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };
@@ -133,17 +136,17 @@ function InviteDialog({ open, tenantId, onClose, onCreated }: { open: boolean; t
 
 function TokenDialog({ created, onClose }: { created: InvitationCreated | null; onClose: () => void }) {
   const toast = useToast();
-  const link = created ? `${window.location.origin}/invite/${encodeURIComponent(created.accept_token)}` : "";
+  const link = created?.accept_token ? `${window.location.origin}/invite/${encodeURIComponent(created.accept_token)}` : "";
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); toast.success("Invitation link copied."); } catch { toast.error("Could not copy. Select the link and copy it manually."); }
   };
   return (
     <Dialog open={!!created} title="Invitation created" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
-      <Notice tone="warning">This link is shown only once. Copy it now and send it to the invitee. Anyone with the link can join until it expires ({formatDate(created?.expires_at)}).</Notice>
+      {created && !created.accept_token ? <Notice tone="danger">This invitation was already created by an earlier attempt, so its link can no longer be shown. Revoke the pending invitation and invite again to get a new link.</Notice> : <><Notice tone="warning">This link is shown only once. Copy it now and send it to the invitee. Anyone with the link can join until it expires ({formatDate(created?.expires_at)}).</Notice>
       <div className="field">
         <label htmlFor="invite-link">Invitation link</label>
         <div className="copy-row"><input id="invite-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} /><Button onClick={() => void copy()}><Copy size={16} /> Copy</Button></div>
-      </div>
+      </div></>}
     </Dialog>
   );
 }

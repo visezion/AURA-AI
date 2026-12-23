@@ -132,7 +132,7 @@ export function useCreateCampaign(scope: Scope) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ body, key }: { body: CampaignInput; key: string }) => api<CampaignDetail>("POST", ws(scope, "/campaigns"), { body, idempotencyKey: key }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
   });
 }
 
@@ -140,7 +140,7 @@ export function useUpdateCampaign(scope: Scope, id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: Partial<Omit<CampaignInput, "product_id">> & { version: number }) => api<CampaignDetail>("PATCH", ws(scope, `/campaigns/${encodeURIComponent(id)}`), { body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
   });
 }
 
@@ -149,7 +149,7 @@ export function useCampaignTransition(scope: Scope, id: string) {
   return useMutation({
     mutationFn: ({ action, version }: { action: "activate" | "pause" | "archive"; version: number }) =>
       api<CampaignDetail>("POST", ws(scope, `/campaigns/${encodeURIComponent(id)}/${action}`), { body: { version } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
   });
 }
 
@@ -164,7 +164,7 @@ export function useSlotAction(scope: Scope, id: string) {
   return useMutation({
     mutationFn: ({ slot, action, planned_at }: { slot: Slot; action: "skip" | "reschedule"; planned_at?: string }) =>
       api<Slot>("PATCH", ws(scope, `/campaigns/${encodeURIComponent(id)}/plan/${encodeURIComponent(slot.id)}`), { body: { action, version: slot.version, planned_at } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
   });
 }
 
@@ -173,6 +173,9 @@ export function useSaveAutomation(scope: Scope, id: string) {
   return useMutation({
     mutationFn: (body: { autonomy_level: Autonomy; daily_cap_per_channel: number; allowed_channels: CampaignChannel[]; version: number }) =>
       api<Policy>("PUT", ws(scope, `/campaigns/${encodeURIComponent(id)}/automation`), { body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: campaignKeys.all(scope) }),
   });
 }
+
+/** Campaigns the backend lets people edit (draft, active, paused). */
+export const isEditableStatus = (status: CampaignStatus) => status === "draft" || status === "active" || status === "paused";

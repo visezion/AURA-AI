@@ -76,7 +76,7 @@ export function useListMutations(scope: Scope) {
   const done = () => qc.invalidateQueries({ queryKey: emailKeys.lists(scope) });
   return {
     create: useMutation({ mutationFn: ({ body, key }: { body: { name: string; description?: string; purpose: Purpose }; key: string }) => api<EmailList>("POST", ws(scope, "/email/lists"), { body, idempotencyKey: key }), onSuccess: done }),
-    update: useMutation({ mutationFn: ({ id, body }: { id: string; body: { name?: string; description?: string } }) => api<EmailList>("PATCH", ws(scope, `/email/lists/${encodeURIComponent(id)}`), { body }), onSuccess: done }),
+    update: useMutation({ mutationFn: ({ id, body }: { id: string; body: { name?: string; description?: string | null } }) => api<EmailList>("PATCH", ws(scope, `/email/lists/${encodeURIComponent(id)}`), { body }), onSuccess: done }),
     remove: useMutation({ mutationFn: (id: string) => api<void>("DELETE", ws(scope, `/email/lists/${encodeURIComponent(id)}`)), onSuccess: done }),
   };
 }
@@ -122,7 +122,7 @@ export function useEmailCampaignMutations(scope: Scope) {
   const done = () => qc.invalidateQueries({ queryKey: emailKeys.all(scope) });
   return {
     create: useMutation({ mutationFn: ({ body, key }: { body: { name: string; subject: string; preheader?: string; list_id: string; body_text?: string; content_asset_id?: string }; key: string }) => api<EmailCampaign>("POST", ws(scope, "/email/campaigns"), { body, idempotencyKey: key }), onSuccess: done }),
-    schedule: useMutation({ mutationFn: ({ c, scheduled_at }: { c: EmailCampaign; scheduled_at: string | null }) => api<EmailCampaign>("POST", ws(scope, `/email/campaigns/${encodeURIComponent(c.id)}/schedule`), { body: { version: c.version, scheduled_at } }), onSuccess: done }),
+    schedule: useMutation({ mutationFn: ({ c, scheduled_at }: { c: EmailCampaign; scheduled_at: string | null }) => api<EmailCampaign>("POST", ws(scope, `/email/campaigns/${encodeURIComponent(c.id)}/schedule`), { body: { version: c.version, scheduled_at } }), onSuccess: done, onError: done }),
     cancel: useMutation({ mutationFn: (id: string) => api<EmailCampaign>("POST", ws(scope, `/email/campaigns/${encodeURIComponent(id)}/cancel`)), onSuccess: done }),
     remove: useMutation({ mutationFn: (id: string) => api<void>("DELETE", ws(scope, `/email/campaigns/${encodeURIComponent(id)}`)), onSuccess: done }),
   };

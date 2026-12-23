@@ -60,7 +60,7 @@ export function KnowledgeTab({ productId, canWrite }: { productId: string; canWr
                     {canWrite && (
                       <td>
                         <div className="row-actions">
-                          <Button aria-label={`Refresh ${s.title || s.uri || "source"}`} disabled={s.status === "queued" || s.status === "ingesting" || s.kind === "text"} busy={refresh.isPending && refresh.variables === s.id}
+                          <Button aria-label={`Refresh ${s.title || s.uri || "source"}`} disabled={s.status === "queued" || s.status === "ingesting" || s.status === "disabled" || s.kind === "text"} busy={refresh.isPending && refresh.variables === s.id}
                             onClick={() => refresh.mutate(s.id, { onSuccess: () => toast.success("Refresh queued."), onError: (e) => toast.error(errorMessage(e)) })}><RefreshCw size={16} /></Button>
                           <Button variant="danger" aria-label={`Delete ${s.title || s.uri || "source"}`} onClick={() => setDeleting(s)}><Trash2 size={16} /></Button>
                         </div>

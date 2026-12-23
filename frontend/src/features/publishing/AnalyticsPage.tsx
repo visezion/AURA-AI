@@ -10,7 +10,9 @@ import { useChannels, usePublications } from "./api";
 /** Engagement on published social posts (the original Analytics page, now a tab of the Analytics hub). */
 export function PostsPanel() {
   const scope = useScope();
-  const pubs = usePublications(scope, { status: "published" });
+  // The API returns the oldest 200 first, so ask only for the last 60 days.
+  const since = useMemo(() => new Date(Date.now() - 60 * 86_400_000).toISOString(), []);
+  const pubs = usePublications(scope, { status: "published", from: since });
   const channels = useChannels(scope);
   const content = useContentList(scope, { product_id: "", status: "", channel: "" });
   const titles = useMemo(() => new Map((content.data?.pages.flatMap((p) => p.items) ?? []).map((c) => [c.id, c.title || c.excerpt?.slice(0, 50) || "Untitled draft"])), [content.data]);
@@ -20,7 +22,7 @@ export function PostsPanel() {
   return (
     <>
       <Notice tone="info">Numbers here are read directly from the platforms (Mastodon, Bluesky) when AURA collects them. Nothing is estimated or projected, and a blank cell means the platform has not reported a value yet.</Notice>
-      <Card title="Published posts">
+      <Card title="Published posts (last 60 days)">
         {pubs.isPending ? <Skeleton lines={4} label="Loading analytics" /> : pubs.isError ? <ErrorState error={pubs.error} onRetry={() => void pubs.refetch()} title="Could not load analytics" /> : rows.length === 0 ? (
           <EmptyState title="No published posts yet">Once approved content is published from the <Link to="/calendar">Publishing Calendar</Link>, its engagement appears here.</EmptyState>
         ) : (

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, errorMessage } from "../../api/client";
+import type { AcceptedInvitation } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
 import { Button, Notice } from "../../components/ui";
 import { SignIn } from "./SignIn";
@@ -11,7 +12,7 @@ export function InviteAccept() {
   const { state } = useAuth();
   const qc = useQueryClient();
   const accept = useMutation({
-    mutationFn: () => api("POST", "/invitations/accept", { body: { token } }),
+    mutationFn: () => api<AcceptedInvitation>("POST", "/invitations/accept", { body: { token } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["catalog"] }),
   });
 
@@ -29,7 +30,7 @@ export function InviteAccept() {
         ) : (
           <>
             <p className="muted">You were invited to join an organization on AURA AI as {state.identity.display_name || state.identity.email || "this account"}.</p>
-            {accept.isError && <Notice tone="danger">{accept.error && (accept.error as { status?: number }).status === 404 ? "This invitation is invalid, expired or already used." : errorMessage(accept.error)}</Notice>}
+            {accept.isError && <Notice tone="danger">{errorMessage(accept.error)}</Notice>}
             <Button variant="primary" busy={accept.isPending} onClick={() => accept.mutate()}>Accept invitation</Button>
             <Link to="/" className="muted small">Not now</Link>
           </>

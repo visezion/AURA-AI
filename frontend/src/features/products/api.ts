@@ -44,7 +44,7 @@ export function useUpdateProduct(scope: Scope, id: string) {
   return useMutation({
     mutationFn: (body: { name?: string; description?: string; version: number }) =>
       api<Product>("PATCH", workspacePath(scope.tenantId, scope.workspaceId, `/products/${encodeURIComponent(id)}`), { body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: productKeys.all(scope) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: productKeys.all(scope) }),
   });
 }
 
@@ -53,7 +53,7 @@ export function useProductLifecycle(scope: Scope, id: string) {
   return useMutation({
     mutationFn: ({ action, version }: { action: "archive" | "restore"; version: number }) =>
       api<Product>("POST", workspacePath(scope.tenantId, scope.workspaceId, `/products/${encodeURIComponent(id)}/${action}`), { body: { version } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: productKeys.all(scope) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: productKeys.all(scope) }),
   });
 }
 
@@ -62,7 +62,7 @@ export function useSaveProfile(scope: Scope, id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ProfileInput) => api<ProductProfile>("PUT", workspacePath(scope.tenantId, scope.workspaceId, `/products/${encodeURIComponent(id)}/profile`), { body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: productKeys.all(scope) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: productKeys.all(scope) }),
   });
 }
 
@@ -76,3 +76,6 @@ export function suggestSlug(name: string): string {
     .slice(0, 80);
 }
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** BCP 47 style language tag, mirrors the backend profile validator. */
+export const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
