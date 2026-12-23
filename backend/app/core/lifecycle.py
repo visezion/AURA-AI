@@ -198,7 +198,8 @@ async def provision_user(session: AsyncSession, identity: IdentityPrincipal) -> 
                     {
                         "issuer": identity.issuer,
                         "subject": identity.subject,
-                        "email": identity.email,
+                        # An unverified claim must never reserve or squat a mailbox address.
+                        "email": identity.email if identity.email_verified else None,
                         "name": display_name,
                     },
                 )
@@ -882,6 +883,10 @@ async def revoke_invitation(
 async def accept_invitation(
     session: AsyncSession, identity: IdentityPrincipal, token: str
 ) -> AcceptedInvitation:
+    # The invitation is bound to an email address: a leaked or forwarded token must not grant
+    # access to anyone except the verified owner of that address.
+    if not identity.email_verified or not identity.email:
+        raise LifecycleError("email_verification_required", 403)
     user_id = await provision_user(session, identity)
     async with runtime_transaction(session):
         found = (
@@ -895,6 +900,18 @@ async def accept_invitation(
     tenant_id, workspace_id = found.tenant_id, found.workspace_id
 
     async with tenant_transaction(session, tenant_id, workspace_id):
+        addressed = (
+            await session.execute(
+                text(
+                    "SELECT 1 FROM invitations WHERE id = :id AND tenant_id = :tenant_id "
+                    "AND email_normalized = :email"
+                ),
+                {"id": found.id, "tenant_id": tenant_id, "email": identity.email.strip().lower()},
+            )
+        ).one_or_none()
+        if addressed is None:
+            # Same opaque answer as an unknown token so tokens cannot be probed per identity.
+            raise LifecycleError("invitation_invalid", 410)
         already_member = (
             await session.execute(
                 text(
@@ -922,9 +939,15 @@ async def accept_invitation(
                     "UPDATE invitations SET status = 'accepted', accepted_by_user_id = :user_id, "
                     "accepted_at = now(), version = version + 1, updated_at = now() "
                     "WHERE id = :id AND tenant_id = :tenant_id AND status = 'pending' "
-                    "AND expires_at > now() RETURNING role::text AS role"
+                    "AND email_normalized = :email AND expires_at > now() "
+                    "RETURNING role::text AS role"
                 ),
-                {"id": found.id, "tenant_id": tenant_id, "user_id": user_id},
+                {
+                    "id": found.id,
+                    "tenant_id": tenant_id,
+                    "user_id": user_id,
+                    "email": identity.email.strip().lower(),
+                },
             )
         ).one_or_none()
         if invitation is None:
