@@ -1,7 +1,9 @@
 """Organization, workspace, membership and invitation lifecycle (AURA-018)."""
 # ruff: noqa: S608 - SQL fragments are static column lists; all values are bound parameters.
 
+import asyncio
 import hashlib
+import logging
 import re
 import secrets
 from collections.abc import AsyncIterator
@@ -27,6 +29,8 @@ from app.core.config import DeploymentModel, Settings
 from app.core.entitlements import EntitlementDeniedError, commit_reservation, reserve_quota
 from app.core.tenancy import RUNTIME_DATABASE_ROLE, tenant_transaction
 from app.models import MembershipRole
+
+logger = logging.getLogger("aura.lifecycle")
 
 WORKSPACE_ENTITLEMENT = "workspaces.count"
 MEMBER_ENTITLEMENT = "members.count"
@@ -351,7 +355,26 @@ async def create_organization(
         if "uq_organizations_slug" in message:
             raise LifecycleError("slug_taken", 409) from exc
         raise
+    await _enqueue_bundled_brain(settings, tenant_id)
     return OrganizationCreated(tenant_id, name, workspace_id, workspace_name, "owner", False)
+
+
+async def _enqueue_bundled_brain(settings: Settings, tenant_id: UUID) -> None:
+    """Hint the worker to provision the bundled local brain. Best effort: never fails or delays
+    organization creation (a lost hint is picked up by the periodic sweep)."""
+    if not settings.ai_bundled_local_brain_url:
+        return
+    try:
+        from app.worker.celery_app import celery_app
+
+        await asyncio.wait_for(
+            asyncio.to_thread(
+                celery_app.send_task, "aura.provision_bundled_brain", args=[str(tenant_id)]
+            ),
+            timeout=2.0,
+        )
+    except Exception as exc:
+        logger.warning("bundled local brain enqueue skipped: %s", type(exc).__name__)
 
 
 async def _ensure_registration_allowed(

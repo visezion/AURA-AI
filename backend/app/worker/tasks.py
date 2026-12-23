@@ -160,6 +160,51 @@ def probe_provider_health_task() -> int:
     return asyncio.run(_run())
 
 
+@celery_app.task(name="aura.provision_bundled_brain")
+def provision_bundled_brain_task(tenant_id: str) -> str:
+    """Give one new organization the bundled local brain (best effort; never raises)."""
+    from app.gateway.bundled import bundled_base_url, provision_tenant
+    from app.knowledge.embedding import gateway_runtime
+
+    async def _run() -> str:
+        settings = get_settings()
+        if bundled_base_url(settings) is None:
+            return "disabled"
+        try:
+            async with _runtime() as (session_factory, _):
+                async with gateway_runtime(settings) as runtime:
+                    return await provision_tenant(
+                        session_factory, settings, runtime, UUID(tenant_id)
+                    )
+        except Exception as exc:
+            logger.warning("bundled local brain task failed: %s", type(exc).__name__)
+            return "error"
+
+    return asyncio.run(_run())
+
+
+@celery_app.task(name="aura.provision_bundled_brain_sweep")
+def provision_bundled_brain_sweep_task() -> int:
+    """Safety net for organizations whose enqueue was lost or whose runtime was still starting."""
+    from app.gateway.bundled import bundled_base_url, provision_awaiting
+    from app.knowledge.embedding import gateway_runtime
+
+    async def _run() -> int:
+        settings = get_settings()
+        if bundled_base_url(settings) is None:
+            return 0
+        try:
+            async with _runtime() as (session_factory, _):
+                async with gateway_runtime(settings) as runtime:
+                    counts = await provision_awaiting(session_factory, settings, runtime)
+        except Exception as exc:
+            logger.warning("bundled local brain sweep failed: %s", type(exc).__name__)
+            return 0
+        return counts["provisioned"]
+
+    return asyncio.run(_run())
+
+
 @celery_app.task(name="aura.billing_grace_sweep")
 def billing_grace_sweep_task() -> int:
     from app.billing.sweeper import expire_grace

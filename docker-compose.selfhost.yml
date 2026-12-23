@@ -40,6 +40,8 @@ x-selfhost-env: &selfhost-env
   # Only the compose service name "ollama" may be used over plain HTTP; other private targets
   # (metadata addresses, arbitrary hosts) stay blocked by the provider SSRF guard.
   AURA_AI_INTERNAL_HOSTS: '["ollama"]'
+  # Every organization without an AI provider gets "Local AI (Ollama)" automatically (ADR-052).
+  AURA_AI_BUNDLED_LOCAL_BRAIN_URL: http://ollama:11434
 
 services:
   backend:

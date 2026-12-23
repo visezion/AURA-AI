@@ -216,6 +216,14 @@ log "Pulling local models (${AURA_OLLAMA_MODELS:-$(env_get AURA_OLLAMA_MODELS)})
 log "Waiting for services"
 for svc in ollama keycloak backend worker frontend caddy; do wait_healthy "$svc"; done
 
+# --- 4b. zero-click local AI for organizations that have no provider (idempotent, never fatal) ---
+log "Provisioning the bundled local AI brain for organizations without a provider"
+if out="$("${COMPOSE[@]}" run --rm -T backend python -m app.cli provision-local-brain 2>&1)"; then
+  printf '%s\n' "$out" | tail -n 1
+else
+  warn "local brain provisioning failed; the worker retries every 10 minutes, or re-run: ${COMPOSE[*]} run --rm backend python -m app.cli provision-local-brain"
+fi
+
 # --- 5. optional first Keycloak user ---
 first_pw=""
 first_email="${AURA_FIRST_ADMIN_EMAIL:-}"

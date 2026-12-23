@@ -33,6 +33,8 @@ class Recorded:
 class FakeOllama:
     chat_model: str = "llama3.2:3b"
     embed_model: str = "nomic-embed-text:latest"
+    # Per-model "<arch>.context_length" served by /api/show (the connector caps it at 16K).
+    context_lengths: dict[str, int] = field(default_factory=dict)
     requests: list[Recorded] = field(default_factory=list)
     schemas_seen: list[dict] = field(default_factory=list)
     _server: asyncio.AbstractServer | None = None
@@ -100,6 +102,7 @@ class FakeOllama:
             "/api/chat": self._chat,
             "/api/generate": self._generate,
             "/api/embed": self._embed,
+            "/api/show": self._show,
         }.get(path)
         if handler is None:
             return 404, {"error": "404 page not found"}, False
@@ -180,6 +183,16 @@ class FakeOllama:
             events.append({**done, "message": {"role": "assistant", "content": words[-1]}})
             return 200, events, True
         return 200, {**done, "message": {"role": "assistant", "content": text}}, False
+
+    def _show(self, body: dict[str, Any]) -> tuple[int, Any, bool]:
+        model = body.get("model")
+        if model not in (self.chat_model, self.embed_model):
+            return 404, {"error": f'model "{model}" not found'}, False
+        length = self.context_lengths.get(model)
+        info = {"general.architecture": "llama"}
+        if length is not None:
+            info["llama.context_length"] = length
+        return 200, {"model_info": info, "details": {"family": "llama"}}, False
 
     def _generate(self, body: dict[str, Any]) -> tuple[int, Any, bool]:
         if set(body) - GENERATE_FIELDS:

@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     # Exact single-label service names (for example "ollama") that may be used over plain HTTP as
     # provider hosts. They are treated as private hosts, so cloud_saas still rejects them.
     ai_internal_hosts: list[str] = Field(default_factory=list)
+    # Base URL of a local runtime bundled with the deployment (for example the self-hosted
+    # compose Ollama). When set, organizations without any AI provider get a "Local AI (Ollama)"
+    # provider automatically (ADR-052). Ignored on cloud_saas and when the host is not allowed.
+    ai_bundled_local_brain_url: str | None = None
     # Internal service names (for example "keycloak") over which the backend may call the JWKS and
     # token endpoints without TLS in production. The issuer and browser-facing URLs stay HTTPS.
     oidc_internal_hosts: list[str] = Field(default_factory=list)

@@ -222,6 +222,25 @@ async def rotate_secrets(database_url: str) -> int:
         await engine.dispose()
 
 
+async def provision_local_brain(database_url: str) -> dict[str, int]:
+    """Give every organization without an AI provider the bundled local brain (idempotent)."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.gateway.bundled import provision_awaiting
+    from app.knowledge.embedding import gateway_runtime
+
+    settings = get_settings()
+    engine = create_async_engine(database_url)
+    try:
+        async with gateway_runtime(settings) as runtime:
+            counts = await provision_awaiting(
+                async_sessionmaker(engine, expire_on_commit=False), settings, runtime
+            )
+    finally:
+        await engine.dispose()
+    return dict(counts)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -241,6 +260,10 @@ def main(argv: list[str] | None = None) -> int:
     price.add_argument("price_id")
     price.add_argument("--provider", choices=("stripe", "paddle"), default="stripe")
     price.add_argument("--interval", choices=("month", "year"), default="month")
+    commands.add_parser(
+        "provision-local-brain",
+        help="Add the bundled local AI provider to organizations that have none (idempotent).",
+    )
     args = parser.parse_args(argv)
     url = os.getenv("AURA_MIGRATION_DATABASE_URL") or get_settings().database_url
     if args.command == "platform-admin":
@@ -256,6 +279,11 @@ def main(argv: list[str] | None = None) -> int:
             set_billing_price(url, args.plan_code, args.provider, args.price_id, args.interval)
         )
         sys.stdout.write("billing price mapped\n")
+        return 0
+    if args.command == "provision-local-brain":
+        counts = asyncio.run(provision_local_brain(url))
+        summary = ", ".join(f"{key}={value}" for key, value in sorted(counts.items()))
+        sys.stdout.write(f"local brain: {summary or 'nothing to do'}\n")
         return 0
     if args.command == "rotate-secrets":
         count = asyncio.run(rotate_secrets(url))

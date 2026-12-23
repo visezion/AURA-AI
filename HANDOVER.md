@@ -26,6 +26,10 @@ Next: owner decisions on `--grant-platform-admin` and `--lock-bootstrap`; run `s
 
 Ops notes: always call Compose with all three files (`-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.selfhost.yml --env-file .env`); running plain `docker compose` uses only the base file and stops services. Monitoring: add `--profile monitoring`.
 
+## Zero-click local AI (2026-12-31)
+
+Self-host organizations now get a "Local AI (Ollama)" provider with no clicks (`app/gateway/bundled.py`, ADR-052, migration `20261231_0025`). `deploy-selfhost.sh` runs `python -m app.cli provision-local-brain` after the stack is healthy (warns, never fails); beat retries every 10 minutes, so models still being pulled at deploy time are picked up later. Deleting the provider is respected (marker column). No routes are pinned. Not yet exercised against the real server Ollama: after deploying, check Settings > Connections shows the green brain and run one agent.
+
 ## Previous focus (2026-12-23)
 
 All Round 1–2 modules, console screens, security review, AI pipeline verification and self-hosted deployment bundle are merged on `main`. Local evidence: live suite 463 passed / 5 skipped (head `20261227_0019`); unit 348 passed; console check, contract check, 35 tests and build pass. Next: deploy with `AURA_DOMAIN=<host> scripts/ops/deploy-selfhost.sh` on a Docker host (target 172.16.43.128 was unreachable on SSH port 22), then run `test_ai_pipeline_live.py` and the Keycloak/e2e tests on the server, and record results. Remaining security items are listed in `SECURITY.md`.
