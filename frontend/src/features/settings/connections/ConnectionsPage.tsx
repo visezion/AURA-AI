@@ -16,7 +16,7 @@ import { aiErrorMessage, toModelSpec, type AgentEntry, type CatalogPreset, type 
 import { cleanModels } from "../ai/ModelsEditor";
 import { providersKey } from "../ai/ProvidersTab";
 import {
-  CA_FILE, CLIENT_LABEL, CODEX_CA_ENV, NODE_CA_ENV, TRUST_COMMANDS, caUrl, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets,
+  CA_FILE, CLIENT_LABEL, NODE_CA_ENV, TRUST_COMMANDS, caUrl, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets,
   connectionState, isConnectionToken, mcpUrl, tokenName, tokenPlan, type Client,
 } from "./snippets";
 
@@ -168,7 +168,9 @@ function LanCertificate({ client, origin }: { client: Client; origin: string }) 
       <CopyBox label="Trust on Windows (run as administrator)" value={TRUST_COMMANDS.windows} />
       <CopyBox label="Trust on macOS" value={TRUST_COMMANDS.macos} />
       <CopyBox label="Trust on Linux" value={TRUST_COMMANDS.linux} />
-      <p className="small muted">{codex ? "Codex (Rust) also accepts" : "Node-based tools (Claude Code, mcp-remote) also accept"}: <code>{codex ? CODEX_CA_ENV("/path/to/" + CA_FILE) : NODE_CA_ENV("/path/to/" + CA_FILE)}</code></p>
+      {codex
+        ? <p className="small muted">Codex uses the operating system&apos;s trusted certificates, so use the trust command above. Do not point <code>SSL_CERT_FILE</code> at this file alone: Codex would then stop trusting ChatGPT itself.</p>
+        : <p className="small muted">Claude Code and mcp-remote can also use it without changing the system: <code>{NODE_CA_ENV("/path/to/" + CA_FILE)}</code></p>}
       <p className="small muted">Never turn certificate checking off: your token would be exposed on the network.</p>
     </details>
   );

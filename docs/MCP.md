@@ -115,7 +115,7 @@ For OpenClaw add an MCP server entry with those three values (see its MCP docume
 Self-hosted installs use `tls internal`. Copy `aura-caddy-root-ca.crt` (see [DEPLOYMENT.md](../DEPLOYMENT.md), "Trust the Caddy root CA") to the machine running the agent and either import it into the OS trust store, or point the client's runtime at it:
 
 * Node-based clients (Claude Code, Claude Desktop with `mcp-remote`): `NODE_EXTRA_CA_CERTS=/path/to/aura-caddy-root-ca.crt`
-* Rust / OpenSSL based clients (Codex): `SSL_CERT_FILE=/path/to/aura-caddy-root-ca.crt` or the OS trust store
+* Codex: import the certificate into the operating system trust store. Do not set `SSL_CERT_FILE` to this file alone; that replaces the default bundle and breaks Codex's own connection to OpenAI.
 
 Do not disable certificate verification; the bearer token would then be exposed to anyone on the network.
 

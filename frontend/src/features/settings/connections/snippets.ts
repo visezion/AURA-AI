@@ -54,7 +54,6 @@ export const TRUST_COMMANDS = {
   linux: `sudo cp ${CA_FILE} /usr/local/share/ca-certificates/ && sudo update-ca-certificates`,
 };
 export const NODE_CA_ENV = (file = CA_FILE) => `NODE_EXTRA_CA_CERTS=${file}`;
-export const CODEX_CA_ENV = (file = CA_FILE) => `SSL_CERT_FILE=${file}`;
 
 /* ------------------------------------------------------------- connection status */
 
