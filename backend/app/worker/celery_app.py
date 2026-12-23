@@ -37,6 +37,5 @@ celery_app.conf.update(
             "task": "aura.provision_bundled_brain_sweep",
             "schedule": 600.0,
         },
-        # Placeholder: domain schedules (analytics sync, usage rollups, retention) register here.
     },
 )
