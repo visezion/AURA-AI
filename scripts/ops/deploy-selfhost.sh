@@ -85,7 +85,7 @@ fi
 
 # --- 2. environment file ---
 log "Environment file"
-if [[ ! -f "$ENV_FILE" ]]; then
+if [[ ! -s "$ENV_FILE" ]]; then # missing, or empty after an interrupted earlier run
   (umask 077 && bash scripts/ops/generate-secrets.sh >"$ENV_FILE") || die "could not generate $ENV_FILE"
   chmod 600 "$ENV_FILE"
   echo "Generated $ENV_FILE with new secrets (mode 600). Back up AURA_SECRETS_MASTER_KEYS offline."
