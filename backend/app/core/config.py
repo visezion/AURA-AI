@@ -136,6 +136,21 @@ class Settings(BaseSettings):
     analytics_rate_ip_site_per_minute: int = Field(default=60, ge=1)
     analytics_rate_site_per_minute: int = Field(default=6000, ge=1)
     analytics_link_rate_per_minute: int = Field(default=120, ge=1)
+    # --- billing (ADR-021); active only for cloud_saas with billing_enabled ---
+    billing_provider: str = Field(default="stripe", pattern="^(stripe|paddle)$")
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+    stripe_api_base: str = "https://api.stripe.com"
+    paddle_api_key: SecretStr | None = None
+    paddle_webhook_secret: SecretStr | None = None
+    paddle_api_base: str = "https://api.paddle.com"
+    billing_return_url: str | None = None
+    billing_webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
+    billing_grace_days: int = Field(default=7, ge=0, le=90)
+    billing_http_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
+    trial_days: int = Field(default=0, ge=0, le=90)
+    # --- platform administration (ADR-023); routes 404 unless enabled ---
+    platform_admin_enabled: bool = False
     # --- secret store (ADR-014) and publishing ---
     secrets_master_keys: SecretStr | None = None
     secrets_active_key_id: str | None = None
@@ -164,6 +179,10 @@ class Settings(BaseSettings):
             "http://localhost:8080",
         ]
     )
+
+    @property
+    def billing_active(self) -> bool:
+        return self.billing_enabled and self.deployment_model is DeploymentModel.CLOUD_SAAS
 
     @property
     def ai_private_hosts_allowed(self) -> bool:
@@ -227,6 +246,9 @@ class Settings(BaseSettings):
             self.s3_bucket and self.s3_access_key_id and self.s3_secret_access_key
         ):
             raise ValueError("S3 storage requires bucket, access key id and secret access key")
+        if self.billing_return_url and self.environment == "production":
+            if urlparse(self.billing_return_url).scheme != "https":
+                raise ValueError("production billing return URL must use HTTPS")
         if self.metrics_enabled and self.environment == "production":
             if not self.metrics_bearer_token and not self.metrics_allowed_networks:
                 raise ValueError("production metrics require a bearer token or allowed networks")

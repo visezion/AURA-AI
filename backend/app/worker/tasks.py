@@ -5,6 +5,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from uuid import UUID
 
 import httpx
@@ -15,6 +16,7 @@ from sqlalchemy.pool import NullPool
 
 import app.worker.handlers  # noqa: F401 - registers handlers
 from app.campaigns.cycle import sweep_campaigns
+from app.core.cache import platform_key
 from app.core.config import get_settings
 from app.core.jobs import execute_job, sweep_stale_jobs
 from app.core.logging import configure_logging
@@ -23,6 +25,7 @@ from app.publishing.service import PublishingDeps, sweep_metric_collections
 from app.worker.celery_app import celery_app
 
 logger = logging.getLogger("aura.worker")
+WORKER_HEARTBEAT_KEY = platform_key("worker", "heartbeat")
 
 
 @asynccontextmanager
@@ -98,7 +101,11 @@ def sweep_metrics_task() -> int:
 @celery_app.task(name="aura.sweep_jobs")
 def sweep_jobs_task() -> int:
     async def _run() -> int:
-        async with _runtime() as (session_factory, _):
+        async with _runtime() as (session_factory, redis):
+            try:  # liveness marker read by the platform admin health endpoint
+                await redis.set(WORKER_HEARTBEAT_KEY, datetime.now(UTC).isoformat(), ex=600)
+            except Exception:
+                logger.warning("worker heartbeat write failed")
             return await sweep_stale_jobs(session_factory, get_settings())
 
     return asyncio.run(_run())
@@ -109,5 +116,16 @@ def sweep_campaigns_task() -> int:
     async def _run() -> int:
         async with _runtime() as (session_factory, _):
             return await sweep_campaigns(session_factory, get_settings())
+
+    return asyncio.run(_run())
+
+
+@celery_app.task(name="aura.billing_grace_sweep")
+def billing_grace_sweep_task() -> int:
+    from app.billing.sweeper import expire_grace
+
+    async def _run() -> int:
+        async with _runtime() as (session_factory, _):
+            return await expire_grace(session_factory)
 
     return asyncio.run(_run())

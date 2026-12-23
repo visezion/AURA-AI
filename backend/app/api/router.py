@@ -1,8 +1,11 @@
 from fastapi import APIRouter
 
+from app.api.routes.admin import router as admin_router
+from app.api.routes.admin import tenant_router as support_access_router
 from app.api.routes.ai_gateway import router as ai_gateway_router
 from app.api.routes.analytics import router as analytics_router
 from app.api.routes.analytics_public import router as analytics_public_router
+from app.api.routes.billing import router as billing_router
 from app.api.routes.browser_session import router as browser_session_router
 from app.api.routes.campaigns import router as campaigns_router
 from app.api.routes.catalog import router as catalog_router
@@ -35,6 +38,9 @@ api_router.include_router(analytics_router)
 api_router.include_router(analytics_public_router)
 api_router.include_router(email_router)
 api_router.include_router(email_public_router)
+api_router.include_router(billing_router)
+api_router.include_router(admin_router)
+api_router.include_router(support_access_router)
 api_router.include_router(content_router)
 api_router.include_router(knowledge_router)
 api_router.include_router(publishing_router)

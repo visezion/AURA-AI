@@ -231,7 +231,7 @@ def test_permissions_and_public_rate_class() -> None:
 
 def test_migration_enables_forced_rls_and_append_only_grants() -> None:
     source = (Path(__file__).parents[1] / "alembic/versions/20261226_0016_email.py").read_text()
-    assert 'revision: str = "20261226_0016"' in source and '"20261225_0013"' in source
+    assert 'revision: str = "20261226_0016"' in source and '"20261226_0017"' in source
     tables = re.search(r"TABLES = \((.*?)\)", source, re.S).group(1)
     assert len(re.findall(r'"(\w+)"', tables)) == 13
     assert "FORCE ROW LEVEL SECURITY" in source and "aura_runtime" in source

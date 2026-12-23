@@ -140,9 +140,11 @@ async def authorize_tenant(
         rows = (
             await session.execute(
                 text(
-                    "SELECT workspace_id, role FROM memberships "
-                    "WHERE tenant_id = :tenant_id AND user_id = :user_id AND status = 'active' "
-                    "ORDER BY created_at, id"
+                    "SELECT m.workspace_id, m.role FROM memberships m "
+                    "JOIN workspaces w ON w.id = m.workspace_id AND w.tenant_id = m.tenant_id "
+                    "WHERE m.tenant_id = :tenant_id AND m.user_id = :user_id "
+                    "AND m.status = 'active' AND w.status = 'active' "
+                    "ORDER BY m.created_at, m.id"
                 ),
                 {"tenant_id": tenant_id, "user_id": resolved.user_id},
             )

@@ -2,6 +2,7 @@
 
 import app.agents.jobs  # noqa: E402,F401 - registers agent.run
 import app.analytics.jobs  # noqa: F401 - registers analytics.rollup
+import app.billing.processor  # noqa: F401 - registers billing.process_event
 import app.campaigns.cycle  # noqa: F401 - registers campaign.cycle
 import app.publishing.handlers  # noqa: F401 - registers publish.* handlers
 import app.research.jobs  # noqa: F401 - registers research.run
