@@ -13,6 +13,8 @@ Status date: 2026-12-23
 | Frontend | `npm.cmd run check`; `npx.cmd vitest run`; `npm.cmd run build` | 180 calls / 77 types OK; 78 passed; build OK |
 | Caddy | `caddy validate` in the server container; `/aura-root-ca.crt` | valid; 200 certificate; `/root.crt` 404; key never served |
 
+| Server MCP + connection status | public-API script after deploy (head `20261231_0024`) | pass: initialize with clientInfo recorded `claude-code 2.1.0` on the token; full MCP flow incl. real-model run passed; smoke 12/12 |
+
 Not verified: real Mastodon/Bluesky notification payloads, Celery beat running the new sync/purge/probe tasks end to end, live Claude Code/Codex connections.
 
 ## 2026-12-23 production verification (merged `main`, LAN self-host server)

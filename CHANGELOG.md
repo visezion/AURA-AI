@@ -10,6 +10,8 @@ All notable project changes are recorded here. The project has not yet published
 - Oversight (migration `20261230_0023`): agent run list and stats, tenant audit trail with CSV export and retention policy (owner-only, SECURITY DEFINER purge), workspace health with scheduled provider health probes and history.
 - Command Center cards: recent agent runs, needs-your-approval, inbox; header health flag only when something needs attention. Campaign autopilot reduced to one switch plus "ask me before publishing" / "publish within limits", with a run log.
 
+- Settings > Connections shows live status per connection (Connected / Set up, idle / Not connected yet) from the MCP client's self-reported name, recorded on the token at `initialize` (migration `20261231_0024`); the setup dialog turns green when the client connects.
+
 ### Changed
 - Navigation reduced to eight entries (Home, Products, Research, Campaigns, Content, Audience, Analytics, Settings); related pages are tabs; all "Not available yet" placeholder modules removed.
 - Mastodon connections request `read:notifications`; existing connections must be reconnected for the inbox.
