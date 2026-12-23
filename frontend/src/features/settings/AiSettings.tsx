@@ -137,8 +137,8 @@ function ProvidersCard({ tenantId }: { tenantId: string }) {
                     {h?.pending && <span className="muted small">Checking...</span>}
                     {h?.error && <span className="field-error">{h.error}</span>}
                     {h?.result && (
-                      <Badge tone={h.result.ok === false || (h.result.status && h.result.status !== "ok" && h.result.status !== "healthy") ? "danger" : "success"}>
-                        {h.result.status ?? (h.result.ok === false ? "unhealthy" : "healthy")}{typeof h.result.latency_ms === "number" ? ` (${Math.round(h.result.latency_ms)} ms)` : ""}
+                      <Badge tone={h.result.healthy ? "success" : "danger"}>
+                        {h.result.healthy ? "healthy" : "unhealthy"}{typeof h.result.latency_ms === "number" ? ` (${Math.round(h.result.latency_ms)} ms)` : ""}
                       </Badge>
                     )}
                     {h?.result?.detail && <span className="muted small"> {String(h.result.detail)}</span>}

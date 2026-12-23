@@ -63,7 +63,7 @@ export type ProviderConfig = {
   last_health_status: string | null;
   last_health_at: string | null;
 };
-export type ProviderHealth = { ok?: boolean; status?: string; detail?: string; latency_ms?: number; [k: string]: unknown };
+export type ProviderHealth = { provider_id: string; healthy: boolean; detail: string | null; latency_ms: number | null; models_discovered: number };
 export type AiPolicy = { zero_cost_mode: boolean; allowed_classifications: string[]; redact_emails?: boolean; version: number };
 export type GenerateResult = {
   text: string;

@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "check": "tsc -p tsconfig.app.json --noEmit",
+    "check": "tsc -p tsconfig.app.json --noEmit && npm run check:contract",
+    "check:contract": "node scripts/contract-check.mjs && node scripts/type-check.mjs",
+    "contract:export": "python ../backend/scripts/export_openapi.py",
     "test": "vitest run",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0"
