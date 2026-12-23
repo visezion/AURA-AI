@@ -145,6 +145,21 @@ Caddy issues the certificate for `AURA_DOMAIN` from its internal CA. The script 
 2. Open `https://$AURA_DOMAIN/`, click Sign in, and create the organization and first workspace on the onboarding screen (`POST /api/v1/organizations`). This is allowed because the script sets `AURA_BOOTSTRAP_ALLOWED=true` (self-hosted only; permitted for an identity that has no workspace yet). The creator becomes `owner`.
 3. Lock it: `scripts/ops/deploy-selfhost.sh --lock-bootstrap` (sets `AURA_BOOTSTRAP_ALLOWED=false`, restarts `backend worker beat`). Additional users must then be invited or added to the organization; leave `AURA_PUBLIC_REGISTRATION_ENABLED=false`.
 
+### Platform admin, second factor, social login and resets
+Commands (all from the install directory; none prints a secret except the one-time temporary password):
+```
+scripts/ops/deploy-selfhost.sh --grant-platform-admin you@example.com [super_admin|support|readonly]
+scripts/ops/deploy-selfhost.sh --lock-bootstrap
+scripts/ops/deploy-selfhost.sh --reset-admin-password you@example.com   # temporary password, printed once
+scripts/ops/deploy-selfhost.sh --reset-mfa you@example.com              # lost authenticator device
+scripts/ops/deploy-selfhost.sh --configure-keycloak                     # re-apply MFA + social from .env
+```
+`--grant-platform-admin` works only after that user has signed in once (it prints a clear message otherwise), runs the CLI with the privileged migration role, and sets `AURA_PLATFORM_ADMIN_ENABLED=true` (recreating backend, worker and beat) when it was off.
+
+Two-factor sign-in: the realm uses a custom browser flow `aura-browser` (password, then a conditional second factor: authenticator-app TOTP or a WebAuthn security key / passkey). The second factor applies to holders of the realm role in `AURA_MFA_ROLE`: the default `default-roles-aura` is held by every user, so everyone must enrol at first sign-in; set `AURA_MFA_ROLE=aura-mfa-required` in `.env` and grant that role in Keycloak to require it only for selected users. A realm import cannot branch on an environment value, so the role name is substituted into one fixed flow, and `keycloak-configure.sh` (run on every deploy) also builds the same flow on realms imported before this change. Recovery codes (`recovery-codes` feature) are still a Keycloak preview feature in 26.x and are deliberately not enabled: a user with a lost device is reset by an operator (`--reset-mfa`), and users are encouraged to register both an app and a passkey.
+
+Social login (optional): put `AURA_SOCIAL_GOOGLE_CLIENT_ID`/`_CLIENT_SECRET`, `AURA_SOCIAL_MICROSOFT_...` and/or `AURA_SOCIAL_GITHUB_...` in `.env` and run `--configure-keycloak`. A provider with both values is created or updated; a provider with neither is removed. Register the redirect URI the script prints (`https://$AURA_DOMAIN/auth/realms/aura/broker/<provider>/endpoint`) with the provider; Google and GitHub require a real hostname for OAuth callbacks, so a bare LAN IP generally only works for Microsoft or with a LAN DNS name. Providers use Keycloak's built-in "first broker login" flow with `trustEmail=false`: a social account is never auto-linked to an existing user; the person must re-authenticate with their password (or verify by e-mail when SMTP is configured) to link it.
+
 ### Local models in the console
 Settings > AI > Add provider: type Ollama (local), Base URL `http://ollama:11434`, billing mode stays `local_no_incremental_cost` (compatible with strict zero-cost mode), then discover models (`qwen2.5:3b` for text, `nomic-embed-text` for embeddings). No hand-made API calls are needed. The provider SSRF guard (`backend/app/gateway/netpolicy.py`) normally rejects a non-HTTPS non-IP hostname in production; `AURA_AI_INTERNAL_HOSTS=["ollama"]` exempts exactly that service name and nothing else. Metadata/link-local addresses, other hostnames and, for `cloud_saas`, every private target remain blocked. Add models later with `docker compose ... run --rm -e AURA_OLLAMA_MODELS=llama3.2:3b ollama-pull`.
 

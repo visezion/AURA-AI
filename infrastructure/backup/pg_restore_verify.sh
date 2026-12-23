@@ -25,7 +25,14 @@ trap 'psql_admin -d postgres -c "DROP DATABASE IF EXISTS '"$SCRATCH"'" >/dev/nul
 $COMPOSE exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d '"$SCRATCH"' --no-owner --exit-on-error' <"$DUMP"
 
 echo "alembic revision:"
-psql_admin -d "$SCRATCH" -c "SELECT version_num FROM alembic_version"
+REVISION="$(psql_admin -d "$SCRATCH" -c "SELECT version_num FROM alembic_version")"
+echo "$REVISION"
+# Optional: AURA_EXPECT_ALEMBIC_HEAD=<revision> fails the check when the backup is not at the
+# migration head the deployed code expects (scripts/ops/backup-restore-drill.sh sets it).
+if [ -n "${AURA_EXPECT_ALEMBIC_HEAD:-}" ] && [ "$REVISION" != "$AURA_EXPECT_ALEMBIC_HEAD" ]; then
+  echo "VERIFICATION FAILED: backup is at revision $REVISION, expected $AURA_EXPECT_ALEMBIC_HEAD" >&2
+  exit 1
+fi
 
 # Verification query: schema, tenant data and isolation controls must all have survived.
 RESULT="$(psql_admin -d "$SCRATCH" -c "

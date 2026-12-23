@@ -100,6 +100,9 @@ services:
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?set KEYCLOAK_CLIENT_SECRET}
       AURA_PUBLIC_URL: https://${AURA_DOMAIN}
       AURA_BROWSER_OIDC_REDIRECT_URI: https://${AURA_DOMAIN}/api/v1/browser-session/callback
+      # Realm role whose holders must use a second factor. default-roles-aura is held by every
+      # user (two-factor for everyone); set aura-mfa-required to limit it to users given that role.
+      AURA_MFA_ROLE: ${AURA_MFA_ROLE:-default-roles-aura}
     volumes:
       - ./infrastructure/keycloak/aura-realm.template.json:/opt/keycloak/data/import/aura-realm.json:ro
     depends_on:

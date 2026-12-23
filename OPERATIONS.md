@@ -59,3 +59,9 @@ Rules live in `infrastructure/monitoring/alerts.yml` (Prometheus, `monitoring` c
 Also check without alerts today: backup age (`ls -l /var/backups/aura`), certificate expiry (Caddy renews automatically; see `$COMPOSE logs caddy`) and the weekly restore drill result.
 
 Incident basics: declare a severity, freeze risky writes with the tenant or platform emergency stop if data integrity is at risk, capture logs by `request_id`, restore service, then write a post-incident note.
+
+## Server drills
+
+- `scripts/ops/backup-restore-drill.sh`: backup, scratch restore and verification (see DISASTER_RECOVERY.md). Run weekly and after every upgrade.
+- `scripts/ops/load-test.sh`: read-only load on the public endpoints (health, readiness, plans, console, `/l/<slug>`) from a container using the backend image on the host network. Defaults to 50 concurrent workers for 60 s and prints per-endpoint and overall p50/p95/p99, 429 count and error rate; exits non-zero above 1 % errors or 2000 ms p95 (`AURA_LOAD_*` variables, documented in the script header). 429 responses are the rate limiter working and are not counted as errors. No authenticated or write traffic is generated; run off-hours.
+- Identity: `scripts/ops/deploy-selfhost.sh --grant-platform-admin|--reset-admin-password|--reset-mfa|--configure-keycloak` (DEPLOYMENT.md).

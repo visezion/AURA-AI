@@ -23,6 +23,10 @@ class IdentityPrincipal(BaseModel):
     email: str | None = None
     email_verified: bool = False
     display_name: str | None = None
+    # Authentication context as asserted by the identity provider (informational; Keycloak only
+    # emits ``acr``, and ``amr`` when an Authentication Method Reference mapper is configured).
+    acr: str | None = None
+    amr: tuple[str, ...] = ()
 
 
 class OIDCVerifier:
@@ -68,6 +72,8 @@ class OIDCVerifier:
             email=email if isinstance(email, str) else None,
             email_verified=claims.get("email_verified") is True,
             display_name=display_name if isinstance(display_name, str) else None,
+            acr=_claim_text(claims.get("acr")),
+            amr=_claim_methods(claims.get("amr")),
         )
 
     async def verify_id_token(self, token: str, *, client_id: str, nonce: str) -> str:
@@ -100,6 +106,18 @@ class OIDCVerifier:
         ):
             raise _invalid_token()
         return subject
+
+
+def _claim_text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _claim_methods(value: object) -> tuple[str, ...]:
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in value if isinstance(item, str) and item)
 
 
 def _invalid_token() -> HTTPException:

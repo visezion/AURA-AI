@@ -74,9 +74,15 @@ The authorization kernel resolves `(issuer, subject)` to an active `PlatformUser
 
 Authorization inputs are: platform user, tenant, workspace, requested permission, resource scope, entitlement snapshot and request context. Outputs are allow/deny, stable reason code, policy version and audit metadata. Provider roles may be retained as diagnostic identity metadata but are never authorization inputs.
 
+## Two-factor and social login (self-hosted Keycloak; unverified until run on Docker)
+
+- Realm `aura` ships OTP policy TOTP/SHA1/6 digits/30 s/look-ahead 1 (authenticator-app compatible), WebAuthn policies, the realm role `aura-mfa-required` and the browser flow `aura-browser` (`infrastructure/keycloak/aura-realm.template.json`). The second factor (TOTP or WebAuthn/passkey) is conditional on the realm role named by `AURA_MFA_ROLE` (default `default-roles-aura` = every user). Users without a factor are sent through enrolment. Recovery codes are a Keycloak 26.x preview feature and are not enabled; operators reset a lost device with `deploy-selfhost.sh --reset-mfa <email>`.
+- The backend surfaces `acr` and `amr` from the access token on `IdentityPrincipal` (informational only). Keycloak does not emit `amr` without a custom mapper, so the API does not gate actions on it; MFA is enforced at the identity provider.
+- Social providers (Google, Microsoft, GitHub) are created, updated or removed by `scripts/ops/keycloak-configure.sh` from `AURA_SOCIAL_*` variables, using the default "first broker login" flow (no auto-link of unverified e-mail, `trustEmail=false`).
+
 ## Current limitations
 
-- Browser login/session hardening is implemented and unit-tested; the real-browser Keycloak proof (`e2e-identity`) is awaiting its first CI run. Recovery, refresh tokens, a session/device list UI, MFA and a security-event retention job remain unimplemented.
+- Browser login/session hardening is implemented and unit-tested; the real-browser Keycloak proof (`e2e-identity`) is awaiting its first CI run. Recovery, refresh tokens, a session/device list UI and a security-event retention job remain unimplemented.
 - First login provisions a platform user, but onboarding (organization creation, invitations, account linking) is not implemented; membership is still seeded or administered.
 - Production deployments must supply a trusted proxy configuration for the rate-limit source address.
 - Keycloak has not run locally because Docker is unavailable; the disposable live proof passed in CI run `51134699250`.

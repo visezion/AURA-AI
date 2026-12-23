@@ -15,9 +15,20 @@
 #   AURA_OLLAMA_MODELS        comma separated models to pull (default qwen2.5:3b,nomic-embed-text)
 #   AURA_WAIT_SECONDS         per-service health timeout (default 600)
 #
-# Flags:
-#   --lock-bootstrap          set AURA_BOOTSTRAP_ALLOWED=false and restart the API (run after the
-#                             first owner created the organization)
+# Flags (each does one thing and exits):
+#   --lock-bootstrap          set AURA_BOOTSTRAP_ALLOWED=false and recreate backend, worker and beat
+#                             (run after the first owner created the organization)
+#   --grant-platform-admin <email> [role]
+#                             grant platform role (default super_admin); the person must have signed
+#                             in once. Also enables AURA_PLATFORM_ADMIN_ENABLED when it is off
+#   --reset-admin-password <email>
+#                             set a temporary Keycloak password, printed once
+#   --reset-mfa <email>       remove the user's authenticator-app credentials (lost device)
+#   --configure-keycloak      re-apply two-factor policy and social login from .env
+#
+# Two-factor and social login (optional .env keys, applied by scripts/ops/keycloak-configure.sh):
+#   AURA_MFA_ROLE             default-roles-aura (everyone, default) or aura-mfa-required
+#   AURA_SOCIAL_{GOOGLE,MICROSOFT,GITHUB}_CLIENT_ID / _CLIENT_SECRET
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -56,13 +67,49 @@ env_default() { # key value : set only when the key has no value yet
   [[ -n "$(env_get "$1")" ]] || env_set "$1" "$2"
 }
 
-if [[ "${1:-}" == "--lock-bootstrap" ]]; then
-  [[ -f "$ENV_FILE" ]] || die "$ENV_FILE not found; run this from the install directory"
-  env_set AURA_BOOTSTRAP_ALLOWED false
-  "${COMPOSE[@]}" up -d backend worker beat
-  echo "First-owner bootstrap is now disabled (AURA_BOOTSTRAP_ALLOWED=false)."
-  exit 0
-fi
+# --- operator sub-commands (each exits; none of them touches the install flow below) ---
+case "${1:-}" in
+  --lock-bootstrap)
+    [[ -f "$ENV_FILE" ]] || die "$ENV_FILE not found; run this from the install directory"
+    env_set AURA_BOOTSTRAP_ALLOWED false
+    "${COMPOSE[@]}" up -d backend worker beat # recreated because their environment changed
+    echo "First-owner bootstrap is now disabled (AURA_BOOTSTRAP_ALLOWED=false)."
+    exit 0
+    ;;
+  --grant-platform-admin)
+    email="${2:-}"
+    [[ -n "$email" ]] || die "usage: $0 --grant-platform-admin <email> [super_admin|support|readonly]"
+    role="${3:-super_admin}"
+    [[ -f "$ENV_FILE" ]] || die "$ENV_FILE not found; run this from the install directory"
+    # Runs with the privileged migration role (the API role cannot write platform_admins).
+    if ! out="$("${COMPOSE[@]}" run --rm -T migrate python -m app.cli platform-admin grant "$email" --role "$role" 2>&1)"; then
+      if grep -q "no such user" <<<"$out"; then
+        die "$email has not signed in yet. Open the console, sign in as that user once, then re-run this command."
+      fi
+      printf '%s\n' "$out" >&2
+      die "granting the platform role failed"
+    fi
+    printf '%s\n' "$out" | tail -n 1
+    if [[ "$(env_get AURA_PLATFORM_ADMIN_ENABLED)" != "true" ]]; then
+      env_set AURA_PLATFORM_ADMIN_ENABLED true
+      "${COMPOSE[@]}" up -d backend worker beat
+      echo "Enabled AURA_PLATFORM_ADMIN_ENABLED=true and recreated backend, worker and beat."
+    fi
+    echo "$email is now platform $role. Next: scripts/ops/deploy-selfhost.sh --lock-bootstrap"
+    exit 0
+    ;;
+  --reset-admin-password)
+    [[ -n "${2:-}" ]] || die "usage: $0 --reset-admin-password <email>"
+    exec bash scripts/ops/keycloak-configure.sh reset-password "$2"
+    ;;
+  --reset-mfa)
+    [[ -n "${2:-}" ]] || die "usage: $0 --reset-mfa <email>"
+    exec bash scripts/ops/keycloak-configure.sh reset-mfa "$2"
+    ;;
+  --configure-keycloak) # re-apply two-factor and social login settings after editing .env
+    exec bash scripts/ops/keycloak-configure.sh all
+    ;;
+esac
 
 # --- 1. preflight ---
 log "Preflight"
@@ -188,6 +235,10 @@ if [[ -n "$first_email" ]]; then
   if [[ "$result" != "CREATED" ]]; then first_pw=""; echo "User already exists; password unchanged."; fi
 fi
 
+# --- 5b. two-factor policy and social login (idempotent, re-applied on every run) ---
+log "Configuring Keycloak two-factor and social login"
+bash scripts/ops/keycloak-configure.sh all || warn "Keycloak configuration step failed; re-run scripts/ops/deploy-selfhost.sh --configure-keycloak"
+
 # --- 6. verification ---
 log "Smoke test"
 AURA_SMOKE_INSECURE=1 bash scripts/ops/smoke-test.sh "$BASE"
@@ -239,6 +290,10 @@ cat <<EOF
   2. Open $BASE/ , click Sign in, then create your organization on the onboarding screen.
      (AURA_BOOTSTRAP_ALLOWED=true lets any signed-in user without a workspace do this once.)
   3. Lock it down: scripts/ops/deploy-selfhost.sh --lock-bootstrap
+     Platform admin: scripts/ops/deploy-selfhost.sh --grant-platform-admin <email>  (after that
+     user signed in once). Lost password: --reset-admin-password <email>; lost device: --reset-mfa <email>.
+     Second factor applies to role "$(env_get AURA_MFA_ROLE)" (blank = everyone, the default); users enrol an
+     authenticator app or passkey at their first sign-in.
   4. Add the local model: Settings > AI > Add provider > Ollama (local), Base URL
      http://ollama:11434, then Discover models. Models pulled: $(env_get AURA_OLLAMA_MODELS)
 

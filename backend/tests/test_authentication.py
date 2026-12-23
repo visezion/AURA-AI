@@ -124,3 +124,22 @@ def test_identity_endpoint_exposes_identity_without_permissions() -> None:
     assert response.json()["subject"] == "user-123"
     assert "roles" not in response.json()
     assert "permissions" not in response.json()
+
+
+@pytest.mark.asyncio
+async def test_oidc_verifier_surfaces_acr_and_amr_when_present(monkeypatch) -> None:
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    verifier = OIDCVerifier(_settings())
+    monkeypatch.setattr(
+        verifier._jwks_client,
+        "get_signing_key_from_jwt",
+        lambda _: SimpleNamespace(key=private_key.public_key()),
+    )
+
+    with_claims = await verifier.verify(_token(private_key, acr="2", amr=["pwd", "otp", 7, ""]))
+    without = await verifier.verify(_token(private_key))
+    malformed = await verifier.verify(_token(private_key, acr=2, amr={"x": 1}))
+
+    assert (with_claims.acr, with_claims.amr) == ("2", ("pwd", "otp"))
+    assert (without.acr, without.amr) == (None, ())
+    assert (malformed.acr, malformed.amr) == (None, ())
