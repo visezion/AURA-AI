@@ -105,6 +105,10 @@ services:
 
   worker:
     <<: *hardening
+    # Warm shutdown: Celery (PID 1, exec-form command) gets SIGTERM, stops taking tasks and lets
+    # in-flight agent runs finish. 300s covers a typical bounded run (step timeout 120-180s,
+    # 2-16 steps); anything longer is recovered by the sweeper (ADR-054).
+    stop_grace_period: 300s
     read_only: true
     tmpfs: [/tmp]
     environment:
@@ -122,6 +126,7 @@ services:
 
   beat:
     <<: *hardening
+    stop_grace_period: 15s
     read_only: true
     tmpfs: [/tmp]
     environment:

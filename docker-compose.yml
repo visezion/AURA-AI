@@ -85,6 +85,10 @@ services:
 
   worker:
     build: ./backend
+    # Warm shutdown: Celery (PID 1, exec-form command) gets SIGTERM, stops taking tasks and lets
+    # in-flight agent runs finish. 300s covers a typical bounded run (step timeout 120-180s,
+    # 2-16 steps); anything longer is recovered by the sweeper (ADR-054).
+    stop_grace_period: 300s
     command: ["celery", "-A", "app.worker.celery_app:celery_app", "worker", "--loglevel=INFO", "--concurrency=4"]
     environment:
       <<: *platform-env
@@ -113,6 +117,7 @@ services:
   # Single instance only: Beat has no leader election. Scale out via worker replicas instead.
   beat:
     build: ./backend
+    stop_grace_period: 15s
     command: ["celery", "-A", "app.worker.celery_app:celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
     environment:
       AURA_ENVIRONMENT: ${AURA_ENVIRONMENT:-production}

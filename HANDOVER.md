@@ -22,6 +22,10 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 Analytics > Growth (`app/analytics/growth.py`, `app/api/routes/growth.py`, `features/analytics/GrowthPage.tsx`) and the platform "AURA business" tab (`admin_business_summary`, migration `20261231_0027` chained after `0025`; the integrator must re-chain if `0026` exists). Rule: a metric without a recorded source is `not_tracked`, never zero; rates need real numerator and denominator > 0. Revenue and trial/activated/paying/retained are not tracked because leads carry no value and the product's customers are not recorded beyond lead stage `won`. Details in `docs/ANALYTICS.md`.
 
+## Worker-loss recovery (2026-12-23, ADR-054)
+
+Migration `20261231_0030` (down_revision `20261231_0027`; re-chain if other branches also add 0026/0028/0029 heads). Retry/settle per handler: `research.run` retried once (fresh agent run `<orig>:retry1`), then `failed/interrupted`; `agent.run` (content generation, campaign strategy) never retried, settled `failed/interrupted`; `campaign.cycle` resumable and idempotent, no domain row; publishing/email/billing/knowledge handlers unchanged. New settings `AURA_JOBS_HEARTBEAT_SECONDS` (30) and `AURA_JOBS_RUNNING_STALE_SECONDS` (240); the latter replaces the slot TTL for running-job staleness. Integrator on the server: start a research run, `docker compose restart worker` 3 s later (should finish within the 300 s grace), then `docker kill worker` mid-run and expect the run to restart on a new agent run within about 5 minutes and succeed; kill twice and expect `failed/interrupted`. No UI change: the research panel's run button already lets users run again after a failure.
+
 ## Current focus (2026-12-23, latest)
 
 `main` contains AI brains (`0020`), personal access tokens and the MCP server (`0021`, `docs/MCP.md`) and the liquid-glass console. The self-hosted stack runs on the LAN server with all drills recorded in `TESTING.md` (smoke, login with TOTP, real-model Content Agent and Marketing Director, MCP end to end, embeddings, backup-restore, load, monitoring). Local live suite: 564 passed / 5 skipped.

@@ -816,7 +816,13 @@ async def request_strategy(
             )
     try:
         await enqueue_job(
-            session, t, w, "agent.run", {"run_id": str(run_id)}, f"agent-run:{run_id}"
+            session,
+            t,
+            w,
+            "agent.run",
+            {"run_id": str(run_id)},
+            f"agent-run:{run_id}",
+            max_attempts=1,
         )
     except InvalidJobError as exc:
         raise CampaignError("job_invalid", 500) from exc

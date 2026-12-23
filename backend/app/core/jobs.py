@@ -90,6 +90,9 @@ class JobContext:
 
 
 Handler = Callable[[JobContext], Awaitable[None]]
+# Runs under tenant context after a job is dead-lettered (attempts exhausted or worker lost) so
+# the handler's domain rows never stay ``running`` forever. Must be idempotent.
+DeadLetterHook = Callable[[JobContext], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,7 @@ class HandlerSpec:
     handler: Handler
     capability: StopCapability
     max_attempts: int | None
+    on_dead_letter: DeadLetterHook | None = None
 
 
 HANDLERS: dict[str, HandlerSpec] = {}
@@ -107,6 +111,7 @@ def register_handler(
     *,
     capability: StopCapability = StopCapability.JOBS,
     max_attempts: int | None = None,
+    on_dead_letter: DeadLetterHook | None = None,
 ) -> Callable[[Handler], Handler]:
     if not JOB_TYPE_PATTERN.fullmatch(job_type):
         raise InvalidJobError("job type must look like 'domain.action'")
@@ -114,7 +119,7 @@ def register_handler(
     def decorator(handler: Handler) -> Handler:
         if job_type in HANDLERS:
             raise InvalidJobError(f"duplicate handler for {job_type}")
-        HANDLERS[job_type] = HandlerSpec(handler, capability, max_attempts)
+        HANDLERS[job_type] = HandlerSpec(handler, capability, max_attempts, on_dead_letter)
         return handler
 
     return decorator
@@ -451,6 +456,9 @@ async def execute_job(
             job_id, tenant_id, workspace_id, row.type, row.payload_version, payload,
             claimed.attempts, session_factory,
         )  # fmt: skip
+        heartbeat = asyncio.create_task(
+            _heartbeat(session_factory, tenant_id, workspace_id, job_id, settings)
+        )
         try:
             await spec.handler(context)
         except JobPermanentError as exc:
@@ -467,6 +475,7 @@ async def execute_job(
                 await _finish(
                     session_factory, tenant_id, workspace_id, job_id, "dead_lettered", code
                 )
+                await run_dead_letter_hook(spec, context)
                 outcome = "dead_lettered"
             else:
                 delay = backoff_seconds(settings, claimed.attempts)
@@ -476,6 +485,8 @@ async def execute_job(
         else:
             await _finish(session_factory, tenant_id, workspace_id, job_id, "succeeded", None)
             outcome = "succeeded"
+        finally:
+            heartbeat.cancel()
         JOBS.labels(metric_type, outcome).inc()
         return outcome
     finally:
@@ -525,6 +536,44 @@ async def _requeue(
             )
 
 
+async def _heartbeat(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: UUID,
+    workspace_id: UUID,
+    job_id: UUID,
+    settings: Settings,
+) -> None:
+    """Touch ``updated_at`` while the handler runs so the sweeper can use a short staleness bound
+    (a dead worker stops beating) instead of the longest legitimate run."""
+    while True:
+        await asyncio.sleep(settings.jobs_heartbeat_seconds)
+        try:
+            async with session_factory() as session:
+                async with tenant_transaction(session, tenant_id, workspace_id):
+                    await session.execute(
+                        text(
+                            "UPDATE jobs SET updated_at = now() "
+                            "WHERE id = :id AND status = 'running'"
+                        ),
+                        {"id": job_id},
+                    )
+        except Exception:
+            logger.warning("job heartbeat failed", extra={"job_id": str(job_id)})
+
+
+async def run_dead_letter_hook(spec: HandlerSpec, context: JobContext) -> None:
+    """Settle domain rows of a dead-lettered job under its own tenant context (never raises)."""
+    if spec.on_dead_letter is None:
+        return
+    try:
+        await spec.on_dead_letter(context)
+    except Exception:
+        logger.warning(
+            "dead-letter settlement failed",
+            extra={"job_id": str(context.job_id), "job_type": context.job_type},
+        )
+
+
 async def sweep_stale_jobs(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
@@ -532,22 +581,47 @@ async def sweep_stale_jobs(
     publisher: Publisher = publish_job,
     limit: int = 200,
 ) -> int:
-    """Recover jobs whose publish was lost or whose worker died; returns republished count."""
+    """Recover jobs whose publish was lost or whose worker died; returns the recovered count.
+
+    The SQL function returns identifiers only. Requeued/stale jobs are re-published; jobs it
+    dead-lettered (worker lost on the last attempt) get their handler's ``on_dead_letter``
+    settlement, run per job under that job's tenant and workspace."""
     async with session_factory() as session:
         async with session.begin():
             await session.execute(text(f"SET LOCAL ROLE {RUNTIME_DATABASE_ROLE}"))
             rows = (
                 await session.execute(
                     text(
-                        "SELECT job_id, tenant_id, workspace_id FROM sweep_stale_jobs(:q, :r, :n)"
+                        "SELECT job_id, tenant_id, workspace_id, job_type, job_payload, "
+                        "job_attempts, outcome FROM sweep_stale_jobs(:q, :r, :n)"
                     ),
                     {
                         "q": settings.jobs_stale_after_seconds,
-                        "r": settings.jobs_slot_ttl_seconds,
+                        "r": settings.jobs_running_stale_seconds,
                         "n": limit,
                     },
                 )
             ).all()
     for row in rows:
-        await _safe_publish(publisher, row.job_id, row.tenant_id, row.workspace_id)
+        if row.outcome != "dead_lettered":
+            await _safe_publish(publisher, row.job_id, row.tenant_id, row.workspace_id)
+            continue
+        spec = HANDLERS.get(row.job_type)
+        if spec is None:
+            continue
+        payload = row.job_payload
+        payload = json.loads(payload) if isinstance(payload, str) else payload
+        await run_dead_letter_hook(
+            spec,
+            JobContext(
+                row.job_id,
+                row.tenant_id,
+                row.workspace_id,
+                row.job_type,
+                1,
+                payload or {},
+                row.job_attempts,
+                session_factory,
+            ),  # fmt: skip
+        )
     return len(rows)

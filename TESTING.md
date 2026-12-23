@@ -4,6 +4,11 @@
 
 Status date: 2026-12-23
 
+## 2026-12-23 worker-loss recovery
+
+- `backend/tests/test_job_recovery_unit.py` (4 unit tests: retry-key rule, handler attempt bounds, compose grace periods) and `backend/tests/integration/test_postgres_job_recovery.py` (5 live tests on local PostgreSQL 18, database `aura_test_recovery`, dropped afterwards): worker loss then sweeper then redelivery retries once and succeeds (new agent run `:retry1`, old run `failed/interrupted`, reservation committed, one gateway request); second loss dead-letters and settles `failed/interrupted` with reservation released and audit; legacy job (max_attempts 5) redelivered after the retry was used settles without executing; `agent.run` loss settles without retry; two tenants lost at once are each settled under their own tenant, a hook handed another tenant's run id is inert, RLS hides it, and the SQL function exposes identifiers only. Command: `AURA_TEST_ADMIN_DATABASE_URL=... AURA_TEST_APP_DATABASE_URL=... AURA_RATE_LIMIT_ENABLED=false "D:/AURA AI/.venv314/Scripts/python.exe" -m pytest -q` from `backend/` (full result in HANDOVER).
+- Not run: a real `docker compose restart worker` drill (no Docker here); the integrator must repeat the reproduction on the LAN server.
+
 ## 2026-12-23 growth view
 
 - `backend/tests/test_growth.py` (rate/untracked rules) and `backend/tests/integration/test_postgres_growth.py` (6 live tests against local PostgreSQL 18, database `aura_test_growth`, dropped afterwards): aggregation on seeded data, product filter, period filter (including denominator-zero rates), untracked workspace reports "not tracked" and no rates, viewer can read, org B (1000x data) never appears in org A, cross-tenant and cross-workspace requests denied, platform business summary works for a platform admin and is rejected for a tenant member. Command: `AURA_TEST_*_DATABASE_URL=... "D:/AURA AI/.venv314/Scripts/python.exe" -m pytest -q tests/integration/test_postgres_growth.py` (6 passed).

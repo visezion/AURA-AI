@@ -169,7 +169,7 @@ async def _generate(
     try:
         await enqueue_job(
             session, tenant_id, workspace_id, "agent.run", {"run_id": str(run_id)},
-            f"agent-run:{run_id}",
+            f"agent-run:{run_id}", max_attempts=1,
         )  # fmt: skip
     except InvalidJobError as exc:
         raise service.ContentError("job_invalid", 500) from exc
