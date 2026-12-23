@@ -232,7 +232,7 @@ async def env() -> AsyncIterator[Env]:
 
     app.dependency_overrides[request_identity] = lambda: state.current["identity"]
     app.dependency_overrides[get_database_session] = override_session
-    app.dependency_overrides[get_settings] = state.settings
+    app.dependency_overrides[get_settings] = lambda: state.settings()
     yield state
     app.dependency_overrides.clear()
     async with admin.begin() as c:
@@ -280,7 +280,8 @@ async def test_non_admins_are_denied_on_every_admin_route_family(env: Env) -> No
             "/system/health", "/jobs/dead-letter", "/announcements", "/audit",
         ]  # fmt: skip
         for path in gets:
-            assert (await http.get(f"/api/v1/admin{path}")).status_code == 403, path
+            response = await http.get(f"/api/v1/admin{path}")
+            assert response.status_code == 403, (path, response.text)
         body = {"reason": "test reason"}
         posts = [
             ("post", f"/tenants/{tenant}/suspend", body),
@@ -450,7 +451,9 @@ async def test_billing_and_support_routes_deny_cross_tenant_and_non_owners(env: 
             ("get", f"/tenants/{env.tenant_a}/support-access", None),
             ("post", f"/tenants/{env.tenant_a}/support-access/{uuid4()}/approve", None),
         ):
-            response = await getattr(http, method)(f"/api/v1{path}", json=payload, headers=idem())
+            response = await http.request(
+                method.upper(), f"/api/v1{path}", json=payload, headers=idem()
+            )
             assert response.status_code == 403, path
         env.current["identity"] = env.identities["viewer_a"]  # same tenant, not an owner
         assert (await http.get(f"/api/v1/tenants/{env.tenant_a}/billing")).status_code == 403
