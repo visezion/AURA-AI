@@ -1,8 +1,10 @@
-import { ChevronsLeft, ChevronsRight, LogOut, Menu, Monitor, Moon, OctagonAlert, Sparkles, Sun, User } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, LogOut, Menu, Monitor, Moon, OctagonAlert, ShieldCheck, Sparkles, Sun, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth, useIdentity } from "../auth/AuthProvider";
 import { ErrorBoundary } from "../components/ErrorBoundary";
+import { useAdminProbe } from "../features/admin/api";
+import { AnnouncementBanner } from "../features/announcements/AnnouncementBanner";
 import { ActivateDialog, useEmergencyStops } from "../features/settings/EmergencySettings";
 import { MODULES } from "../modules";
 import { useTenancy } from "../tenancy/TenancyProvider";
@@ -98,6 +100,7 @@ export function AppShell() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawer]);
+  const adminProbe = useAdminProbe();
   const toggleCollapsed = () => { const next = !collapsed; setCollapsed(next); localStorage.setItem("aura.sidebar", next ? "collapsed" : "expanded"); };
 
   return (
@@ -115,6 +118,13 @@ export function AppShell() {
                 </NavLink>
               </li>
             ))}
+            {adminProbe.isSuccess && (
+              <li>
+                <NavLink to="/admin" className="nav-item" title={collapsed ? "Platform Admin" : undefined}>
+                  <ShieldCheck size={18} aria-hidden="true" /><span className="label">Platform Admin</span>
+                </NavLink>
+              </li>
+            )}
           </ul>
         </nav>
         <button type="button" className="collapse-btn" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
@@ -123,6 +133,7 @@ export function AppShell() {
       </aside>
       {drawer && <div className="scrim" onClick={() => setDrawer(false)} aria-hidden="true" />}
       <div className="main-col">
+        <AnnouncementBanner />
         <header className="topbar">
           <button type="button" className="icon-btn mobile-only" aria-label="Open navigation" aria-controls="sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={20} /></button>
           <WorkspaceSwitcher />

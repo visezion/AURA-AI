@@ -46,6 +46,15 @@ React 19 + TypeScript + Vite. Runtime dependencies: `react-router-dom`, `@tansta
 - Generation runs are polled via `GET /agent-runs/{id}` (2s, backing off to 10s); the new draft IDs are taken from `asset_ids`.
 - Mastodon connect redirects to the provider; the return `?connected=` / `?error=` query is consumed once and removed from the URL.
 
+## Marketing, email, analytics, billing and admin modules
+
+- Features: `features/campaigns`, `features/research` (Market Intelligence, Competitors and SEO share `ResearchViews`), `features/leads`, `features/email` (page plus Settings, Email), `features/analytics` (hub with Websites, Tracked links, Insights and the original Social posts tab), `features/settings/BillingSettings` (billing and support access), `features/admin`, `features/announcements`.
+- Shared components: `Tabs` (ARIA tabs with arrow keys), `CopyButton`/`CopyBox`, `charts` (`BarList`, `BarSeries`, `UsageBar`; no chart library, every graphic has a text alternative), `ProductGate` (active product picker kept per workspace in sessionStorage).
+- The Platform Admin nav item and `/admin` route exist only when `GET /admin/system/health` succeeds; 404 `admin_disabled`, 403 and 401 hide them. Billing 404 `billing_disabled` shows a self-hosted message. Billing and support access are owner-only; email settings, forms, imports and contact export/erase are owner/admin.
+- Secrets are shown once and kept only in component state: form tokens, the webhook URL and signing secret. The SMTP password is write-only (blank on save keeps the stored one).
+- Untrusted text (findings, sources, content, announcements) is rendered as text; external links use `rel="noopener noreferrer"` and only http(s) URLs are linked. Billing redirects are followed only when https.
+- Assumptions to verify: email responses are plain documents (`docs/EMAIL.md`) whose shapes were read from the service code; "send now" for an email campaign is `scheduled_at: null`.
+
 ## Backend assumptions to verify
 
 Role names (`owner`, `admin`, `member`, `viewer`), data classifications, billing modes (`zero_cost`, `metered`), the GET `/emergency-stop` response shape and `DELETE ...?capability=` clearing are inferred from the contract and isolated in `features/settings` for easy adjustment.

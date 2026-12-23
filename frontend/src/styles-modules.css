@@ -1,0 +1,48 @@
+/* Shared additions for the marketing modules: pickers, copy boxes, charts, usage, announcements, admin. */
+.picker { max-width: 360px; margin-bottom: 1rem; }
+.copybox { display: grid; gap: 0.35rem; margin: 0.5rem 0; }
+.copybox code, .copybox pre { display: block; padding: 0.6rem 0.75rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; white-space: pre; margin: 0; font-size: 0.85rem; }
+.copybox .btn { justify-self: start; }
+.barlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.barlist li { display: grid; grid-template-columns: minmax(80px, 30%) 1fr auto; gap: 0.6rem; align-items: center; }
+.barlist-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+.barlist-track { background: var(--surface-2); border-radius: 999px; height: 0.7rem; overflow: hidden; }
+.barlist-fill { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.barseries { margin: 0; display: grid; gap: 0.4rem; }
+.barseries svg { width: 100%; height: 120px; display: block; }
+.barseries .bar { fill: var(--accent); }
+.barseries .bar-zero { fill: var(--border); }
+.usage { display: grid; gap: 0.3rem; margin-bottom: 0.9rem; }
+.usage-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.usage-track { height: 0.7rem; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.usage-track span { display: block; height: 100%; background: var(--success); }
+.usage-warn span { background: var(--warning); }
+.usage-full span { background: var(--danger); }
+.announce { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); background: var(--info-soft); }
+.announce-warning { background: var(--warning-soft); color: var(--warning); }
+.announce-critical { background: var(--danger-soft); color: var(--danger); }
+.announce > div { flex: 1; }
+.announce p { margin: 0.15rem 0 0; white-space: pre-wrap; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 0; }
+.kv dt { color: var(--muted); font-weight: 600; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.choice-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); border: 0; padding: 0; margin: 0; }
+.choice { display: grid; gap: 0.25rem; padding: 0.9rem; border: 2px solid var(--border); border-radius: var(--radius); cursor: pointer; background: var(--surface); }
+.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.choice:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
+.pipeline { display: grid; grid-template-columns: repeat(5, minmax(200px, 1fr)); gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; }
+.pipeline-col { background: var(--surface-2); border-radius: var(--radius); padding: 0.75rem; display: grid; gap: 0.6rem; align-content: start; }
+.pipeline-col h3 { margin: 0; font-size: 0.95rem; display: flex; justify-content: space-between; }
+.lead-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem; display: grid; gap: 0.35rem; }
+.finding { border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; display: grid; gap: 0.5rem; background: var(--surface); }
+.finding h3 { margin: 0; font-size: 1.05rem; }
+.finding .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.finding-list { display: grid; gap: 0.75rem; }
+.sources { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.25rem; }
+.row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.agenda-day { margin: 1rem 0 0.4rem; font-size: 1rem; }
+.slot { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 0.4rem; background: var(--surface); }
+.slot-main { display: grid; gap: 0.15rem; min-width: 0; }
+.admin-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.pager { display: flex; gap: 0.75rem; align-items: center; justify-content: center; margin-top: 1rem; }
+@media (max-width: 900px) { .pipeline { grid-template-columns: repeat(5, 230px); } }

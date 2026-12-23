@@ -6,6 +6,9 @@ const TABS = [
   { to: "/settings/members", label: "Members and invitations" },
   { to: "/settings/ai", label: "AI providers and policy" },
   { to: "/settings/channels", label: "Channels" },
+  { to: "/settings/email", label: "Email" },
+  { to: "/settings/billing", label: "Billing" },
+  { to: "/settings/support-access", label: "Support access" },
   { to: "/settings/emergency", label: "Emergency stop" },
 ];
 

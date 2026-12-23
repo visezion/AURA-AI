@@ -1,13 +1,14 @@
 import { ExternalLink } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Card, EmptyState, ErrorState, formatDate, Notice, PageHeader, Skeleton } from "../../components/ui";
+import { Card, EmptyState, ErrorState, formatDate, Notice, Skeleton } from "../../components/ui";
 import { useScope } from "../../tenancy/TenancyProvider";
 import { useContentList } from "../content/api";
 import { safeHttpUrl } from "../knowledge/api";
 import { useChannels, usePublications } from "./api";
 
-export function AnalyticsPage() {
+/** Engagement on published social posts (the original Analytics page, now a tab of the Analytics hub). */
+export function PostsPanel() {
   const scope = useScope();
   const pubs = usePublications(scope, { status: "published" });
   const channels = useChannels(scope);
@@ -18,7 +19,6 @@ export function AnalyticsPage() {
 
   return (
     <>
-      <PageHeader title="Analytics" description="Engagement on published posts." />
       <Notice tone="info">Numbers here are read directly from the platforms (Mastodon, Bluesky) when AURA collects them. Nothing is estimated or projected, and a blank cell means the platform has not reported a value yet.</Notice>
       <Card title="Published posts">
         {pubs.isPending ? <Skeleton lines={4} label="Loading analytics" /> : pubs.isError ? <ErrorState error={pubs.error} onRetry={() => void pubs.refetch()} title="Could not load analytics" /> : rows.length === 0 ? (
