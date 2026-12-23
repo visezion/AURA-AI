@@ -44,5 +44,5 @@ Every tenant-owned table has `tenant_id`; workspace-owned tables also have `work
 - Provider payloads are minimized; raw webhook bodies have encrypted/retained handling rules.
 - Vector rows repeat tenant/workspace/source identifiers and preserve provenance.
 
-Revisions `20261222_0001` through `20261222_0004` implement platform users, organizations, workspaces, memberships, baseline roles, plans/versions, entitlement definitions/values/overrides, subscriptions, quota reservations and usage events. Revision `20261223_0005` adds workspace-owned products and append-only audit events. All five revisions render locally and are live-verified; run `51270253105` verifies the product registration, metering, audit and cross-tenant denial paths.
+Revisions `20261222_0001` through `20261222_0004` implement platform users, organizations, workspaces, memberships, baseline roles, plans/versions, entitlement definitions/values/overrides, subscriptions, quota reservations and usage events. Revision `20261223_0005` adds workspace-owned products and append-only audit events. All five revisions render locally and are live-verified; run `51270758451` verifies product registration, metering, audit and direct product-table RLS denial.
 

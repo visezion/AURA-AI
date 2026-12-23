@@ -21,7 +21,7 @@ All notable project changes are recorded here. The project has not yet published
 - Added versioned plans and entitlements, tenant overrides, atomic quota reservations and an idempotent append-only usage ledger.
 - Verified the entitlement/usage kernel, including cross-tenant denial and concurrent last-capacity allocation, in GitHub Actions run `51269203467`.
 - Added the first authenticated product-registration slice with workspace ownership, RLS, idempotent entitlement metering and append-only audit events.
-- Verified product registration and its cross-tenant denial path in GitHub Actions run `51270253105`.
+- Verified product registration and its application/database cross-tenant denial paths in GitHub Actions run `51270758451`.
 
 - Rebaselined AURA AI as a SaaS-first multi-tenant platform supporting cloud SaaS, self-hosted and private-enterprise profiles.
 - Added permanent tenancy, data-model, billing, infrastructure, API, compliance, operations, disaster-recovery and release documents.

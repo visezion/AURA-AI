@@ -27,7 +27,7 @@ Status date: 2026-12-23
 - Date: 2026-12-23
 - Description: Added the first protected product mutation with workspace ownership, role authorization, mandatory idempotency, `products.count` entitlement metering and a same-transaction append-only audit event.
 - Files: Alembic revision `20261223_0005`, product model/service/route, API feature contract and product PostgreSQL tests.
-- Evidence: Commit `03281a3`; GitHub Actions run `51270253105` passed all four jobs and 42 backend tests, including idempotent metering/audit and cross-tenant authorization denial.
+- Evidence: Commits `03281a3` and `1dedc5a`; GitHub Actions run `51270758451` passed all four jobs and 42 backend tests, including idempotent metering/audit plus application and direct RLS cross-tenant denial.
 - Known limitations: Browser login/session, product list/update/archive, organization/workspace lifecycle UI, brands, audiences, knowledge and export workflows remain unimplemented.
 - Next recommended action: Complete AURA-017, then AURA-018, to continue Phase 4 with a usable authenticated GUI.
 

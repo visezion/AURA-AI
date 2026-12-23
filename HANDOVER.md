@@ -22,7 +22,7 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 Implement AURA-017 secure browser OIDC login/session lifecycle, then AURA-018 tenant/workspace/product lifecycle APIs and operator UI. Do not collect tokens manually in the GUI.
 
-Local evidence from 2026-12-23: 29 backend tests pass and 14 integration tests skip; offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51270253105` passed all four jobs with 42 backend tests passing. Docker/PostgreSQL/Keycloak execution remains unavailable locally.
+Local evidence from 2026-12-23: 29 backend tests pass and 14 integration tests skip; offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51270758451` passed all four jobs with 42 backend tests passing. Docker/PostgreSQL/Keycloak execution remains unavailable locally.
 
 ## Session close checklist
 

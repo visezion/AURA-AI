@@ -7,7 +7,7 @@ Status date: 2026-12-23
 - Verified project completion: **6%**.
 - Active implementation milestone: **Phase 4 — Organizations, workspaces and products**; Phase 5 is complete.
 - Product code: foundation API, operator shell, entitlement/usage kernel and authenticated product registration are verified; browser session and remaining product lifecycle work are next.
-- Automated tests: 29 backend tests pass and 14 live integration tests skip locally; CI run `51270253105` passed all four jobs with 42 backend tests passing.
+- Automated tests: 29 backend tests pass and 14 live integration tests skip locally; CI run `51270758451` passed all four jobs with 42 backend tests passing.
 - Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
 - Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
 
@@ -30,7 +30,7 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 - Opened AURA-016 with stable issuer/subject identity mapping, a restricted resolver function, baseline membership roles and a default-deny permission evaluator.
 - Completed AURA-016 after all four workflow jobs and the live PostgreSQL authorization paths passed in run `51145278902`.
 - Completed AURA-014 and Phase 5 after versioned entitlements, tenant overrides, serialized quota reservations, idempotent usage commits and cross-tenant denial passed in run `51269203467`.
-- Completed AURA-007 after its product/audit migration, protected route, idempotent entitlement metering/audit and cross-tenant denial passed in run `51270253105`.
+- Completed AURA-007 after its product/audit migration, protected route, idempotent entitlement metering/audit and application/database cross-tenant denial passed in run `51270758451`.
 
 ## Partial or unverified work
 

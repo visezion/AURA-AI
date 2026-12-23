@@ -11,7 +11,7 @@ The foundation shell is partially implemented. No marketing, agent, provider, au
 | Platform | Baseline RBAC and tenant authorization | Verified | Stable identity mapping plus allow, role-deny and cross-tenant-deny PostgreSQL paths passed in CI run `51145278902` |
 | Platform | Plans, entitlements, quotas and usage metering | Verified | Versioned schema, overrides, atomic reservations, idempotent usage commits, exhaustion, concurrency and cross-tenant denial passed in CI run `51269203467` |
 | Platform | Billing adapters and subscription lifecycle | Planned | Architecture documented; payment integration intentionally deferred |
-| Products | Authenticated tenant/workspace product registration | Verified | Schema, route authentication, entitlement, audit, idempotent replay and cross-tenant denial passed in CI run `51270253105` |
+| Products | Authenticated tenant/workspace product registration | Verified | Schema, route authentication, entitlement, audit, idempotent replay and application/database cross-tenant denial passed in CI run `51270758451` |
 | Products | Brand and audience management | Planned | None |
 | Knowledge | Authorized source ingestion and grounded retrieval | Planned | None |
 | Agents | Specialized agent orchestration and permission boundaries | Planned | None |
