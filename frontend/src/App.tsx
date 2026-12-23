@@ -18,6 +18,8 @@ import { AnalyticsHub } from "./features/analytics/AnalyticsHub";
 import { GrowthPage } from "./features/analytics/GrowthPage";
 import { CampaignDetailPage } from "./features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "./features/campaigns/CampaignsPage";
+import { BetaPage } from "./features/beta/BetaPage";
+import { FeedbackSettings } from "./features/feedback/FeedbackSettings";
 import { EmailPage } from "./features/email/EmailPage";
 import { EmailSettings } from "./features/email/EmailSettings";
 import { ContactDetailPage } from "./features/leads/ContactDetailPage";
@@ -132,6 +134,7 @@ function AuthedRoutes() {
             <Route path="billing" element={<BillingSettings />} />
             <Route path="support-access" element={<SupportAccessSettings />} />
             <Route path="access-tokens" element={<AccessTokensSettings />} />
+            <Route path="feedback" element={<FeedbackSettings />} />
             <Route path="emergency" element={<EmergencySettings />} />
             <Route path="activity" element={<ActivitySettings />} />
             <Route path="system" element={<SystemSettings />} />
@@ -151,9 +154,11 @@ export function App() {
         <QueryClientProvider client={client}>
           <BrowserRouter>
             <ToastProvider>
-              <AuthProvider>
-                <Gate />
-              </AuthProvider>
+              <Routes>
+                {/* Public, no sign-in: the private beta request form. */}
+                <Route path="/beta" element={<BetaPage />} />
+                <Route path="*" element={<AuthProvider><Gate /></AuthProvider>} />
+              </Routes>
             </ToastProvider>
           </BrowserRouter>
         </QueryClientProvider>

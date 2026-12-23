@@ -9,6 +9,7 @@ Status date: 2026-12-23
 - Latest (2026-12-23): all Round 1–3 modules, AI brains, personal access tokens + MCP server and the liquid-glass console are merged on `main` and deployed on the LAN self-host server.
 - Automated tests (local): 434 unit passed; live PostgreSQL suite 564 passed / 5 skipped; console contract check, 48 Vitest tests and build pass.
 - Deployment: `deploy-selfhost.sh` runs cleanly on Docker 29 / Compose v5; smoke, login (TOTP), real-model AI, MCP, embedding, backup-restore, load and monitoring drills pass (see `TESTING.md`).
+- Private beta program (2026-12-23, migration `20261231_0026`, `docs/BETA.md`): public waitlist, platform-admin review, tenant-owned in-app feedback; 13 live PostgreSQL tests, 9 unit, 5 Vitest pass; real SMTP delivery unverified.
 - Open before calling production verified: CI run on pushed `main`, live suite inside the server stack, owner platform-admin grant and bootstrap lock, real external MCP clients, cross-browser/accessibility pass.
 - Historical: verified completion figure below (6%) predates Rounds 1–3 and has not been recalculated against the roadmap phases.
 

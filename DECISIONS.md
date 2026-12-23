@@ -162,6 +162,12 @@ Status date: 2026-12-22
 - Rationale: Claude plan OAuth no longer covers third-party harnesses such as OpenClaw (April 2026), while Anthropic documents that its own Agent SDK and `claude -p` draw from plan limits; OpenAI plan usage is available directly (Codex CLI; Sign in with ChatGPT for open-source/local apps, interest form for hosted). OpenClaw's Gateway is a single trust boundary, so a multi-tenant SaaS would need one Gateway per customer, duplicating AURA's tested tenancy, policy and audit layers.
 - Consequence: no migration of working functionality; hosted SaaS customers keep API keys, the bundled local brain and MCP until a provider approves hosted plan usage.
 
+### ADR-054 — Beta waitlist is platform data; approval records a decision, it does not create accounts
+
+- Status: accepted (2026-12-23).
+- Decision: `beta_requests` has no tenant owner (applicants are not members of any organization) and follows the `platform_admins` pattern: no runtime-role grant, SECURITY DEFINER functions that re-check the platform role and write `platform_audit_events`. Public functions can only insert, confirm with a token hash, or erase with a token hash. In-app feedback is tenant-owned with forced RLS; platform admins get metadata via a definer function and content only through an active support-access grant. Approval of an applicant records status, reviewer and note only because the existing invitation path is tenant-scoped and registration is Keycloak-driven. Confirmation email uses an optional platform SMTP sender; tenant SMTP settings are never reused.
+- Consequence: the feature works without any mail server (requests stay `unconfirmed`, stated in the UI). Follow-up: invite-on-approval once a platform onboarding organization exists. Detail: `docs/BETA.md`.
+
 ## Open decisions
 
 | ID | Decision needed | Key questions |

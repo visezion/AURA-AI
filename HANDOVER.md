@@ -30,6 +30,10 @@ Next: owner decisions on `--grant-platform-admin` and `--lock-bootstrap`; run `s
 
 Ops notes: always call Compose with all three files (`-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.selfhost.yml --env-file .env`); running plain `docker compose` uses only the base file and stops services. Monitoring: add `--profile monitoring`.
 
+## Private beta program (2026-12-23)
+
+Public `/beta` waitlist (platform table `beta_requests`, no tenant, SECURITY DEFINER access only), Platform Admin > Beta requests / Feedback tabs, and tenant-owned in-app feedback (`feedback_reports`, user menu and Settings > Feedback). Migration `20261231_0026` (re-chain if another migration landed first). Design record, roles, audit, export/erase and the approval gap: `docs/BETA.md`. Config: `AURA_PLATFORM_MAIL_HOST/FROM/PORT/SECURITY/USERNAME/PASSWORD` (optional; without it requests stay `unconfirmed`), `AURA_BETA_RATE_IP_PER_MINUTE`, `AURA_FEEDBACK_MAX_PER_USER_PER_HOUR`. Not verified: real SMTP delivery, the `/beta` route behind the production reverse proxy (the page is a console route, so the SPA fallback must serve it unauthenticated and `/api/v1/public/` must stay reachable without a session).
+
 ## Zero-click local AI (2026-12-31)
 
 Self-host organizations now get a "Local AI (Ollama)" provider with no clicks (`app/gateway/bundled.py`, ADR-052, migration `20261231_0025`). `deploy-selfhost.sh` runs `python -m app.cli provision-local-brain` after the stack is healthy (warns, never fails); beat retries every 10 minutes, so models still being pulled at deploy time are picked up later. Deleting the provider is respected (marker column). No routes are pinned. Not yet exercised against the real server Ollama: after deploying, check Settings > Connections shows the green brain and run one agent.

@@ -137,6 +137,16 @@ class Settings(BaseSettings):
     email_unsubscribe_token_ttl_days: int = Field(default=365, ge=1, le=3650)
     email_import_max_rows: int = Field(default=5000, ge=1, le=50000)
     rate_limit_public_per_minute: int = Field(default=30, ge=1)
+    # --- private beta program (docs/BETA.md) ---
+    # Optional platform sender for the beta double opt-in email. Unset: requests stay `unconfirmed`.
+    platform_mail_host: str | None = None
+    platform_mail_port: int = Field(default=587, ge=1, le=65535)
+    platform_mail_security: str = Field(default="starttls", pattern="^(starttls|ssl|none)$")
+    platform_mail_username: str | None = None
+    platform_mail_password: SecretStr | None = None
+    platform_mail_from: str | None = None
+    beta_rate_ip_per_minute: int = Field(default=5, ge=1, le=600)
+    feedback_max_per_user_per_hour: int = Field(default=20, ge=1, le=1000)
     # --- observability ---
     log_json: bool = True
     metrics_enabled: bool = False

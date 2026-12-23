@@ -6,6 +6,8 @@ from app.api.routes.admin import tenant_router as support_access_router
 from app.api.routes.ai_gateway import router as ai_gateway_router
 from app.api.routes.analytics import router as analytics_router
 from app.api.routes.analytics_public import router as analytics_public_router
+from app.api.routes.beta import admin_router as beta_admin_router
+from app.api.routes.beta import public_router as beta_public_router
 from app.api.routes.billing import router as billing_router
 from app.api.routes.browser_session import router as browser_session_router
 from app.api.routes.campaigns import router as campaigns_router
@@ -14,6 +16,8 @@ from app.api.routes.content import router as content_router
 from app.api.routes.email import router as email_router
 from app.api.routes.email_public import router as email_public_router
 from app.api.routes.emergency_stop import router as emergency_stop_router
+from app.api.routes.feedback import admin_router as feedback_admin_router
+from app.api.routes.feedback import router as feedback_router
 from app.api.routes.growth import router as growth_router
 from app.api.routes.health import router as health_router
 from app.api.routes.identity import router as identity_router
@@ -54,3 +58,7 @@ api_router.include_router(social_router)
 api_router.include_router(campaigns_router)
 api_router.include_router(research_router)
 api_router.include_router(access_tokens_router)
+api_router.include_router(beta_public_router)
+api_router.include_router(beta_admin_router)
+api_router.include_router(feedback_router)
+api_router.include_router(feedback_admin_router)

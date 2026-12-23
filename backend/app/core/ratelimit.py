@@ -61,6 +61,7 @@ def limit_for(settings: Settings, klass: str) -> int:
         "auth": settings.rate_limit_auth_per_minute,
         "write": settings.rate_limit_write_per_minute,
         "public": settings.rate_limit_public_per_minute,
+        "beta": settings.beta_rate_ip_per_minute,
     }.get(klass, settings.rate_limit_read_per_minute)
 
 

@@ -32,6 +32,12 @@ Status date: 2026-12-23
 | AURA-036 | Simpler console: Connections (Claude/ChatGPT via MCP, API-key brains), social inbox (0022), oversight (0023), 8-entry navigation | Testing | AURA-034, AURA-035 | Live suite 632 passed; frontend 78 tests; server deploy pending verification |
 | AURA-035 | Liquid-glass operator console redesign | Testing | AURA-029 | `npm run check` (162 calls, 65 types), 48 Vitest tests, build pass; no Safari/Firefox or axe pass yet |
 
+## Beta program (2026-12-23)
+
+| ID | Task | Status | Dependencies | Completion evidence |
+|---|---|---|---|---|
+| AURA-BETA-1 | Private beta waitlist, platform-admin review and in-app feedback (`docs/BETA.md`, migration `20261231_0026`) | Implemented; live-tested locally | AURA-017 | `test_postgres_beta.py`, `test_beta.py`, `beta.test.tsx`; follow-ups: invite-on-approval needs a platform onboarding organization, real SMTP delivery check, Keycloak registration policy for beta-only sign-up |
+
 ## Pending
 
 | ID | Task | Status | Dependencies |

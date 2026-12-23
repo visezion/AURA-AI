@@ -28,3 +28,6 @@ Admins have no content path. `support_access_grants` (tenant RLS) models a reque
 All under `/api/v1/admin` and require an authenticated platform admin; mutations require `Idempotency-Key` and a `reason` (3-500 chars): tenants (list/get/suspend/reactivate/plan), users, feature-flags, emergency-stop, system/health, jobs/dead-letter and jobs/{id}/retry, announcements, audit, tenants/{id}/support-access. Public: `GET /api/v1/announcements/active`, `GET /api/v1/plans`.
 
 The `GET /api/v1/admin/business-summary?days=` endpoint (readonly and above, migration `20261231_0027`) returns counts only: organizations (total, active, suspended, new), workspaces, members and subscription-state counts. Beta requests, revenue and per-organization activity are not recorded and are reported as not tracked.
+## Beta requests and feedback
+
+`beta_requests` (public waitlist, platform data) and `feedback_reports` metadata are reachable only through `admin_*` SECURITY DEFINER functions (migration 20261231_0026). readonly: list beta requests and feedback metadata; support and super_admin: export/approve/decline/erase a beta request, change feedback status (reason required), and read feedback content only under an approved support-access grant (`GET /admin/tenants/{tenant_id}/feedback/{id}`, audited as `feedback.content_read`). See `docs/BETA.md`.

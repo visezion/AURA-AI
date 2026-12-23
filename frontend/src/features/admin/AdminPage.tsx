@@ -4,13 +4,14 @@ import { useSubmitKey } from "../../api/useSubmitKey";
 import { Dialog } from "../../components/Dialog";
 import { Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
+import { BetaRequestsTab, FeedbackTriageTab } from "./BetaAdmin";
 import { Badge, Button, Card, EmptyState, ErrorState, formatDate, Notice, PageHeader, SelectField, Skeleton, TextArea, TextField } from "../../components/ui";
 import {
   STOP_CAPABILITIES, useAdminAnnouncements, useAdminMutations, useAudit, useBusinessSummary, useDeadLetters, useFlags, useHealth, useStops, useTenants, useUsers,
   type TenantSummary,
 } from "./api";
 
-type TabKey = "tenants" | "users" | "flags" | "health" | "business" | "announcements" | "audit";
+type TabKey = "tenants" | "users" | "flags" | "health" | "business" | "announcements" | "beta" | "feedback" | "audit";
 
 export function AdminPage() {
   const [tab, setTab] = useState<TabKey>("tenants");
@@ -19,7 +20,7 @@ export function AdminPage() {
       <PageHeader title="Platform Admin" description="Operational metadata only. Tenant content is never shown here, and every action is written to the platform audit log." />
       <Tabs label="Admin sections" idPrefix="admin" value={tab} onChange={setTab} tabs={[
         { key: "tenants", label: "Tenants" }, { key: "users", label: "Users" }, { key: "flags", label: "Flags and emergency stop" },
-        { key: "health", label: "System health" }, { key: "business", label: "AURA business" }, { key: "announcements", label: "Announcements" }, { key: "audit", label: "Audit log" },
+        { key: "health", label: "System health" }, { key: "business", label: "AURA business" }, { key: "announcements", label: "Announcements" }, { key: "beta", label: "Beta requests" }, { key: "feedback", label: "Feedback" }, { key: "audit", label: "Audit log" },
       ]}>
         {tab === "tenants" && <TenantsTab />}
         {tab === "users" && <UsersTab />}
@@ -27,6 +28,8 @@ export function AdminPage() {
         {tab === "health" && <HealthTab />}
         {tab === "business" && <BusinessTab />}
         {tab === "announcements" && <AnnouncementsTab />}
+        {tab === "beta" && <BetaRequestsTab />}
+        {tab === "feedback" && <FeedbackTriageTab />}
         {tab === "audit" && <AuditTab />}
       </Tabs>
     </>
