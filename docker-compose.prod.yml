@@ -65,7 +65,9 @@ services:
 
   valkey:
     <<: *hardening
-    cap_add: [CHOWN, SETGID, SETUID]
+    # Run as the image's unprivileged user: the root entrypoint's chown pass needs
+    # DAC_OVERRIDE to traverse appendonlydir, which the hardening profile drops.
+    user: valkey
     read_only: true
     tmpfs: [/tmp]
     deploy:
