@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     deployment_model: DeploymentModel = DeploymentModel.SELF_HOSTED
     public_registration_enabled: bool = False
     billing_enabled: bool = False
+    bootstrap_allowed: bool = False
+    default_plan_code: str = "community"
     log_level: str = "INFO"
     api_host: str = "0.0.0.0"  # noqa: S104 - container binding is intentional
     api_port: int = 8000

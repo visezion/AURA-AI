@@ -12,6 +12,7 @@ from app.models.commerce import (
     SubscriptionStatus,
     UsageEvent,
 )
+from app.models.lifecycle import Invitation, ProductProfile
 from app.models.products import AuditEvent, Product, ProductStatus
 from app.models.tenancy import (
     Membership,
@@ -26,6 +27,7 @@ __all__ = [
     "AuditEvent",
     "EntitlementDefinition",
     "EntitlementOverride",
+    "Invitation",
     "LimitMode",
     "Membership",
     "MembershipRole",
@@ -35,6 +37,7 @@ __all__ = [
     "PlanVersion",
     "PlatformUser",
     "Product",
+    "ProductProfile",
     "ProductStatus",
     "QuotaReservation",
     "ReservationStatus",
