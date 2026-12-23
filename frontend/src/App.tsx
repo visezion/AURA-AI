@@ -12,7 +12,17 @@ import { SessionError, SignIn } from "./features/auth/SignIn";
 import { CommandCenter } from "./features/home/CommandCenter";
 import { ContentDetailPage } from "./features/content/ContentDetailPage";
 import { ContentListPage } from "./features/content/ContentListPage";
-import { AnalyticsPage } from "./features/publishing/AnalyticsPage";
+import { AdminPage } from "./features/admin/AdminPage";
+import { useAdminProbe } from "./features/admin/api";
+import { AnalyticsHub } from "./features/analytics/AnalyticsHub";
+import { CampaignDetailPage } from "./features/campaigns/CampaignDetailPage";
+import { CampaignsPage } from "./features/campaigns/CampaignsPage";
+import { EmailPage } from "./features/email/EmailPage";
+import { EmailSettings } from "./features/email/EmailSettings";
+import { ContactDetailPage } from "./features/leads/ContactDetailPage";
+import { LeadsPage } from "./features/leads/LeadsPage";
+import { CompetitorsPage, MarketIntelligencePage, SeoPage } from "./features/research/ResearchPages";
+import { BillingSettings, SupportAccessSettings } from "./features/settings/BillingSettings";
 import { CalendarPage } from "./features/publishing/CalendarPage";
 import { ChannelsSettings } from "./features/settings/ChannelsSettings";
 import { ProductDetailPage } from "./features/products/ProductDetailPage";
@@ -60,6 +70,14 @@ function Gate() {
   );
 }
 
+/** The admin console exists only when the admin API answers; 404 admin_disabled, 403 and 401 all mean "not for this user". */
+function AdminGate() {
+  const probe = useAdminProbe();
+  if (probe.isPending) return <Skeleton lines={3} label="Checking platform access" />;
+  if (probe.isError) return <Navigate to="/" replace />;
+  return <AdminPage />;
+}
+
 function AuthedRoutes() {
   const { active } = useTenancy();
   return (
@@ -73,7 +91,16 @@ function AuthedRoutes() {
           <Route path="content" element={<ContentListPage />} />
           <Route path="content/:contentId" element={<ContentDetailPage />} />
           <Route path="calendar" element={<CalendarPage />} />
-          <Route path="analytics" element={<AnalyticsPage />} />
+          <Route path="analytics" element={<AnalyticsHub />} />
+          <Route path="campaigns" element={<CampaignsPage />} />
+          <Route path="campaigns/:campaignId" element={<CampaignDetailPage />} />
+          <Route path="market-intelligence" element={<MarketIntelligencePage />} />
+          <Route path="competitors" element={<CompetitorsPage />} />
+          <Route path="seo" element={<SeoPage />} />
+          <Route path="leads" element={<LeadsPage />} />
+          <Route path="leads/contacts/:contactId" element={<ContactDetailPage />} />
+          <Route path="email" element={<EmailPage />} />
+          <Route path="admin" element={<AdminGate />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/:productId" element={<ProductDetailPage />} />
           <Route path="settings" element={<SettingsLayout />}>
@@ -82,6 +109,9 @@ function AuthedRoutes() {
             <Route path="members" element={<MembersSettings />} />
             <Route path="ai" element={<AiSettings />} />
             <Route path="channels" element={<ChannelsSettings />} />
+            <Route path="email" element={<EmailSettings />} />
+            <Route path="billing" element={<BillingSettings />} />
+            <Route path="support-access" element={<SupportAccessSettings />} />
             <Route path="emergency" element={<EmergencySettings />} />
           </Route>
           {NOT_AVAILABLE.map((m) => <Route key={m.key} path={m.path.slice(1)} element={<NotAvailable module={m} />} />)}
