@@ -68,7 +68,7 @@ All mutable records include an identifier, organization scope, timestamps and ve
 
 ## API and module boundaries
 
-- `/api/v1` is the versioned operator/control API. Health endpoints are the only implemented routes.
+- `/api/v1` is the versioned operator/control API. Implemented routes cover health, identity, browser session, workspace discovery and products; see `API.md`.
 - Domain services own invariants and do not import HTTP, provider or publishing SDKs.
 - Infrastructure adapters implement versioned ports for persistence, queues, providers and channels.
 - Workers accept identifiers and versioned payloads, not serialized credentials or arbitrary code.

@@ -262,9 +262,9 @@ The cloud SaaS profile additionally requires:
 |---|---|---|
 | 1 | SaaS architecture, repository and development environment | In progress |
 | 2 | Multi-tenant database, tenant isolation and core backend | In progress |
-| 3 | Identity, authentication and authorization | Not started |
-| 4 | Organizations, workspaces and products | Not started |
-| 5 | Plans, entitlements and usage metering | Not started |
+| 3 | Identity, authentication and authorization | In progress |
+| 4 | Organizations, workspaces and products | In progress |
+| 5 | Plans, entitlements and usage metering | Complete |
 | 6 | Multi-provider AI Gateway | Not started |
 | 7 | Agent orchestration and persistent memory | Not started |
 | 8 | Market intelligence and campaign management | Not started |

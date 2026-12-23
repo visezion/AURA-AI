@@ -2,7 +2,7 @@
 
 AURA AI is a SaaS-first, self-hostable, policy-controlled marketing operating system. The repository is in its foundation phase: it currently provides a health-checkable FastAPI service, validated deployment-profile configuration, a React command-center shell and a local Compose topology for PostgreSQL/pgvector and Valkey.
 
-No tenant database schema/RLS policy, autonomous publishing, provider connector, authentication flow, billing adapter or campaign feature is implemented yet.
+Implemented and CI-verified: organization/workspace tenancy with forced PostgreSQL RLS, OIDC token verification, membership RBAC, plans/entitlements/usage metering, and authenticated product registration and listing. Browser login is implemented but not yet verified end to end. Autonomous publishing, AI provider connectors, billing adapters and campaign features are not implemented yet.
 
 Architecture details are maintained in `TENANCY.md`, `IDENTITY.md`, `DATA_MODEL.md`, `BILLING.md`, `INFRASTRUCTURE.md`, `API.md`, `COMPLIANCE.md`, `OPERATIONS.md` and `DISASTER_RECOVERY.md`.
 
