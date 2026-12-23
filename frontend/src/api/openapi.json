@@ -2016,6 +2016,25 @@
    "IdentityPrincipal": {
     "description": "Verified external identity only; it contains no application permissions.",
     "properties": {
+     "acr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acr"
+     },
+     "amr": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Amr",
+      "type": "array"
+     },
      "audience": {
       "anyOf": [
        {
