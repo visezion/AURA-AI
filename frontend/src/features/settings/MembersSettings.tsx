@@ -11,7 +11,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, formatDate, Notice, Select
 import { useTenancy } from "../../tenancy/TenancyProvider";
 
 /** Role names are assumed from the backend contract; the server remains the authority. */
-export const ROLES = ["owner", "admin", "member", "viewer"];
+export const ROLES = ["owner", "admin", "operator", "viewer"];
 
 export function MembersSettings() {
   const { active, isAdmin } = useTenancy();
@@ -107,7 +107,7 @@ function InviteDialog({ open, tenantId, onClose, onCreated }: { open: boolean; t
   const workspaces = useQuery({ queryKey: ["workspaces", tenantId], queryFn: ({ signal }) => api<Workspace[]>("GET", tenantPath(tenantId, "/workspaces"), { signal }), enabled: open });
   const key = useSubmitKey();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("member");
+  const [role, setRole] = useState("operator");
   const [workspaceId, setWorkspaceId] = useState("");
   const wsId = workspaceId || workspaces.data?.find((w) => w.status === "active")?.id || choices.find((c) => c.tenant_id === tenantId)?.workspace_id || "";
   const create = useMutation({

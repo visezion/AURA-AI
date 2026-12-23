@@ -17,8 +17,10 @@ const CONNECTORS: { value: ConnectorType; label: string }[] = [
   { value: "fake", label: "Fake (testing only)" },
 ];
 const BILLING = [
-  { value: "zero_cost", label: "Zero cost (local or free allowance)" },
-  { value: "metered", label: "Metered (may incur charges)" },
+  { value: "local_no_incremental_cost", label: "Local — no incremental cost" },
+  { value: "prepaid_allowance", label: "Prepaid allowance (verified remaining balance)" },
+  { value: "pay_as_you_go", label: "Pay as you go (may incur charges)" },
+  { value: "unknown", label: "Unknown (blocked in zero-cost mode)" },
 ];
 export const CREDENTIAL_REF = /^env:[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -157,7 +159,7 @@ function AddProvider({ open, tenantId, onClose, onDone }: { open: boolean; tenan
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [cred, setCred] = useState("");
-  const [billing, setBilling] = useState("zero_cost");
+  const [billing, setBilling] = useState("local_no_incremental_cost");
   const credError = cred && !CREDENTIAL_REF.test(cred) ? "Use a reference like env:OPENAI_API_KEY. Never paste a secret here." : null;
   const needsCred = type === "openai_compatible" || type === "anthropic";
   const create = useMutation({
