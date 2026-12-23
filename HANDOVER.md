@@ -4,7 +4,7 @@ Last updated: 2026-12-23
 
 ## Current state
 
-AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and verified tenancy, identity/RBAC, entitlement and product-registration kernels. Phase 5 is complete, so verified completion is 6%. AURA-007, AURA-012, AURA-013, AURA-014 and AURA-016 are complete.
+AURA AI now has a tested foundation API, validated deployment-profile settings, a buildable operator shell, pinned container definitions and verified tenancy, identity/RBAC, entitlement and product-registration kernels. Phase 5 is complete, so verified completion is 6%. AURA-007, AURA-012, AURA-013, AURA-014 and AURA-016 are complete; AURA-017 is in Testing.
 
 ADR-018 supersedes the earlier single-organization decision: organization is the tenant/billing boundary and workspace is its operational child. ADR-019's initial database foundation is verified: explicit tenant fields, composite constraints, forced PostgreSQL RLS and a non-owner `NOBYPASSRLS` runtime role passed all four live isolation tests in GitHub Actions run `51124680345`.
 
@@ -20,9 +20,9 @@ Also consult `DECISIONS.md`, `SECURITY.md`, `TESTING.md` and `ROADMAP.md` before
 
 ## Next action
 
-Implement AURA-017 secure browser OIDC login/session lifecycle, then AURA-018 tenant/workspace/product lifecycle APIs and operator UI. Do not collect tokens manually in the GUI.
+Verify AURA-017 against a configured human OIDC client, add sign-in audit and session mutation/CSRF controls, then AURA-018 tenant/workspace/product lifecycle APIs and operator UI.
 
-Local evidence from 2026-12-23: 29 backend tests pass and 14 integration tests skip; offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51270758451` passed all four jobs with 42 backend tests passing. Docker/PostgreSQL/Keycloak execution remains unavailable locally.
+Local evidence from 2026-12-23: 32 backend tests pass and 14 integration tests skip; offline Alembic SQL, Ruff, formatting, compileall and frontend checks pass. CI run `51270758451` is the latest completed remote baseline. Docker/PostgreSQL/Keycloak execution remains unavailable locally.
 
 ## Session close checklist
 

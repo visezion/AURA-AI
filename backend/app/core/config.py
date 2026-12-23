@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     oidc_jwks_url: str | None = None
     oidc_algorithms: list[str] = Field(default_factory=lambda: ["RS256"])
     oidc_clock_skew_seconds: int = Field(default=30, ge=0, le=300)
+    browser_oidc_client_id: str | None = None
+    browser_oidc_client_secret: str | None = None
+    browser_oidc_authorize_url: str | None = None
+    browser_oidc_token_url: str | None = None
+    browser_oidc_redirect_uri: str | None = None
+    browser_post_login_url: str | None = None
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://localhost:8080"]
     )
@@ -59,6 +65,23 @@ class Settings(BaseSettings):
             ):
                 if urlparse(url or "").scheme != "https":
                     raise ValueError(f"production OIDC {field_name} URL must use HTTPS")
+        browser_values = (
+            self.browser_oidc_client_id,
+            self.browser_oidc_client_secret,
+            self.browser_oidc_authorize_url,
+            self.browser_oidc_token_url,
+            self.browser_oidc_redirect_uri,
+            self.browser_post_login_url,
+        )
+        if any(browser_values):
+            if not self.oidc_enabled or not all(browser_values):
+                raise ValueError("browser OIDC requires enabled OIDC and complete configuration")
+            if self.environment == "production" and any(
+                urlparse(value or "").scheme != "https" for value in browser_values[2:]
+            ):
+                raise ValueError("production browser OIDC URLs must use HTTPS")
+            if urlparse(self.browser_oidc_redirect_uri or "").fragment:
+                raise ValueError("browser OIDC redirect URI cannot have a fragment")
         return self
 
 

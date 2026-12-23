@@ -1,7 +1,18 @@
 # Identity, Authentication and Authorization
 
-Status: OIDC verification and baseline application authorization verified in CI
-Last updated: 2026-12-22
+Status: OIDC verification and authorization verified; browser session implementation testing
+Last updated: 2026-12-23
+
+## AURA-017 browser session contract
+
+- Owner and scope: a browser session belongs to one verified external identity, not to an implicit tenant. Each product request still needs explicit tenant and workspace authorization.
+- Roles and entitlements: login itself grants no role or entitlement. The membership and quota kernels remain authoritative.
+- Resources and metering: one expiring Valkey state record and one expiring session record; no billable unit or external AI action. State is consumed once. Session identifiers are hashed in cache keys.
+- Audit and failure: login state and token exchange fail closed. This slice does not yet persist sign-in audit events or provide session/device administration; those remain Phase 3 gates.
+- Export and deletion: sessions hold minimal identity claims and expire after one hour; logout removes the cache record. Tenant export does not include browser session secrets.
+- Profiles: cloud SaaS, self-hosted and private enterprise can configure an official OIDC authorization endpoint, token endpoint and confidential client. Production URLs require HTTPS.
+
+The browser uses authorization code with PKCE and a same-site, HTTP-only login-state cookie. The backend exchanges the code and validates the access token through the existing JWKS verifier. The GUI receives only identity display fields from `/api/v1/browser-session/me`; browser JavaScript never receives access or refresh tokens. Product writes continue to use the bearer API until the session mutation and CSRF boundary is implemented.
 
 ## Boundary
 
@@ -43,7 +54,7 @@ Authorization inputs are: platform user, tenant, workspace, requested permission
 
 ## Current limitations
 
-- No browser login or frontend token lifecycle exists.
+- Browser login/session code exists but has not been exercised against a human Keycloak login; recovery, refresh, session/device controls and product session mutations remain unimplemented.
 - No platform-user provisioning/linking API exists; identity records are currently migration/test seeded.
 - The baseline owner/admin/operator/viewer evaluator exists, but no protected business endpoint uses it yet.
 - No refresh-token, logout, revocation, session/device or MFA flow exists.

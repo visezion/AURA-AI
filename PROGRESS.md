@@ -7,7 +7,7 @@ Status date: 2026-12-23
 - Verified project completion: **6%**.
 - Active implementation milestone: **Phase 4 — Organizations, workspaces and products**; Phase 5 is complete.
 - Product code: foundation API, operator shell, entitlement/usage kernel and authenticated product registration are verified; browser session and remaining product lifecycle work are next.
-- Automated tests: 29 backend tests pass and 14 live integration tests skip locally; CI run `51270758451` passed all four jobs with 42 backend tests passing.
+- Automated tests: 32 backend tests pass and 14 live integration tests skip locally; CI run `51270758451` remains the latest completed remote baseline.
 - Deployment: Compose configuration implemented but not executed because Docker is unavailable on this host.
 - Architecture: SaaS-first tenancy, RLS, identity/authorization, billing/entitlements, storage, infrastructure, operations and recovery baselines are recorded.
 
@@ -31,10 +31,12 @@ The selected foundation stack is recorded in ADR-004. ADR-003 was superseded: mu
 - Completed AURA-016 after all four workflow jobs and the live PostgreSQL authorization paths passed in run `51145278902`.
 - Completed AURA-014 and Phase 5 after versioned entitlements, tenant overrides, serialized quota reservations, idempotent usage commits and cross-tenant denial passed in run `51269203467`.
 - Completed AURA-007 after its product/audit migration, protected route, idempotent entitlement metering/audit and application/database cross-tenant denial passed in run `51270758451`.
+- Opened AURA-017 with server managed authorization code/PKCE, one-use state, HTTP-only browser session, identity inspection and logout; live human login remains unverified.
 
 ## Partial or unverified work
 
 - AURA-006 is in progress: CI and scaffolding exist, but Compose execution, Alembic migrations and a Docker-capable integration run remain outstanding.
+- AURA-017 is in Testing: browser session unit checks pass; configured human login, session audit and protected browser product actions remain pending.
 - AI Gateway requirements and governing ADRs are documented, but exact connector schemas, routing algorithms and conformance tests remain AURA-008 design work.
 - OpenAI ChatGPT-plan and Claude-subscription routes are conditional on official eligibility, scopes and supported deployment patterns.
 - AEGIS compatibility is blocked until its owner-approved interface and authentication contract are available.

@@ -13,6 +13,7 @@ The foundation shell is partially implemented. No marketing, agent, provider, au
 | Platform | Billing adapters and subscription lifecycle | Planned | Architecture documented; payment integration intentionally deferred |
 | Products | Authenticated tenant/workspace product registration | Verified | Schema, route authentication, entitlement, audit, idempotent replay and application/database cross-tenant denial passed in CI run `51270758451` |
 | Products | Brand and audience management | Planned | None |
+| Identity | Browser OIDC login and session shell | Testing | PKCE/state/session unit tests and frontend build pass; live human login unverified |
 | Knowledge | Authorized source ingestion and grounded retrieval | Planned | None |
 | Agents | Specialized agent orchestration and permission boundaries | Planned | None |
 | AI Gateway | Provider-neutral connectors, routing, failover and queues | Planned | Requirements documented; no implementation tests |
