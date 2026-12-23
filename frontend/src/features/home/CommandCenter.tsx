@@ -7,6 +7,7 @@ import { useIdentity } from "../../auth/AuthProvider";
 import { Badge, Card, formatDate, Skeleton } from "../../components/ui";
 import { useScope, useTenancy } from "../../tenancy/TenancyProvider";
 import { analyticsKeys, rangeDays, useSites, type SiteSummary } from "../analytics/api";
+import { ApprovalsCard } from "./ApprovalsCard";
 import { useEmergencyStops } from "../settings/EmergencySettings";
 
 function Stat({ label, to, query, render, hint }: { label: string; to: string; query: { isPending: boolean; isError: boolean; data: unknown }; render: (data: never) => ReactNode; hint?: string }) {
@@ -80,15 +81,7 @@ export function CommandCenter() {
         </div>
       )}
       <div className="mc-grid">
-        <Card title="Today's approvals" className="narrow">
-          {review.isPending ? <Skeleton lines={2} label="Loading approvals" /> : review.isError ? <p className="muted">Unavailable right now.</p> : (
-            <>
-              <p className="mc-big">{reviewCount}</p>
-              <p className="muted">{reviewCount === "0" ? "Nothing is waiting for your review." : "Drafts are waiting for a human decision."}</p>
-              <Link className="btn btn-primary" to="/content">Open Content Studio</Link>
-            </>
-          )}
-        </Card>
+        <ApprovalsCard review={review} />
         <Card title="Upcoming posts" className="wide" actions={<Link to="/calendar" className="small">Open calendar</Link>}>
           {upcoming.isPending ? <Skeleton lines={3} label="Loading upcoming posts" /> : upcoming.isError ? <p className="muted">Unavailable right now.</p> : nextPosts.length === 0 ? <p className="muted">No posts are scheduled. Approved content can be scheduled from the calendar.</p> : (
             <ol className="timeline" aria-label="Next scheduled posts">

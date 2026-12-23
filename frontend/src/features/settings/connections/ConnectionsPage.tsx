@@ -1,0 +1,252 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, KeyRound } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { api, errorMessage, tenantPath } from "../../../api/client";
+import type { AiPolicy, ProviderConfig } from "../../../api/types";
+import { CopyBox } from "../../../components/CopyButton";
+import { Dialog } from "../../../components/Dialog";
+import { useToast } from "../../../components/Toast";
+import { Badge, Button, Card, ErrorState, Notice, SegmentedControl, Skeleton, StatusPill, TextField } from "../../../components/ui";
+import { useScope, useTenancy } from "../../../tenancy/TenancyProvider";
+import { useEmailSettings } from "../../email/api";
+import { useChannels } from "../../publishing/api";
+import { useCreateAccessToken, type AccessTokenCreated } from "../accessTokensApi";
+import { aiErrorMessage, toModelSpec, type AgentEntry, type CatalogPreset, type ProbeResult, type ProviderCatalog } from "../ai/aiApi";
+import { cleanModels } from "../ai/ModelsEditor";
+import { providersKey } from "../ai/ProvidersTab";
+import {
+  CA_FILE, CLIENT_LABEL, CODEX_CA_ENV, NODE_CA_ENV, TRUST_COMMANDS, caUrl, claudeCodeSnippet, claudeDesktopSnippet, codexConfigSnippet, codexEnvSnippets,
+  mcpUrl, tokenName, tokenPlan, type Client,
+} from "./snippets";
+
+export function ConnectionsPage() {
+  return (
+    <>
+      <p className="muted">Three ways to connect AURA to the AI and accounts you already use. Nothing here asks for your Claude or ChatGPT password.</p>
+      <SubscriptionCard />
+      <BrainCard />
+      <AccountsCard />
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- (a) subscription via MCP */
+function SubscriptionCard() {
+  const scope = useScope();
+  const toast = useToast();
+  const create = useCreateAccessToken(scope);
+  const [result, setResult] = useState<{ client: Client; token: AccessTokenCreated } | null>(null);
+  const connect = (client: Client) => {
+    const plan = tokenPlan(scope.role);
+    create.mutate(
+      { name: tokenName(client), role: plan.role, scopes: plan.scopes, expires_in_days: 90 },
+      { onSuccess: (token) => setResult({ client, token }), onError: (e) => toast.error(errorMessage(e)) },
+    );
+  };
+  const busy = create.isPending ? (create.variables?.name.startsWith(CLIENT_LABEL.codex) ? "codex" : "claude") : null;
+  return (
+    <Card title="Use Claude or ChatGPT with your subscription">
+      <p className="muted">
+        Your own Claude Code, Claude Desktop (Claude Pro or Max) or Codex CLI (ChatGPT Plus or Pro) does the thinking and talks to AURA over MCP. AURA stores the drafts, and
+        everything still goes through approval. AURA never sees your Claude or ChatGPT login.
+      </p>
+      <div className="row">
+        <Button variant="primary" busy={busy === "claude"} disabled={create.isPending} onClick={() => connect("claude-code")}><KeyRound size={16} /> Connect Claude</Button>
+        <Button variant="primary" busy={busy === "codex"} disabled={create.isPending} onClick={() => connect("codex")}><KeyRound size={16} /> Connect ChatGPT (Codex)</Button>
+      </div>
+      <p className="hint">Creates a 90-day access token that can read, research, draft and plan. It cannot approve or publish. Revoke it any time in Access tokens.</p>
+      <Notice tone="info">The claude.ai and chatgpt.com web connectors cannot reach a server on a private network. Use the desktop apps or the command-line tools.</Notice>
+      {result && <ConnectDialog client={result.client} token={result.token.token} onClose={() => setResult(null)} />}
+    </Card>
+  );
+}
+
+function ConnectDialog({ client: initial, token, onClose }: { client: Client; token: string; onClose: () => void }) {
+  const origin = window.location.origin;
+  const url = mcpUrl(origin);
+  const isCodex = initial === "codex";
+  const [client, setClient] = useState<Client>(initial);
+  const env = codexEnvSnippets(token);
+  return (
+    <Dialog open title={isCodex ? "Connect ChatGPT (Codex)" : "Connect Claude"} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+      <div className="form">
+        <Notice tone="warning">Copy this now. The token below is shown once and cannot be viewed again. Treat it like a password.</Notice>
+        {!isCodex && (
+          <SegmentedControl label="Which Claude app" value={client} onChange={setClient} options={[{ value: "claude-code", label: "Claude Code" }, { value: "claude-desktop", label: "Claude Desktop" }]} />
+        )}
+        {client === "claude-code" && (
+          <>
+            <p>Run this once in a terminal, then type <code>/mcp</code> inside Claude Code to check it is connected.</p>
+            <CopyBox label="Claude Code command" value={claudeCodeSnippet(url, token)} multiline />
+          </>
+        )}
+        {client === "claude-desktop" && (
+          <>
+            <p>Needs Node.js. In Claude Desktop open Settings, Developer, Edit Config, put this in <code>claude_desktop_config.json</code> and restart the app.</p>
+            <CopyBox label="Claude Desktop config" value={claudeDesktopSnippet(url, token)} multiline />
+          </>
+        )}
+        {client === "codex" && (
+          <>
+            <p>1. Add this to <code>~/.codex/config.toml</code> (on Windows <code>%USERPROFILE%\.codex\config.toml</code>).</p>
+            <CopyBox label="Codex config" value={codexConfigSnippet(url)} multiline />
+            <p>2. Store the token in an environment variable, then open a new terminal and start <code>codex</code>.</p>
+            <CopyBox label="Windows command (PowerShell)" value={env.windows} />
+            <CopyBox label="macOS and Linux command" value={env.unix} />
+          </>
+        )}
+        <CopyBox label="MCP address" value={url} />
+        <LanCertificate client={client} origin={origin} />
+      </div>
+    </Dialog>
+  );
+}
+
+function LanCertificate({ client, origin }: { client: Client; origin: string }) {
+  const codex = client === "codex";
+  return (
+    <details className="lan-cert">
+      <summary>Running AURA on your own network (self-signed certificate)?</summary>
+      <p>Self-hosted installs use their own certificate authority. Download it once, trust it on the computer that runs {CLIENT_LABEL[client]}, and tell the tool where it is.</p>
+      <p><a className="btn" href={caUrl(origin)} download={CA_FILE}><Download size={14} aria-hidden="true" /> Download certificate</a> <span className="muted small">Public certificate only, no private key.</span></p>
+      <CopyBox label="Trust on Windows (run as administrator)" value={TRUST_COMMANDS.windows} />
+      <CopyBox label="Trust on macOS" value={TRUST_COMMANDS.macos} />
+      <CopyBox label="Trust on Linux" value={TRUST_COMMANDS.linux} />
+      <p className="small muted">{codex ? "Codex (Rust) also accepts" : "Node-based tools (Claude Code, mcp-remote) also accept"}: <code>{codex ? CODEX_CA_ENV("/path/to/" + CA_FILE) : NODE_CA_ENV("/path/to/" + CA_FILE)}</code></p>
+      <p className="small muted">Never turn certificate checking off: your token would be exposed on the network.</p>
+    </details>
+  );
+}
+
+/* ---------------------------------------------------------------- (b) own API brain */
+const BRAINS: { preset: string; label: string; help: string }[] = [
+  { preset: "anthropic", label: "Add Claude API key", help: "Anthropic API key" },
+  { preset: "openai", label: "Add OpenAI API key", help: "OpenAI API key" },
+  { preset: "ollama", label: "Use the free local model (Ollama)", help: "Runs on your own computer" },
+];
+
+function BrainCard() {
+  const { active, isAdmin } = useTenancy();
+  const tenantId = active!.tenant_id;
+  const [adding, setAdding] = useState<string | null>(null);
+  const providers = useQuery({ queryKey: providersKey(tenantId), enabled: isAdmin, queryFn: ({ signal }) => api<ProviderConfig[]>("GET", tenantPath(tenantId, "/ai/providers"), { signal }) });
+  const catalog = useQuery({ queryKey: ["ai-catalog", tenantId], enabled: isAdmin, queryFn: ({ signal }) => api<ProviderCatalog>("GET", tenantPath(tenantId, "/ai/catalog"), { signal }), staleTime: 300_000 });
+  const preset = catalog.data?.presets.find((p) => p.key === adding) ?? null;
+  return (
+    <Card title="Give AURA its own AI brain (API key)">
+      <p className="muted">AURA can also think on its own using an API key. Claude and ChatGPT <em>subscriptions</em> cannot be used this way (the providers&apos; terms forbid it), which is why the card above exists.</p>
+      {!isAdmin ? <Notice tone="info">Only organization owners and admins can add AI keys.</Notice> : (
+        <>
+          {providers.isPending ? <Skeleton lines={1} label="Loading AI providers" /> : providers.isError ? <ErrorState error={providers.error} onRetry={() => void providers.refetch()} /> : (
+            <p aria-live="polite">
+              {providers.data.length === 0 ? <StatusPill tone="warning">No AI brain connected</StatusPill> : providers.data.map((p) => <span key={p.id}><StatusPill tone={p.enabled ? "success" : "neutral"}>{p.display_name}{p.enabled ? "" : " (off)"}</StatusPill>{" "}</span>)}
+            </p>
+          )}
+          <div className="row">
+            {BRAINS.map((b) => <Button key={b.preset} variant="primary" disabled={!catalog.data} onClick={() => setAdding(b.preset)}>{b.label}</Button>)}
+          </div>
+          <p className="hint">Keys are stored encrypted and never shown again. Fine-tune models, routing and cost limits in <Link to="/settings/ai">AI providers and policy</Link>.</p>
+        </>
+      )}
+      {preset && <AddBrainDialog tenantId={tenantId} preset={preset} onClose={() => setAdding(null)} />}
+    </Card>
+  );
+}
+
+type Saved = { name: string; assigned: number; paid: boolean; zeroCost: boolean };
+
+function AddBrainDialog({ tenantId, preset, onClose }: { tenantId: string; preset: CatalogPreset; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [apiKey, setApiKey] = useState("");
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const needsKey = preset.requires_api_key;
+
+  const run = useMutation({
+    mutationFn: async (): Promise<Saved> => {
+      const common = {
+        connector_type: preset.connector_type, display_name: preset.display_name, base_url: preset.base_url, api_key: needsKey ? apiKey.trim() : null,
+        preset_key: preset.key, settings: preset.settings, billing_mode: preset.billing_mode, locality: preset.locality,
+      };
+      const probe = await api<ProbeResult>("POST", tenantPath(tenantId, "/ai/providers/probe"), { body: common, idempotencyKey: crypto.randomUUID() });
+      if (!probe.healthy) throw new Error(probe.detail || "The provider did not accept this key.");
+      const models = cleanModels(preset.models.map(toModelSpec));
+      const created = await api<ProviderConfig>("POST", tenantPath(tenantId, "/ai/providers"), {
+        body: { ...common, credential_ref: null, models, enabled: true }, idempotencyKey: crypto.randomUUID(),
+      });
+      // Make it the default brain for every agent that has no explicit assignment yet.
+      const agents = await api<AgentEntry[]>("GET", tenantPath(tenantId, "/ai/agents"));
+      let assigned = 0;
+      for (const agent of agents.filter((a) => a.assignment === null)) {
+        const model = models.find((m) => agent.required_capabilities.every((c) => m.capabilities.includes(c)));
+        if (!model) continue;
+        try {
+          await api("PUT", tenantPath(tenantId, `/ai/agent-routes/${agent.agent_key}`), {
+            body: { provider_config_id: created.id, model: model.id, fallbacks: [], expected_version: 0 }, idempotencyKey: crypto.randomUUID(),
+          });
+          assigned += 1;
+        } catch {
+          /* policy may refuse a paid brain in zero-cost mode; reported below */
+        }
+      }
+      const policy = await api<AiPolicy>("GET", tenantPath(tenantId, "/ai-policy")).catch(() => null);
+      return { name: created.display_name, assigned, paid: preset.billing_mode !== "local_no_incremental_cost", zeroCost: policy?.zero_cost_mode === true };
+    },
+    onSuccess: (s) => {
+      setApiKey("");
+      setSaved(s);
+      toast.success(`${s.name} connected.`);
+      void qc.invalidateQueries({ queryKey: providersKey(tenantId) });
+      void qc.invalidateQueries({ queryKey: ["ai-agents", tenantId] });
+    },
+  });
+  const submit = (e: FormEvent) => { e.preventDefault(); if (!run.isPending && (!needsKey || apiKey.trim())) run.mutate(); };
+  const title = needsKey ? `Add ${preset.display_name} API key` : `Use ${preset.display_name}`;
+
+  return (
+    <Dialog open title={title} onClose={onClose}
+      footer={saved ? <Button variant="primary" onClick={onClose}>Done</Button> : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="add-brain" busy={run.isPending} disabled={needsKey && !apiKey.trim()}>Test and save</Button></>}>
+      {saved ? (
+        <div className="form">
+          <Notice tone="success">{saved.name} is connected and tested{saved.assigned > 0 ? `, and now the default brain for ${saved.assigned} agent${saved.assigned === 1 ? "" : "s"}.` : "."}</Notice>
+          {saved.paid && saved.zeroCost && <Notice tone="warning">Strict zero-additional-cost mode is on, so paid providers are saved but not used yet. To allow them, open <Link to="/settings/ai">AI providers and policy</Link>, Cost policy.</Notice>}
+        </div>
+      ) : (
+        <form id="add-brain" className="form" onSubmit={submit}>
+          <p className="muted">{preset.description}</p>
+          {needsKey && <TextField label={`${preset.display_name} API key`} type="password" autoComplete="off" spellCheck={false} required value={apiKey} placeholder={preset.key_hint || undefined} onChange={(e) => setApiKey(e.target.value)} hint="Encrypted at rest. Never shown again." />}
+          {!needsKey && <p className="small muted">Ollama must be running and reachable at {preset.base_url}.</p>}
+          {preset.billing_mode !== "local_no_incremental_cost" && <Badge tone="warning">paid API, billed by the provider</Badge>}
+          {run.isError && <Notice tone="danger">{run.error instanceof Error && !("status" in run.error) ? run.error.message : aiErrorMessage(run.error)}</Notice>}
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+/* ---------------------------------------------------------------- (c) publishing accounts and email */
+function AccountsCard() {
+  const scope = useScope();
+  const channels = useChannels(scope);
+  const email = useEmailSettings(scope);
+  const active = channels.data?.filter((c) => c.status === "active") ?? [];
+  const needsAttention = channels.data?.filter((c) => c.status !== "active") ?? [];
+  return (
+    <Card title="Publishing accounts and email">
+      <ul className="plain">
+        <li>
+          <strong>Social accounts</strong>{" "}
+          {channels.isPending ? <Badge>checking</Badge> : channels.isError ? <StatusPill tone="neutral">unavailable to your role</StatusPill> : active.length === 0 ? <StatusPill tone="warning">none connected</StatusPill> : <StatusPill tone="success">{active.length} connected</StatusPill>}
+          {needsAttention.length > 0 && <> <StatusPill tone="danger">{needsAttention.length} need attention</StatusPill></>}{" "}
+          <Link to="/settings/channels">{active.length === 0 ? "Connect" : "Manage"}</Link>
+        </li>
+        <li>
+          <strong>Email sending</strong>{" "}
+          {email.isPending ? <Badge>checking</Badge> : email.isError ? <StatusPill tone="neutral">unavailable to your role</StatusPill> : email.data.configured ? <StatusPill tone="success">configured</StatusPill> : <StatusPill tone="warning">not set up</StatusPill>}{" "}
+          <Link to="/settings/email">{email.data?.configured ? "Manage" : "Set up"}</Link>
+        </li>
+      </ul>
+    </Card>
+  );
+}

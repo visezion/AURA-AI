@@ -271,3 +271,15 @@ def test_cycle_handler_is_registered_with_bounded_attempts() -> None:
 
     spec = HANDLERS["campaign.cycle"]
     assert spec.max_attempts == 2
+
+
+def test_automation_cycles_route_is_registered_authenticated_and_bounded() -> None:
+    from fastapi.testclient import TestClient
+
+    base = "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/automation/cycles"
+    operation = app.openapi()["paths"][base]["get"]
+    params = {p["name"]: p for p in operation["parameters"]}
+    assert {"campaign_id", "outcome", "limit", "cursor"} <= set(params)
+    assert params["limit"]["schema"]["maximum"] == 100
+    url = f"/api/v1/tenants/{uuid4()}/workspaces/{uuid4()}/automation/cycles"
+    assert TestClient(app).get(url).status_code == 401

@@ -4,17 +4,17 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.agents.jobs  # noqa: F401 - registers the agent.run handler
 from app.api.deps import IdempotencyKey, Identity
-from app.campaigns import service
+from app.campaigns import automation, service
 from app.core.authorization import AuthorizationDeniedError
 from app.core.database import get_database_session
 from app.core.entitlements import IdempotencyConflictError
-from app.core.pagination import InvalidCursorError
+from app.core.pagination import InvalidCursorError, set_next_cursor
 
 router = APIRouter(prefix="/tenants/{tenant_id}/workspaces/{workspace_id}", tags=["campaigns"])
 SessionDep = Annotated[AsyncSession, Depends(get_database_session)]
@@ -77,6 +77,17 @@ class AutomationBody(BaseModel):
     daily_cap_per_channel: int = Field(ge=0, le=20)
     allowed_channels: list[Channel] = Field(default_factory=list, max_length=5)
     version: int = Field(ge=1)
+
+
+class AutomationCycleView(BaseModel):
+    id: UUID
+    campaign_id: UUID
+    campaign_name: str
+    cycle_key: str
+    outcome: Literal["completed", "skipped", "failed", "paused"]
+    summary: dict
+    reasoning: list
+    created_at: datetime
 
 
 async def _guard(awaitable):
@@ -281,3 +292,25 @@ async def get_performance(
     return await _guard(
         service.get_performance(session, identity, tenant_id, workspace_id, campaign_id)
     )
+
+
+@router.get("/automation/cycles", response_model=list[AutomationCycleView])
+async def list_automation_cycles(
+    tenant_id: UUID,
+    workspace_id: UUID,
+    identity: Identity,
+    session: SessionDep,
+    response: Response,
+    campaign_id: UUID | None = None,
+    outcome: Annotated[Literal["completed", "skipped", "failed", "paused"] | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    cursor: Annotated[str | None, Query(max_length=300)] = None,
+) -> list[dict]:
+    page = await _guard(
+        automation.list_cycles(
+            session, identity, tenant_id, workspace_id, campaign_id=campaign_id,
+            outcome=outcome, limit=limit, cursor=cursor,
+        )
+    )  # fmt: skip
+    set_next_cursor(response, page)
+    return page

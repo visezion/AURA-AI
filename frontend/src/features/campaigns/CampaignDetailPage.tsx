@@ -8,14 +8,14 @@ import { Dialog } from "../../components/Dialog";
 import { Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
 import { UsageBar } from "../../components/charts";
-import { Badge, Button, Card, EmptyState, ErrorState, formatDate, Notice, PageHeader, Skeleton, TextField } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, formatDate, Notice, PageHeader, Skeleton, Switch, TextField } from "../../components/ui";
 import { useScope, useTenancy } from "../../tenancy/TenancyProvider";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAgentRun } from "../content/api";
 import { canWriteContent, localToUtcIso, runCodeMessage } from "../content/logic";
 import { useProducts } from "../products/api";
 import { CampaignFormDialog } from "./CampaignsPage";
-import { campaignKeys, CAMPAIGN_CHANNELS, isEditableStatus, STATUS_TONE, useCampaign, useCampaignTransition, usePerformance, useRequestStrategy, useSaveAutomation, useSlotAction, useUpdateCampaign, type Autonomy, type CampaignChannel, type CampaignDetail, type Slot, type SlotStatus } from "./api";
+import { campaignKeys, CAMPAIGN_CHANNELS, isEditableStatus, STATUS_TONE, useCampaign, useCampaignTransition, usePerformance, useRequestStrategy, useSaveAutomation, useSlotAction, useUpdateCampaign, useCycles, type Autonomy, type CampaignChannel, type CampaignDetail, type Slot, type SlotStatus } from "./api";
 
 type TabKey = "overview" | "plan" | "automation" | "performance";
 const SLOT_TONE: Record<SlotStatus, "neutral" | "success" | "warning" | "danger" | "info"> = { planned: "neutral", drafted: "info", approved: "success", scheduled: "info", published: "success", skipped: "warning" };
@@ -72,7 +72,7 @@ function Detail({ campaign }: { campaign: CampaignDetail }) {
       {campaign.status === "paused" && campaign.paused_reason && (
         <Notice tone="warning">Paused: {campaign.paused_reason === "manual" ? "paused manually" : `${campaign.paused_reason.replace(/_/g, " ")} (automatic safeguard)`}. Review the plan and automation settings, then activate again.</Notice>
       )}
-      <Tabs label="Campaign sections" idPrefix="campaign" value={tab} onChange={setTab} tabs={[{ key: "overview", label: "Overview" }, { key: "plan", label: "Plan" }, { key: "automation", label: "Automation" }, { key: "performance", label: "Performance" }]}>
+      <Tabs label="Campaign sections" idPrefix="campaign" value={tab} onChange={setTab} tabs={[{ key: "overview", label: "Overview" }, { key: "plan", label: "Plan" }, { key: "automation", label: "Autopilot" }, { key: "performance", label: "Performance" }]}>
         {tab === "overview" && <Overview campaign={campaign} canWrite={canWrite} canEdit={canEdit} />}
         {tab === "plan" && <PlanTab campaign={campaign} canWrite={canWrite} />}
         {tab === "automation" && <AutomationTab campaign={campaign} canWrite={canWrite} />}
@@ -238,11 +238,16 @@ function RescheduleDialog({ slot, campaign, busy, error, onClose, onSubmit }: { 
   );
 }
 
-const LEVELS: { key: Autonomy; title: string; text: string }[] = [
-  { key: "manual", title: "Manual", text: "AURA drafts nothing on its own. You create content yourself; the plan is only a guide." },
-  { key: "assisted", title: "Assisted (default)", text: "AURA drafts content for planned slots and submits it for review. A person approves every draft before it is scheduled." },
-  { key: "autopilot", title: "Autopilot", text: "AURA drafts, approves and schedules posts without a human review, but only inside the safeguards below. Owners and admins only." },
-];
+type Mode = "ask" | "auto";
+
+const OUTCOME_TONE: Record<string, "neutral" | "success" | "warning" | "danger" | "info"> = { completed: "success", skipped: "neutral", failed: "danger", paused: "warning" };
+
+/** One-line, human description of a cycle summary counter set. */
+export function cycleLine(summary: Record<string, unknown>): string {
+  const labels: [string, string][] = [["drafted", "drafted"], ["submitted", "sent for approval"], ["auto_approved", "auto-approved"], ["scheduled", "scheduled"], ["published", "published"], ["failures", "failed"], ["qa_failed", "failed quality checks"]];
+  const parts = labels.flatMap(([key, text]) => (typeof summary[key] === "number" && (summary[key] as number) > 0 ? [`${summary[key]} ${text}`] : []));
+  return parts.length ? parts.join(", ") : "Nothing needed doing";
+}
 
 function AutomationTab({ campaign, canWrite }: { campaign: CampaignDetail; canWrite: boolean }) {
   const scope = useScope();
@@ -250,72 +255,83 @@ function AutomationTab({ campaign, canWrite }: { campaign: CampaignDetail; canWr
   const toast = useToast();
   const policy = campaign.automation;
   const save = useSaveAutomation(scope, campaign.id);
-  const [level, setLevel] = useState<Autonomy>(policy.autonomy_level);
+  const cycles = useCycles(scope, campaign.id);
+  const [on, setOn] = useState(policy.autonomy_level !== "manual");
+  const [mode, setMode] = useState<Mode>(policy.autonomy_level === "autopilot" ? "auto" : "ask");
   const [cap, setCap] = useState(String(policy.daily_cap_per_channel));
   const [allowed, setAllowed] = useState<CampaignChannel[]>(policy.allowed_channels);
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const dirty = level !== policy.autonomy_level || Number(cap) !== policy.daily_cap_per_channel || allowed.join() !== policy.allowed_channels.join();
+  const level: Autonomy = !on ? "manual" : mode === "auto" ? "autopilot" : "assisted";
+  const dirty = level !== policy.autonomy_level || (level === "autopilot" && (Number(cap) !== policy.daily_cap_per_channel || allowed.join() !== policy.allowed_channels.join()));
   const channelsForAutopilot = CAMPAIGN_CHANNELS.filter((c) => campaign.channels.includes(c));
 
   const doSave = () =>
-    save.mutate({ autonomy_level: level, daily_cap_per_channel: Number(cap), allowed_channels: allowed, version: policy.version }, { onSuccess: () => { toast.success("Automation settings saved."); setConfirming(false); } });
+    save.mutate({ autonomy_level: level, daily_cap_per_channel: Number(cap), allowed_channels: allowed, version: policy.version }, { onSuccess: () => { toast.success("Autopilot settings saved."); setConfirming(false); } });
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const n = Number(cap);
-    if (!Number.isInteger(n) || n < 0 || n > 20) return setProblem("The daily cap must be a whole number from 0 to 20.");
+    if (!Number.isInteger(n) || n < 0 || n > 20) return setProblem("The daily limit must be a whole number from 0 to 20.");
     setProblem(null);
     if (level === "autopilot" && policy.autonomy_level !== "autopilot") setConfirming(true);
     else doSave();
   };
+  const chooseAuto = () => { setMode("auto"); if (allowed.length === 0) setAllowed(channelsForAutopilot.filter((c) => c === "mastodon" || c === "bluesky")); };
 
   return (
-    <Card title="Automation">
-      <form className="form" onSubmit={submit} noValidate>
-        <fieldset className="choice-grid" disabled={!canWrite}>
-          <legend className="sr-only">Autonomy level</legend>
-          {LEVELS.map((l) => {
-            const blocked = l.key === "autopilot" && !isAdmin;
-            return (
-              <label key={l.key} className="choice">
-                <span><input type="radio" name="autonomy" value={l.key} checked={level === l.key} disabled={blocked} onChange={() => setLevel(l.key)} /> <strong>{l.title}</strong></span>
-                <span className="small muted">{l.text}</span>
-                {blocked && <span className="small">Only owners and admins can enable autopilot.</span>}
+    <>
+      <Card title="Autopilot">
+        <form className="form" onSubmit={submit} noValidate>
+          <Switch label="Autopilot" checked={on} disabled={!canWrite || (policy.autonomy_level === "autopilot" && !isAdmin)} onChange={(e) => setOn(e.target.checked)} />
+          <p className="small muted">{on ? `AURA drafts content for the plan on its own, about every ${campaign.cycle_interval_minutes ?? 60} minutes while the campaign is active.` : "AURA drafts nothing on its own. You create content yourself; the plan is only a guide."}</p>
+          {on && (
+            <fieldset className="choice-grid" disabled={!canWrite}>
+              <legend className="sr-only">What happens to finished drafts</legend>
+              <label className="choice">
+                <span><input type="radio" name="mode" checked={mode === "ask"} onChange={() => setMode("ask")} /> <strong>Ask me before publishing</strong></span>
+                <span className="small muted">Drafts wait in &ldquo;Needs your approval&rdquo;. Nothing goes out until you approve it.</span>
               </label>
-            );
-          })}
-        </fieldset>
-        {level === "autopilot" && (
-          <Notice tone="warning">
-            <strong>What autopilot does.</strong> On each cycle AURA approves its own drafts as the system on behalf of the person who enabled it, then schedules them. Safeguards that always apply:
-            <ul className="plain left">
-              <li>A draft is auto-approved only if its quality checks pass and every factual claim is supported by your knowledge base.</li>
-              <li>Only channels on the allowed list below are auto-approved. With none selected, autopilot approves nothing.</li>
-              <li>No more than the daily cap of posts per channel per day. A cap of 0 blocks auto-approval.</li>
-              <li>The campaign pauses itself after {policy.max_consecutive_failures} consecutive failures or {policy.qa_fail_threshold} quality-check failures.</li>
-              <li>Emergency stops for AI or publishing halt drafting and scheduling immediately; unknown stop state counts as stopped.</li>
-              <li>Every decision is written to the audit log with the accountable user.</li>
-            </ul>
-          </Notice>
-        )}
-        <TextField label="Daily cap per channel" type="number" min={0} max={20} value={cap} onChange={(e) => setCap(e.target.value)} disabled={!canWrite} hint="Maximum auto-approved posts per channel per day (0 to 20). Applies to autopilot." error={problem} />
-        <fieldset className="field" disabled={!canWrite}>
-          <legend>Allowed channels for autopilot</legend>
-          <div className="checks">
-            {channelsForAutopilot.map((c) => (
-              <label key={c} className="check"><input type="checkbox" checked={allowed.includes(c)} onChange={() => setAllowed((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]))} /> {c}</label>
+              <label className="choice">
+                <span><input type="radio" name="mode" checked={mode === "auto"} disabled={!isAdmin} onChange={chooseAuto} /> <strong>Publish automatically within limits</strong></span>
+                <span className="small muted">Drafts that pass quality checks and are backed by your knowledge base are approved and scheduled for you.</span>
+                {!isAdmin && <span className="small">Only owners and admins can turn this on.</span>}
+              </label>
+            </fieldset>
+          )}
+          {on && mode === "auto" && (
+            <>
+              <TextField label="Most posts per channel per day" type="number" min={0} max={20} value={cap} onChange={(e) => setCap(e.target.value)} disabled={!canWrite} hint="0 to 20. At 0 nothing is auto-approved." error={problem} />
+              <fieldset className="field" disabled={!canWrite}>
+                <legend>Channels it may publish to</legend>
+                <div className="checks">
+                  {channelsForAutopilot.map((c) => (
+                    <label key={c} className="check"><input type="checkbox" checked={allowed.includes(c)} onChange={() => setAllowed((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]))} /> {c}</label>
+                  ))}
+                </div>
+              </fieldset>
+              <p className="small muted">It pauses itself after {policy.max_consecutive_failures} failures in a row or {policy.qa_fail_threshold} failed quality checks, and stops at once when an emergency stop is on. Every decision is in the audit log.</p>
+            </>
+          )}
+          {save.isError && !confirming && <Notice tone="danger">{errorMessage(save.error)}</Notice>}
+          {canWrite && <div><Button variant="primary" type="submit" busy={save.isPending && !confirming} disabled={!dirty}>Save</Button></div>}
+        </form>
+        <ConfirmDialog open={confirming} title="Publish automatically?" confirmLabel="Turn on" danger busy={save.isPending} error={save.error} onConfirm={doSave} onClose={() => { setConfirming(false); save.reset(); }}>
+          <p>You become the accountable person for what autopilot approves. Posts on {allowed.length ? allowed.join(", ") : "no channels (nothing will be auto-approved)"} may go out without your review, up to {cap} per channel per day.</p>
+        </ConfirmDialog>
+      </Card>
+      <Card title="Runs">
+        <p className="small muted">Last run: {campaign.last_cycle_at ? formatDate(campaign.last_cycle_at) : "never"}. Next run: {campaign.status === "active" ? (campaign.next_cycle_at ? formatDate(campaign.next_cycle_at) : "soon") : "when the campaign is active"}.</p>
+        {cycles.isPending ? <Skeleton lines={2} label="Loading runs" /> : cycles.isError ? <ErrorState error={cycles.error} onRetry={() => void cycles.refetch()} title="Could not load runs" /> : cycles.data.items.length === 0 ? (
+          <p className="muted">No runs yet.</p>
+        ) : (
+          <ul className="plain">
+            {cycles.data.items.map((c) => (
+              <li key={c.id}><Badge tone={OUTCOME_TONE[c.outcome] ?? "neutral"}>{c.outcome}</Badge> {formatDate(c.created_at)} - {cycleLine(c.summary)}</li>
             ))}
-          </div>
-        </fieldset>
-        <p className="small muted">The cycle looks {policy.lookahead_days} days ahead. Automated scheduling works for Mastodon and Bluesky; other channels wait for you.</p>
-        {save.isError && !confirming && <Notice tone="danger">{errorMessage(save.error)}</Notice>}
-        {level === "autopilot" && !isAdmin && <p className="small muted">Only owners and admins can change autopilot settings.</p>}
-        {canWrite && <div><Button variant="primary" type="submit" busy={save.isPending && !confirming} disabled={!dirty || (level === "autopilot" && !isAdmin)}>Save automation settings</Button></div>}
-      </form>
-      <ConfirmDialog open={confirming} title="Enable autopilot" confirmLabel="Enable autopilot" danger busy={save.isPending} error={save.error} onConfirm={doSave} onClose={() => { setConfirming(false); save.reset(); }}>
-        <p>You will become the accountable user for everything autopilot approves on this campaign. Posts on {allowed.length ? allowed.join(", ") : "no channels (nothing will be auto-approved)"} may be published without a human review, up to {cap} per channel per day.</p>
-      </ConfirmDialog>
-    </Card>
+          </ul>
+        )}
+      </Card>
+    </>
   );
 }
 

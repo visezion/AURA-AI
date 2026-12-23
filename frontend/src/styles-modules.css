@@ -133,3 +133,10 @@ details > summary { cursor: pointer; min-height: 32px; display: flex; align-item
 .menu-pop .seg { justify-self: start; }
 [role="dialog"] .plain .chip-link { width: 100%; }
 .empty.glass { border-radius: var(--r-xl); margin: 2rem auto; max-width: 560px; padding: 2.5rem 1.5rem; }
+
+.lan-cert { margin-top: 0.5rem; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--glass-soft); }
+.lan-cert summary { cursor: pointer; font-weight: 600; }
+.lan-cert .copybox { margin-top: 0.6rem; }
+
+.approval-row { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 0.55rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.approval-row p { margin: 0.2rem 0; }

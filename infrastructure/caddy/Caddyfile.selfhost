@@ -42,6 +42,19 @@
 		}
 		respond @kc_admin 403
 
+		# Public root CA certificate (never the key) so LAN clients and desktop AI tools can trust
+		# this server once. Caddy stores it at /data/caddy/pki/authorities/local/root.crt. The file
+		# is reachable only as /aura-root-ca.crt: a direct /root.crt is refused before the rewrite.
+		@rootca_direct path /root.crt
+		respond @rootca_direct 404
+		@rootca path /aura-root-ca.crt
+		header @rootca Content-Type application/x-x509-ca-cert
+		header @rootca Content-Disposition "attachment; filename=aura-root-ca.crt"
+		rewrite @rootca /root.crt
+		file_server /root.crt {
+			root /data/caddy/pki/authorities/local
+		}
+
 		@keycloak path /auth/*
 		reverse_proxy @keycloak keycloak:8080 {
 			# Caddy sets X-Forwarded-Proto/Host and overwrites client-supplied X-Forwarded-For.

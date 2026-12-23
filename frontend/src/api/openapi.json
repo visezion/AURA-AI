@@ -660,6 +660,65 @@
     "title": "AutomationBody",
     "type": "object"
    },
+   "AutomationCycleView": {
+    "properties": {
+     "campaign_id": {
+      "format": "uuid",
+      "title": "Campaign Id",
+      "type": "string"
+     },
+     "campaign_name": {
+      "title": "Campaign Name",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "cycle_key": {
+      "title": "Cycle Key",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "outcome": {
+      "enum": [
+       "completed",
+       "skipped",
+       "failed",
+       "paused"
+      ],
+      "title": "Outcome",
+      "type": "string"
+     },
+     "reasoning": {
+      "items": {},
+      "title": "Reasoning",
+      "type": "array"
+     },
+     "summary": {
+      "additionalProperties": true,
+      "title": "Summary",
+      "type": "object"
+     }
+    },
+    "required": [
+     "id",
+     "campaign_id",
+     "campaign_name",
+     "cycle_key",
+     "outcome",
+     "summary",
+     "reasoning",
+     "created_at"
+    ],
+    "title": "AutomationCycleView",
+    "type": "object"
+   },
    "BillingMode": {
     "enum": [
      "local_no_incremental_cost",
@@ -13268,6 +13327,131 @@
     "summary": "Archive Workspace",
     "tags": [
      "workspaces"
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenant_id}/workspaces/{workspace_id}/automation/cycles": {
+   "get": {
+    "operationId": "list_automation_cycles_api_v1_tenants__tenant_id__workspaces__workspace_id__automation_cycles_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tenant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Tenant Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "workspace_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Workspace Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "campaign_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Campaign Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "outcome",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "completed",
+          "skipped",
+          "failed",
+          "paused"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Outcome"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 300,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AutomationCycleView"
+         },
+         "title": "Response List Automation Cycles Api V1 Tenants  Tenant Id  Workspaces  Workspace Id  Automation Cycles Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Automation Cycles",
+    "tags": [
+     "campaigns"
     ]
    }
   },
