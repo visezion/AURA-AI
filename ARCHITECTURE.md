@@ -116,17 +116,21 @@ request → policy and data-egress check → candidate capability filter → zer
 
 | Component | Responsibility | Status |
 |---|---|---|
-| Connector registry | Versioned provider adapters and capability discovery | Planned |
-| Routing policy engine | Primary/secondary/fallback rules and per-agent assignments | Planned |
-| Model selector | Complexity, capability, quality, privacy, latency and cost scoring | Planned |
-| Budget guard | Estimate, reserve and reconcile usage; enforce hard limits | Planned |
-| Privacy guard | Classify/redact content and enforce provider-specific egress rules | Planned |
-| Credential broker | Return short-lived use authorization without exposing secrets to agents | Planned |
+Implementation lives in `backend/app/gateway/` (exact schemas, weights and conformance checklist: `docs/AI_GATEWAY.md`, ADR-017). Status below is "Implemented (unit-tested)" until live PostgreSQL/Ollama evidence is recorded in `TESTING.md`.
+
+| Component | Responsibility | Status |
+|---|---|---|
+| Connector registry | Versioned provider adapters and capability discovery | Implemented: ollama, openai_compatible, anthropic, fake |
+| Routing policy engine | Primary/secondary/fallback rules and per-agent assignments | Implemented: gates, deterministic scoring, per-agent pin restriction |
+| Model selector | Complexity, capability, quality, privacy, latency and cost scoring | Implemented: quality/latency/cost weights `2026.12-v1` (no complexity model yet) |
+| Budget guard | Estimate, reserve and reconcile usage; enforce hard limits | Implemented: `ai.requests.monthly` reserve/commit/release; zero-cost spend gate; no token-level budgets yet |
+| Privacy guard | Classify/redact content and enforce provider-specific egress rules | Implemented: secret redaction, optional email redaction, restricted-local rule; no automatic classification |
+| Credential broker | Return short-lived use authorization without exposing secrets to agents | Implemented: `env:` scheme in an allow-listed namespace only |
 | Queue and limiter | Fair queuing, concurrency, quotas and provider backpressure | Planned |
-| Resilience controller | Bounded retries, circuit breakers and failover | Planned |
-| Health monitor | Connector, credential and model availability probes | Planned |
-| Evaluator | Task-specific quality, reliability, latency and cost signals | Planned |
-| Usage/audit ledger | Privacy-aware request metadata, decisions, usage and outcomes | Planned |
+| Resilience controller | Bounded retries, circuit breakers and failover | Implemented: bounded retry, Valkey circuit breaker, failover |
+| Health monitor | Connector, credential and model availability probes | Partial: on-demand probe endpoint; no scheduler |
+| Evaluator | Task-specific quality, reliability, latency and cost signals | Partial: success-ratio and latency history from the ledger |
+| Usage/audit ledger | Privacy-aware request metadata, decisions, usage and outcomes | Implemented: `ai_requests` (metadata only) plus `audit_events` |
 
 ### Standard connector contract
 

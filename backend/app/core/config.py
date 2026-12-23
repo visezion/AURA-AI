@@ -50,6 +50,16 @@ class Settings(BaseSettings):
     browser_session_cookie_secure: bool | None = None
     browser_login_rate_limit: int = Field(default=20, ge=1, le=10000)
     browser_login_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
+    ai_allow_private_provider_hosts: bool | None = None
+    ai_allow_fake_connector: bool | None = None
+    ai_credential_env_prefixes: list[str] = Field(default_factory=lambda: ["AURA_AI_KEY_"])
+    ai_connect_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+    ai_request_timeout_seconds: float = Field(default=120.0, gt=0, le=900)
+    ai_max_retries: int = Field(default=2, ge=0, le=5)
+    ai_max_failover_providers: int = Field(default=3, ge=1, le=10)
+    ai_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)
+    ai_circuit_open_seconds: int = Field(default=30, ge=1, le=3600)
+    ai_allowance_max_age_seconds: int = Field(default=3600, ge=60, le=604800)
     cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
@@ -57,6 +67,18 @@ class Settings(BaseSettings):
             "http://localhost:8080",
         ]
     )
+
+    @property
+    def ai_private_hosts_allowed(self) -> bool:
+        if self.ai_allow_private_provider_hosts is not None:
+            return self.ai_allow_private_provider_hosts
+        return self.deployment_model is not DeploymentModel.CLOUD_SAAS
+
+    @property
+    def ai_fake_connector_allowed(self) -> bool:
+        if self.ai_allow_fake_connector is not None:
+            return self.ai_allow_fake_connector
+        return self.environment != "production"
 
     @model_validator(mode="after")
     def validate_oidc_configuration(self) -> Settings:

@@ -1,0 +1,129 @@
+"""Ollama connector: local, no incremental cost. Host comes from the provider record."""
+
+import json
+import time
+from collections.abc import AsyncIterator
+from typing import Any
+
+from app.gateway.connectors.base import (
+    ConnectorCall,
+    ConnectorOutput,
+    HealthReport,
+    HttpConnectorBase,
+    ProviderTarget,
+    StreamChunk,
+    monotonic_ms,
+    parse_json,
+)
+from app.gateway.contracts import (
+    AuthMode,
+    BillingMode,
+    Capability,
+    ConnectorManifest,
+    DataClassification,
+    ErrorKind,
+    GatewayError,
+    Locality,
+    ModelSpec,
+    Usage,
+)
+
+# Ollama does not report context size from /api/tags; discovery uses a conservative default
+# that operators may raise by editing the provider's model list.
+DEFAULT_CONTEXT_TOKENS = 4096
+
+MANIFEST = ConnectorManifest(
+    connector_type="ollama",
+    display_name="Ollama (local)",
+    auth_modes=(AuthMode.NONE,),
+    billing_modes_supported=(BillingMode.LOCAL_NO_INCREMENTAL_COST,),
+    default_billing_mode=BillingMode.LOCAL_NO_INCREMENTAL_COST,
+    default_locality=Locality.LOCAL,
+    data_handling_classes=tuple(DataClassification),
+    supports_usage_reporting=True,
+    supports_streaming=True,
+    supports_model_discovery=True,
+    requires_credential=False,
+)
+
+
+class OllamaConnector(HttpConnectorBase):
+    manifest = MANIFEST
+
+    async def discover_models(self, target: ProviderTarget) -> tuple[ModelSpec, ...]:
+        response = await self._request("GET", f"{self._base(target)}/api/tags", short=True)
+        payload = parse_json(response)
+        names = [m.get("name") for m in payload.get("models", []) if isinstance(m, dict)]
+        return tuple(
+            ModelSpec(
+                id=name,
+                context_tokens=DEFAULT_CONTEXT_TOKENS,
+                capabilities=(Capability.TEXT, Capability.STREAMING, Capability.JSON_OUTPUT),
+            )
+            for name in names
+            if isinstance(name, str) and name
+        )
+
+    async def health(self, target: ProviderTarget) -> HealthReport:
+        started = time.perf_counter()
+        try:
+            models = await self.discover_models(target)
+        except GatewayError as error:
+            return HealthReport(False, monotonic_ms(started), error.message)
+        return HealthReport(True, monotonic_ms(started), f"{len(models)} models", models)
+
+    def _body(self, call: ConnectorCall, *, stream: bool) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "model": call.model,
+            "messages": [{"role": m.role, "content": m.content} for m in call.messages],
+            "stream": stream,
+            "options": {
+                "temperature": call.temperature,
+                "num_predict": call.max_output_tokens,
+            },
+        }
+        if call.json_output:
+            body["format"] = "json"
+        return body
+
+    async def generate(self, target: ProviderTarget, call: ConnectorCall) -> ConnectorOutput:
+        response = await self._request(
+            "POST", f"{self._base(target)}/api/chat", json_body=self._body(call, stream=False)
+        )
+        payload = parse_json(response)
+        message = payload.get("message") if isinstance(payload, dict) else None
+        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+            raise GatewayError(ErrorKind.TRANSIENT, "provider_malformed_response")
+        return ConnectorOutput(
+            text=message["content"],
+            usage=_usage(payload),
+            finish_reason=payload.get("done_reason"),
+            usage_reported="eval_count" in payload,
+        )
+
+    async def stream(
+        self, target: ProviderTarget, call: ConnectorCall
+    ) -> AsyncIterator[StreamChunk]:
+        url = f"{self._base(target)}/api/chat"
+        async for line in self._stream_lines(
+            "POST", url, headers=None, json_body=self._body(call, stream=True)
+        ):
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise GatewayError(ErrorKind.TRANSIENT, "provider_malformed_response") from exc
+            if event.get("error"):
+                raise GatewayError(ErrorKind.TRANSIENT, "provider_stream_error")
+            content = (event.get("message") or {}).get("content", "")
+            if event.get("done"):
+                yield StreamChunk(text=content, usage=_usage(event), done=True)
+                return
+            if content:
+                yield StreamChunk(text=content)
+
+
+def _usage(payload: dict[str, Any]) -> Usage:
+    return Usage(
+        input_tokens=int(payload.get("prompt_eval_count") or 0),
+        output_tokens=int(payload.get("eval_count") or 0),
+    )

@@ -78,6 +78,12 @@ Status date: 2026-12-22
 - Status: Accepted
 - Decision: OAuth subscription access, API credentials and workload identities are separate connector modes with separate telemetry and revocation. Browser sessions are never collected.
 
+### ADR-017 — Exact AI Gateway schemas and score weights
+
+- Status: Accepted (contract version 1.0, routing policy version `2026.12-v1`)
+- Decision: The normative schemas, error taxonomy, gate order, scoring weights and connector conformance checklist are defined in `docs/AI_GATEWAY.md` and implemented in `backend/app/gateway/`. Weight sets and the contract are versioned; any change bumps `ROUTING_POLICY_VERSION` or `CONTRACT_VERSION` and is recorded in the route explanation of every request.
+- Consequence: Subscription-OAuth routes (ChatGPT/Claude plans) and AEGIS remain unimplemented extension points; zero-additional-cost mode admits only local capacity or freshly verified prepaid allowance.
+
 ### ADR-018 — SaaS-first multi-tenancy
 
 - Status: Accepted
@@ -118,6 +124,5 @@ Status date: 2026-12-22
 | ADR-014 | Production secret backend | Select before live integration credentials |
 | ADR-015 | Object storage implementation | Select S3-compatible backend before media/document persistence; ADR-022 defines its contract |
 | ADR-016 | Reverse proxy and certificate automation | Select before staging internet exposure |
-| ADR-017 | Exact AI Gateway schemas and score weights | Complete under AURA-008 |
 | ADR-025 | Feature flag implementation | Select self-hostable backend before profile-specific features |
 

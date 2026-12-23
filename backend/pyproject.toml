@@ -11,3 +11,6 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B", "ASYNC", "S"]
 ignore = ["S101"]
 
+
+[tool.ruff.lint.per-file-ignores]
+"app/gateway/service.py" = ["S608"]  # constant column list interpolation only; values are bound
