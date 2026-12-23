@@ -30,9 +30,14 @@ from app.gateway.contracts import (
     Usage,
 )
 
-# Ollama does not report context size from /api/tags; discovery uses a conservative default
-# that operators may raise by editing the provider's model list.
+# /api/tags carries no context size; discovery asks /api/show per model and falls back to this
+# conservative default when the runtime does not say. Operators may edit the model list.
 DEFAULT_CONTEXT_TOKENS = 4096
+# The router passes the window as num_ctx, which Ollama allocates up front (KV cache), so a
+# model's advertised maximum (often 32K-128K) is capped to keep memory bounded on small hosts.
+MAX_DISCOVERED_CONTEXT_TOKENS = 16_384
+# Bounds the extra /api/show calls one discovery makes.
+MAX_SHOW_LOOKUPS = 20
 
 MANIFEST = ConnectorManifest(
     connector_type="ollama",
@@ -56,15 +61,38 @@ class OllamaConnector(HttpConnectorBase):
         response = await self._request("GET", f"{self._base(target)}/api/tags", short=True)
         payload = parse_json(response)
         names = [m.get("name") for m in payload.get("models", []) if isinstance(m, dict)]
-        return tuple(
-            ModelSpec(
-                id=name,
-                context_tokens=DEFAULT_CONTEXT_TOKENS,
-                capabilities=_capabilities_for(name),
+        specs = []
+        lookups = 0
+        for name in names:
+            if not isinstance(name, str) or not name:
+                continue
+            capabilities = _capabilities_for(name)
+            context = DEFAULT_CONTEXT_TOKENS
+            if Capability.TEXT in capabilities and lookups < MAX_SHOW_LOOKUPS:
+                lookups += 1
+                context = await self._context_tokens(target, name)
+            specs.append(ModelSpec(id=name, context_tokens=context, capabilities=capabilities))
+        return tuple(specs)
+
+    async def _context_tokens(self, target: ProviderTarget, name: str) -> int:
+        """The model's own context length from /api/show, capped; the default when unknown."""
+        try:
+            response = await self._request(
+                "POST", f"{self._base(target)}/api/show", json_body={"model": name}, short=True
             )
-            for name in names
-            if isinstance(name, str) and name
-        )
+            info = parse_json(response).get("model_info")
+        except (GatewayError, AttributeError):
+            return DEFAULT_CONTEXT_TOKENS
+        if not isinstance(info, dict):
+            return DEFAULT_CONTEXT_TOKENS
+        lengths = [
+            v
+            for k, v in info.items()
+            if isinstance(k, str) and k.endswith(".context_length") and isinstance(v, int)
+        ]
+        if not lengths or lengths[0] <= 0:
+            return DEFAULT_CONTEXT_TOKENS
+        return min(lengths[0], MAX_DISCOVERED_CONTEXT_TOKENS)
 
     async def health(self, target: ProviderTarget) -> HealthReport:
         started = time.perf_counter()

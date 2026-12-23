@@ -371,6 +371,8 @@ async def test_ollama_discovery_chat_json_mode_usage_and_health() -> None:
         seen.append(req)
         if req.url.path == "/api/tags":
             return httpx.Response(200, json={"models": [{"name": "llama3:8b"}]})
+        if req.url.path == "/api/show":
+            return httpx.Response(200, json={"model_info": {"llama.context_length": 8192}})
         body = json.loads(req.content)
         assert body["stream"] is False and body["format"] == "json"
         assert body["options"]["num_predict"] == 64
@@ -392,9 +394,37 @@ async def test_ollama_discovery_chat_json_mode_usage_and_health() -> None:
     await client.aclose()
 
     assert [m.id for m in models] == ["llama3:8b"]
+    assert models[0].context_tokens == 8192  # read from /api/show, not the 4096 fallback
     assert output.usage == Usage(input_tokens=11, output_tokens=7)
     assert report.healthy and report.models
     assert all(r.url.host == "provider.test" for r in seen)
+
+
+async def test_ollama_discovery_caps_large_windows_and_falls_back_when_unknown() -> None:
+    shows: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/tags":
+            names = ["qwen2.5:3b", "tiny:1b", "mystery:7b", "nomic-embed-text:latest"]
+            return httpx.Response(200, json={"models": [{"name": n} for n in names]})
+        assert req.url.path == "/api/show"
+        name = json.loads(req.content)["model"]
+        shows.append(name)
+        if name == "qwen2.5:3b":
+            return httpx.Response(200, json={"model_info": {"qwen2.context_length": 32768}})
+        if name == "tiny:1b":
+            return httpx.Response(200, json={"model_info": {"llama.context_length": 2048}})
+        return httpx.Response(404, json={"error": "not found"})
+
+    registry, client = registry_for(handler)
+    models = await registry.get("ollama").discover_models(target("ollama"))
+    await client.aclose()
+
+    windows = {m.id: m.context_tokens for m in models}
+    assert windows["qwen2.5:3b"] == 16_384  # capped: num_ctx is allocated up front
+    assert windows["tiny:1b"] == 2048  # a smaller real window is never overstated
+    assert windows["mystery:7b"] == 4096  # unknown: conservative default
+    assert "nomic-embed-text:latest" not in shows  # embedding models need no lookup
 
 
 async def test_ollama_streaming_ndjson_and_unreachable_health() -> None:
