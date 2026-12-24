@@ -123,6 +123,28 @@ only in server environment variables or encrypted connector rows, external text 
   `scripts/backup.sh`, `restore.sh`, `backup-pglite.sh`; `docs/OPERATIONS.md` (deploy, restore drill,
   key rotation, incidents).
 
+## 6b. Autopilot (`src/server/agents/autopilot.ts`, hourly job `growth.autopilot`)
+
+For every autonomous product of a running organisation:
+
+| Runs on its own (any level) | Every |
+|---|---|
+| Competitor change check, experiment review | 1 day |
+| Community questions | 3 days |
+| Customer insight, product suggestions | 7 days |
+| Competitor discovery, keyword research | 14 days |
+| Directory scouting | 30 days |
+| Market research, opportunity scoring (inside each marketing cycle) | cycle length |
+
+At **autonomy level 5** the autopilot also makes the routine decisions a person makes at lower levels,
+each one audited as actor `autopilot`: activate the drafted/approved strategy when none is active (and
+complete it after 30 days so a fresh one is drafted), request a strategy from the top opportunity
+(score ≥ 50), start planned experiments, confirm competitor candidates that have a website.
+
+Always a person, at every level: posting community replies, submitting directory listings and creating
+accounts, connecting accounts, anything that costs money, and changing autonomy, zero-budget or the
+emergency stop. Pause and emergency stop halt the autopilot.
+
 ## 7. Roadmap
 
 | Phase | Scope | Status |

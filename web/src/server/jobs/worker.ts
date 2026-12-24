@@ -32,6 +32,7 @@ const RECURRING: { kind: string; everySeconds: number; priority?: number }[] = [
   { kind: "sales.followups", everySeconds: 900 },
   { kind: "performance.collect", everySeconds: 3600 },
   { kind: "maintenance", everySeconds: 3600 },
+  { kind: "growth.autopilot", everySeconds: 3600 },
 ];
 
 export async function scheduleRecurring(db: Db, now = Date.now()): Promise<void> {

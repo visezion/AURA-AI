@@ -6,6 +6,7 @@ import { collectMetrics } from "../agents/performance";
 import { executeAction, publishDue } from "../agents/publishing";
 import { runFollowUps } from "../agents/sales";
 import { runIntelTask } from "../intel/run";
+import { growthAutopilot } from "../agents/autopilot";
 import { INTEL_TASKS } from "../intel/tasks";
 import { PermanentError, type JobHandler } from "./worker";
 
@@ -32,6 +33,7 @@ export const handlers: Record<string, JobHandler> = {
   "sales.followups": ({ db }) => runFollowUps(db),
   "performance.collect": ({ db }) => collectMetrics(db),
   maintenance: ({ db }) => maintenance(db),
+  "growth.autopilot": ({ db }) => growthAutopilot(db),
   "cycle.start": ({ db, job }) => startCycle(db, parse(StartPayload, job.payload, job.kind)),
   "cycle.stage": ({ db, job, signal }) => {
     const p = parse(StagePayload, job.payload, job.kind);

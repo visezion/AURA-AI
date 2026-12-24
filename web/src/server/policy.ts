@@ -24,7 +24,7 @@ export const AUTONOMY_LEVELS: { level: number; label: string; description: strin
   { level: 2, label: "Prepare", description: "AURA also drafts strategies and content. Every post or email waits for a person's approval." },
   { level: 3, label: "Execute within policy", description: "Posts and emails that pass every policy check go out on their own when the mode is autonomous." },
   { level: 4, label: "Execute and experiment", description: "Like level 3, and AURA may also run small content experiments within the same policy." },
-  { level: 5, label: "Full operation", description: "Like level 4. Purchases, contracts, pricing, data disclosure and paid promotion still always need a person." },
+  { level: 5, label: "Full operation", description: "Autopilot: like level 4, and AURA also approves and activates strategies, starts planned experiments and confirms competitors with a website — each decision is audited. Community replies, directory submissions, account connections, purchases, contracts, pricing, data disclosure and paid promotion still always need a person." },
 ];
 
 export function autonomyLabel(level: number): string {
