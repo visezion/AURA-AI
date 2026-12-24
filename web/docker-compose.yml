@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aura
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: aura
+    volumes:
+      - dbdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aura -d aura"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # The web tier is stateless: it can be scaled horizontally behind a load balancer.
+  # With several replicas, set DB_AUTO_MIGRATE=false and run migrations once
+  # (e.g. a single one-off container with DB_AUTO_MIGRATE left on, or drizzle-kit migrate).
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://aura:${POSTGRES_PASSWORD}@db:5432/aura
+      AURA_ANTHROPIC_API_KEY: ${AURA_ANTHROPIC_API_KEY:-}
+      SEED_DEMO: ${SEED_DEMO:-true}
+    ports:
+      - "3000:3000"
+
+volumes:
+  dbdata:
