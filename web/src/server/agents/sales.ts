@@ -148,7 +148,7 @@ async function queueEmail(
   if (!email) return "exists";
   const connector = await channelConnector(db, org.id, "email");
   const policy = evaluateEmail(
-    { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop },
+    { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop, autonomyLevel: org.autonomyLevel, zeroBudget: org.zeroBudget },
     {
       consent: lead.consent,
       leadStatus: lead.status,

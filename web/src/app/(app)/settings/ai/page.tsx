@@ -21,6 +21,15 @@ const AGENT_HELP: Record<AgentKind, string> = {
   content: "Writes drafts for posts and emails.",
   sales: "Scores leads and prepares follow-ups.",
   performance: "Reads results and suggests changes.",
+  competitor: "Finds and monitors competitors from their public pages.",
+  customer: "Finds customer pain points, questions and demand in public discussions.",
+  opportunity: "Scores growth opportunities from the evidence collected.",
+  seo: "Researches keywords and plans search content.",
+  distribution: "Finds directories and listings and prepares submissions.",
+  community: "Finds community discussions where the product genuinely helps and drafts replies for a person to post.",
+  experiment: "Designs growth experiments and judges results.",
+  product_intel: "Turns market evidence into product suggestions.",
+  compliance: "Checks drafts for unsupported claims and policy risks.",
 };
 
 const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(micros % 10_000 === 0 ? 2 : 4)}`;

@@ -5,6 +5,8 @@ import { orchestratorTick, runCycleStage, runSingleAgent, startCycle } from "../
 import { collectMetrics } from "../agents/performance";
 import { executeAction, publishDue } from "../agents/publishing";
 import { runFollowUps } from "../agents/sales";
+import { runIntelTask } from "../intel/run";
+import { INTEL_TASKS } from "../intel/tasks";
 import { PermanentError, type JobHandler } from "./worker";
 
 function parse<T>(schema: z.ZodType<T>, payload: unknown, kind: string): T {
@@ -16,6 +18,12 @@ function parse<T>(schema: z.ZodType<T>, payload: unknown, kind: string): T {
 const StartPayload = z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), manual: z.boolean().optional() });
 const StagePayload = z.object({ cycleId: z.number().int().positive() });
 const ActionPayload = z.object({ actionId: z.number().int().positive() });
+const IntelPayload = z.object({
+  organizationId: z.number().int().positive(),
+  productId: z.number().int().positive(),
+  task: z.enum(INTEL_TASKS),
+  opportunityId: z.number().int().positive().optional(),
+});
 const AgentPayload = z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), agent: z.enum(AGENTS) });
 
 export const handlers: Record<string, JobHandler> = {
@@ -30,6 +38,10 @@ export const handlers: Record<string, JobHandler> = {
     return runCycleStage(db, { cycleId: p.cycleId, jobId: job.id, signal, attempts: job.attempts, maxAttempts: job.maxAttempts });
   },
   "action.execute": ({ db, job, signal }) => executeAction(db, parse(ActionPayload, job.payload, job.kind).actionId, signal),
+  "intel.run": ({ db, job, signal }) => {
+    const p = parse(IntelPayload, job.payload, job.kind);
+    return runIntelTask(db, p.task, { organizationId: p.organizationId, productId: p.productId, opportunityId: p.opportunityId, jobId: job.id, signal });
+  },
   "agent.run": async ({ db, job, signal }) => {
     const p = parse(AgentPayload, job.payload, job.kind);
     await runSingleAgent(db, { ...p, jobId: job.id, signal });
@@ -38,4 +50,4 @@ export const handlers: Record<string, JobHandler> = {
 };
 
 /** Maximum simultaneous jobs per kind. */
-export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3 };
+export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2 };

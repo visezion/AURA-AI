@@ -11,6 +11,14 @@ import { resolveLocalTrackedLinks } from "../analytics";
 import { errMessage, isPublicBase, publicBase } from "./util";
 
 
+/** X charges per post (more with a link); every other supported channel is free. See connector-specs. */
+export function estimatePostCostMicros(channel: string, body: string, config?: Record<string, unknown> | null): number {
+  if (channel !== "x") return 0;
+  const hasUrl = /https?:\/\/\S+/i.test(body);
+  const linksOn = config?.includeLinks === true;
+  return hasUrl && linksOn ? 200_000 : 15_000;
+}
+
 /** Recurring job: evaluates every due post against policy and proposes the publish action. */
 export async function publishDue(db: Db): Promise<{ examined: number; proposed: number; manual: number; failed: number; waiting: number }> {
   const due = await db
@@ -101,7 +109,7 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
       capReached = Number(m?.n ?? 0) >= monthlyCap;
     }
     const policy = evaluatePublish(
-      { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop },
+      { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop, autonomyLevel: org.autonomyLevel, zeroBudget: org.zeroBudget },
       {
         text: post.body,
         channel: post.channel,
@@ -113,6 +121,7 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
         dailyLimit: rules.dailyLimit,
         unverifiedClaims: extractNumericClaims(post.body).filter((c) => !verified!.includes(c.toLowerCase())),
         maxLength: rules.maxLength,
+        estimatedCostMicros: estimatePostCostMicros(post.channel, post.body, connector?.config),
       },
     );
 

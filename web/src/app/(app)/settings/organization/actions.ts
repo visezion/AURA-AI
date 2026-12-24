@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, type Db } from "@/db";
-import { MODES, ROLES, memberships, organizations, sessions, users, type Role } from "@/db/schema";
+import { MODES, OPPORTUNITY_CRITERIA, ROLES, memberships, organizations, sessions, users, type Role } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { requireSession } from "@/server/auth";
 import { hasRole, validatePasswordStrength, type SessionContext } from "@/server/auth-core";
@@ -44,6 +44,46 @@ export async function setTimezone(_prev: OrgState, formData: FormData): Promise<
   await audit(db, s.organization.id, who(s), "organization.timezone.changed", "", { timezone: tz });
   refresh();
   return { ok: true, message: "Time zone saved." };
+}
+
+/** Only a person (the owner) can change what AURA is allowed to do; agents never call this. */
+export async function setAutonomy(_prev: OrgState, formData: FormData): Promise<OrgState> {
+  const s = await requireSession("owner");
+  const parsed = z.object({ level: z.coerce.number().int().min(1).max(5) }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { ok: false, message: "Choose a level from 1 to 5." };
+  const db = await getDb();
+  await db.update(organizations).set({ autonomyLevel: parsed.data.level }).where(eq(organizations.id, s.organization.id));
+  await audit(db, s.organization.id, who(s), "organization.autonomy.changed", "", { from: s.organization.autonomyLevel, to: parsed.data.level });
+  refresh();
+  return { ok: true, message: `Autonomy level set to ${parsed.data.level}.` };
+}
+
+export async function setZeroBudget(_prev: OrgState, formData: FormData): Promise<OrgState> {
+  const s = await requireSession("owner");
+  const on = formData.get("zeroBudget") === "on";
+  const db = await getDb();
+  await db.update(organizations).set({ zeroBudget: on }).where(eq(organizations.id, s.organization.id));
+  await audit(db, s.organization.id, who(s), "organization.zero_budget.changed", "", { from: s.organization.zeroBudget, to: on });
+  refresh();
+  return { ok: true, message: on ? "Zero-budget mode is on." : "Zero-budget mode is off. Paid channels still need your explicit budgets and approvals." };
+}
+
+export async function setScoringWeights(_prev: OrgState, formData: FormData): Promise<OrgState> {
+  const s = await requireSession("admin");
+  const reset = formData.get("intent") === "reset";
+  const weights: Record<string, number> = {};
+  if (!reset) {
+    for (const c of OPPORTUNITY_CRITERIA) {
+      const n = Number(formData.get(c));
+      if (!Number.isFinite(n)) return { ok: false, message: `Enter a number from 0 to 10 for ${c}.` };
+      weights[c] = Math.max(0, Math.min(10, Math.round(n * 10) / 10));
+    }
+  }
+  const db = await getDb();
+  await db.update(organizations).set({ scoringWeights: weights }).where(eq(organizations.id, s.organization.id));
+  await audit(db, s.organization.id, who(s), reset ? "organization.scoring_weights.reset" : "organization.scoring_weights.changed", "", { weights });
+  refresh();
+  return { ok: true, message: reset ? "Scoring weights reset to defaults. Re-run “Score opportunities” to apply them." : "Scoring weights saved. Re-run “Score opportunities” to apply them." };
 }
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_!#";

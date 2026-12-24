@@ -13,7 +13,38 @@ export const CONSEQUENTIAL_ACTIONS = ["purchase", "accept_contract", "change_pri
 
 export type ActionType = (typeof EXTERNAL_ACTIONS)[number] | (typeof CONSEQUENTIAL_ACTIONS)[number];
 
-export type OrgState = { mode: Mode; paused: boolean; emergencyStop: boolean };
+/**
+ * `autonomyLevel` and `zeroBudget` are optional only so older callers keep compiling; when missing they
+ * fall back to the safest reading (level 2 "Prepare", zero-budget on).
+ */
+export type OrgState = { mode: Mode; paused: boolean; emergencyStop: boolean; autonomyLevel: number; zeroBudget: boolean };
+
+export const AUTONOMY_LEVELS: { level: number; label: string; description: string }[] = [
+  { level: 1, label: "Research only", description: "AURA researches, scores opportunities and drafts. It never prepares posts or emails for sending." },
+  { level: 2, label: "Prepare", description: "AURA also drafts strategies and content. Every post or email waits for a person's approval." },
+  { level: 3, label: "Execute within policy", description: "Posts and emails that pass every policy check go out on their own when the mode is autonomous." },
+  { level: 4, label: "Execute and experiment", description: "Like level 3, and AURA may also run small content experiments within the same policy." },
+  { level: 5, label: "Full operation", description: "Like level 4. Purchases, contracts, pricing, data disclosure and paid promotion still always need a person." },
+];
+
+export function autonomyLabel(level: number): string {
+  return AUTONOMY_LEVELS.find((l) => l.level === level)?.label ?? "Prepare";
+}
+
+export function autonomyOf(org: OrgState): number {
+  const n = Math.round(Number(org.autonomyLevel ?? 2));
+  return Number.isFinite(n) ? Math.max(1, Math.min(5, n)) : 2;
+}
+
+const zeroBudgetOn = (org: OrgState): boolean => org.zeroBudget ?? true;
+
+/** Experiments (A/B tests, trial content) need level 4+ and a running, un-stopped organization. */
+export function canRunExperiments(org: OrgState): boolean {
+  return !org.emergencyStop && !org.paused && autonomyOf(org) >= 4;
+}
+
+/** Channels known to charge per post; an unknown cost on these fails closed in zero-budget mode. */
+export const PAID_POST_CHANNELS = ["x"] as const;
 
 export type PublishFacts = {
   text: string;
@@ -31,6 +62,8 @@ export type PublishFacts = {
   /** Numbers / percentages / claims found in the text that are not backed by verified knowledge. */
   unverifiedClaims: string[];
   maxLength: number;
+  /** Cost of this post in micro-dollars, when known (0 for free channels). */
+  estimatedCostMicros?: number;
 };
 
 export type EmailFacts = {
@@ -92,6 +125,8 @@ export function localOnlyLinks(text: string): string[] {
   return out;
 }
 
+const LEVEL1_DENY = "Autonomy level 1 (research only) — raise it in Settings › Organization to prepare or publish.";
+
 function stateGate(org: OrgState, reasons: string[]): Decision | null {
   if (org.emergencyStop) {
     reasons.push("Emergency stop is on.");
@@ -119,6 +154,10 @@ function modeGate(org: OrgState, reasons: string[], hardProblems: boolean, softP
     if (org.mode === "assisted") reasons.push("Assisted mode: waiting for approval.");
     return "needs_approval";
   }
+  if (autonomyOf(org) < 3) {
+    reasons.push(`Autonomy level ${autonomyOf(org)} (${autonomyLabel(autonomyOf(org))}): a person must approve before anything is sent.`);
+    return "needs_approval";
+  }
   reasons.push("Autonomous mode: all checks passed.");
   return "allow";
 }
@@ -127,10 +166,21 @@ export function evaluatePublish(org: OrgState, f: PublishFacts): PolicyResult {
   const reasons: string[] = [];
   const gate = stateGate(org, reasons);
   if (gate) return { decision: gate, reasons };
+  if (autonomyOf(org) <= 1) return { decision: "deny", reasons: [LEVEL1_DENY] };
 
   let hard = false;
   let soft = false;
   const text = f.text.trim();
+  if (zeroBudgetOn(org) && org.mode !== "safe_test") {
+    const cost = f.estimatedCostMicros;
+    if (cost !== undefined && cost > 0) {
+      reasons.push(`Zero-budget mode is on and this post would cost $${(cost / 1_000_000).toFixed(3)} on ${f.channel}.`);
+      hard = true;
+    } else if (cost === undefined && (PAID_POST_CHANNELS as readonly string[]).includes(f.channel)) {
+      reasons.push(`Zero-budget mode is on and the cost of posting on ${f.channel} is unknown, so it is refused.`);
+      hard = true;
+    }
+  }
   if (!text) {
     reasons.push("The post is empty.");
     hard = true;
@@ -184,6 +234,7 @@ export function evaluateEmail(org: OrgState, f: EmailFacts, now = new Date()): P
   const reasons: string[] = [];
   const gate = stateGate(org, reasons);
   if (gate) return { decision: gate, reasons };
+  if (autonomyOf(org) <= 1) return { decision: "deny", reasons: [LEVEL1_DENY] };
 
   let hard = false;
   if (!f.consent) {
@@ -218,6 +269,10 @@ export function evaluateConsequential(org: OrgState, type: string): PolicyResult
   const reasons: string[] = [];
   const gate = stateGate(org, reasons);
   if (gate) return { decision: gate, reasons };
+  if (zeroBudgetOn(org) && (type === "paid_promotion" || type === "purchase")) {
+    reasons.push(`Zero-budget mode is on, so “${type}” is refused.`);
+    return { decision: "deny", reasons };
+  }
   reasons.push(`“${type}” always needs explicit approval and is never done automatically.`);
   return { decision: "needs_approval", reasons };
 }

@@ -107,14 +107,18 @@ export async function reserveBudget(
 ): Promise<{ ok: true; usageId: number } | { ok: false; message: string }> {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
-    const [org] = await query<{ daily: number; monthly: number; emergency_stop: boolean }>(
+    const [org] = await query<{ daily: number; monthly: number; emergency_stop: boolean; zero_budget: boolean }>(
       t,
-      sql`select ai_daily_budget_micros as daily, ai_monthly_budget_micros as monthly, emergency_stop
+      sql`select ai_daily_budget_micros as daily, ai_monthly_budget_micros as monthly, emergency_stop, zero_budget
           from organizations where id = ${input.organizationId} for update`,
     );
     if (!org) return { ok: false as const, message: "Organization not found" };
     if (org.emergency_stop) return { ok: false as const, message: "Emergency stop is on" };
     const free = input.route.provider.billing === "free";
+    // Zero-budget mode fails closed: a provider whose billing is not explicitly known is never used.
+    if (org.zero_budget && input.route.provider.billing !== "free" && input.route.provider.billing !== "paid") {
+      return { ok: false as const, message: `Zero-budget mode is on and the billing of ${input.route.provider.name} is unknown, so it was skipped. Mark it free or paid in AI settings.` };
+    }
     if (!free) {
       const m = input.route.model;
       if (m.inputPricePerMTokMicros === 0 && m.outputPricePerMTokMicros === 0) {

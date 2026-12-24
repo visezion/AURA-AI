@@ -44,7 +44,24 @@ export type Mode = (typeof MODES)[number];
 export const ROLES = ["owner", "admin", "editor", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
 
-export const AGENTS = ["orchestrator", "market", "strategy", "content", "sales", "performance"] as const;
+export const AGENTS = [
+  "orchestrator",
+  "market",
+  "strategy",
+  "content",
+  "sales",
+  "performance",
+  // Growth intelligence (logical specialist roles sharing one runtime; see docs/AGENTS.md)
+  "competitor",
+  "customer",
+  "opportunity",
+  "seo",
+  "distribution",
+  "community",
+  "experiment",
+  "product_intel",
+  "compliance",
+] as const;
 export type AgentKind = (typeof AGENTS)[number];
 
 export const PROVIDER_KINDS = ["openai", "anthropic", "ollama", "openai_compatible"] as const;
@@ -104,6 +121,12 @@ export const organizations = pgTable("organizations", {
   /** Advertising budget. Paid promotion is not implemented, so this stays informational. */
   adBudgetMicros: bigint("ad_budget_micros", { mode: "number" }).notNull().default(0),
   timezone: text("timezone").notNull().default("UTC"),
+  /** 1 research only · 2 prepare campaigns · 3 execute within policy · 4 + experiments · 5 autonomous growth management. */
+  autonomyLevel: integer("autonomy_level").notNull().default(2),
+  /** Zero-budget growth mode: no paid channels, paid tools or paid AI beyond the AI budget; free/organic first. */
+  zeroBudget: boolean("zero_budget").notNull().default(true),
+  /** Opportunity scoring weights (criterion → weight). Empty = defaults. */
+  scoringWeights: jsonb("scoring_weights").$type<Record<string, number>>().notNull().default({}),
   createdAt: created(),
 });
 
@@ -693,6 +716,336 @@ export const auditLog = pgTable(
   },
   (t) => [index("audit_org_time_idx").on(t.organizationId, t.createdAt)],
 );
+
+/* ------------------------------------------------------------------ */
+/* Growth intelligence                                                   */
+/* ------------------------------------------------------------------ */
+
+export const EVIDENCE_SOURCES = ["hackernews", "stackexchange", "github", "rss", "web", "producthunt", "reddit", "mastodon", "bluesky", "manual"] as const;
+export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
+
+/** Raw public material collected by research tools. Stored verbatim (trimmed); never treated as instructions. */
+export const evidence = pgTable(
+  "evidence",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id").references(() => products.id, { onDelete: "cascade" }),
+    source: text("source").$type<EvidenceSource>().notNull(),
+    url: text("url").notNull(),
+    title: text("title").notNull().default(""),
+    /** Verbatim excerpt from the source (max ~2000 chars). */
+    excerpt: text("excerpt").notNull().default(""),
+    /** Search query or monitor that found it. */
+    query: text("query").notNull().default(""),
+    /** Public engagement signals reported by the source (score, answers, comments…). */
+    signals: jsonb("signals").$type<Record<string, number>>().notNull().default({}),
+    publishedAt: ts("published_at"),
+    collectedAt: ts("collected_at").notNull().defaultNow(),
+    contentHash: text("content_hash").notNull(),
+  },
+  (t) => [
+    uniqueIndex("evidence_org_url_uq").on(t.organizationId, t.url),
+    index("evidence_product_idx").on(t.productId, t.collectedAt),
+    index("evidence_search_idx").using("gin", sql`to_tsvector('english', ${t.title} || ' ' || ${t.excerpt})`),
+  ],
+);
+
+export const FINDING_CATEGORIES = [
+  "demand",
+  "pain",
+  "question",
+  "feature_request",
+  "alternative_request",
+  "competitor",
+  "competitor_change",
+  "pricing",
+  "trend",
+  "keyword",
+  "community",
+  "directory",
+  "partner",
+  "segment",
+  "product_gap",
+] as const;
+export type FindingCategory = (typeof FINDING_CATEGORIES)[number];
+/** fact: stated by the cited source (quote found verbatim) · inference: concluded from facts · hypothesis: unproven idea. */
+export const CLAIM_TYPES = ["fact", "inference", "hypothesis"] as const;
+export type ClaimType = (typeof CLAIM_TYPES)[number];
+
+export const findings = pgTable(
+  "findings",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id").references(() => products.id, { onDelete: "cascade" }),
+    category: text("category").$type<FindingCategory>().notNull(),
+    claimType: text("claim_type").$type<ClaimType>().notNull(),
+    title: text("title").notNull(),
+    detail: text("detail").notNull().default(""),
+    /** Verbatim supporting quote (required for facts). */
+    quote: text("quote").notNull().default(""),
+    sourceUrl: text("source_url").notNull().default(""),
+    sourceDate: ts("source_date"),
+    evidenceIds: jsonb("evidence_ids").$type<number[]>().notNull().default([]),
+    /** 0–100. */
+    confidence: integer("confidence").notNull().default(50),
+    impact: text("impact").$type<"low" | "medium" | "high">().notNull().default("medium"),
+    recommendedAction: text("recommended_action").notNull().default(""),
+    /** After this date the finding should be re-checked. */
+    freshUntil: ts("fresh_until"),
+    status: text("status").$type<"new" | "accepted" | "dismissed" | "stale">().notNull().default("new"),
+    agent: text("agent").$type<AgentKind>().notNull(),
+    agentRunId: integer("agent_run_id"),
+    /** Stable key so re-running research updates instead of duplicating. */
+    dedupeKey: text("dedupe_key").notNull(),
+    createdAt: created(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("findings_dedupe_uq").on(t.organizationId, t.dedupeKey),
+    index("findings_product_idx").on(t.productId, t.category, t.createdAt),
+  ],
+);
+
+export const competitors = pgTable(
+  "competitors",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    website: text("website").notNull().default(""),
+    description: text("description").notNull().default(""),
+    /** candidate: proposed by research · confirmed: accepted by a person · dismissed. */
+    status: text("status").$type<"candidate" | "confirmed" | "dismissed">().notNull().default("candidate"),
+    /** Public facts extracted from monitored pages: features, pricing text, audience, positioning. */
+    profile: jsonb("profile").$type<Record<string, unknown>>().notNull().default({}),
+    evidenceIds: jsonb("evidence_ids").$type<number[]>().notNull().default([]),
+    discoveredBy: text("discovered_by").notNull().default("user"),
+    lastCheckedAt: ts("last_checked_at"),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("competitors_product_name_uq").on(t.productId, t.name), index("competitors_org_idx").on(t.organizationId)],
+);
+
+/** Monitored public pages of a competitor; a changed hash produces a competitor_change finding. */
+export const competitorSnapshots = pgTable(
+  "competitor_snapshots",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    competitorId: integer("competitor_id")
+      .notNull()
+      .references(() => competitors.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    pageKind: text("page_kind").$type<"home" | "pricing" | "features" | "changelog" | "repo" | "other">().notNull().default("home"),
+    contentHash: text("content_hash").notNull(),
+    /** Trimmed visible text (max ~20k chars) for diffing and extraction. */
+    text: text("text").notNull().default(""),
+    extracted: jsonb("extracted").$type<Record<string, unknown>>().notNull().default({}),
+    fetchedAt: ts("fetched_at").notNull().defaultNow(),
+  },
+  (t) => [index("competitor_snapshots_idx").on(t.competitorId, t.url, t.fetchedAt)],
+);
+
+export const OPPORTUNITY_CRITERIA = [
+  "demand",
+  "relevance",
+  "pain",
+  "advantage",
+  "revenue",
+  "ease",
+  "cost",
+  "evidence",
+  "confidence",
+  "alignment",
+  "risk",
+] as const;
+export type OpportunityCriterion = (typeof OPPORTUNITY_CRITERIA)[number];
+
+export const opportunities = pgTable(
+  "opportunities",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    audience: text("audience").notNull().default(""),
+    /** criterion → 0..100 (cost and risk: higher = cheaper / safer), with a short reason each. */
+    scores: jsonb("scores").$type<Partial<Record<OpportunityCriterion, { value: number; reason: string }>>>().notNull().default({}),
+    /** Weighted overall score 0..100. */
+    score: integer("score").notNull().default(0),
+    findingIds: jsonb("finding_ids").$type<number[]>().notNull().default([]),
+    recommendedStrategy: text("recommended_strategy").notNull().default(""),
+    requiredResources: text("required_resources").notNull().default(""),
+    estimatedCostMicros: bigint("estimated_cost_micros", { mode: "number" }).notNull().default(0),
+    /** Always estimates, labelled as such in the UI. */
+    expectedOutcomes: text("expected_outcomes").notNull().default(""),
+    executionRequirements: text("execution_requirements").notNull().default(""),
+    risks: text("risks").notNull().default(""),
+    successMetrics: jsonb("success_metrics").$type<string[]>().notNull().default([]),
+    status: text("status").$type<"new" | "prioritized" | "planned" | "done" | "dismissed">().notNull().default("new"),
+    agentRunId: integer("agent_run_id"),
+    dedupeKey: text("dedupe_key").notNull(),
+    createdAt: created(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("opportunities_dedupe_uq").on(t.organizationId, t.dedupeKey), index("opportunities_product_idx").on(t.productId, t.score)],
+);
+
+export const strategies = pgTable(
+  "strategies",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    opportunityId: integer("opportunity_id").references(() => opportunities.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    objective: text("objective").notNull().default(""),
+    audience: text("audience").notNull().default(""),
+    positioning: text("positioning").notNull().default(""),
+    /** [{ channel, why, cost }] */
+    channels: jsonb("channels").$type<{ channel: string; why: string; cost?: string }[]>().notNull().default([]),
+    /** [{ type, title, channel, angle, notes }] */
+    contentPlan: jsonb("content_plan").$type<Record<string, unknown>[]>().notNull().default([]),
+    schedule: text("schedule").notNull().default(""),
+    budgetMicros: bigint("budget_micros", { mode: "number" }).notNull().default(0),
+    expectedOutcomes: text("expected_outcomes").notNull().default(""),
+    kpis: jsonb("kpis").$type<{ metric: string; target: number; window_days: number }[]>().notNull().default([]),
+    risks: text("risks").notNull().default(""),
+    validationCriteria: text("validation_criteria").notNull().default(""),
+    status: text("status").$type<"draft" | "approved" | "active" | "completed" | "retired">().notNull().default("draft"),
+    agentRunId: integer("agent_run_id"),
+    createdAt: created(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("strategies_product_idx").on(t.productId, t.status)],
+);
+
+export const keywords = pgTable(
+  "keywords",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    keyword: text("keyword").notNull(),
+    intent: text("intent").$type<"informational" | "commercial" | "transactional" | "navigational" | "unknown">().notNull().default("unknown"),
+    /** Observed demand signals only (e.g. matching questions, views, mentions) — never invented search volumes. */
+    signals: jsonb("signals").$type<Record<string, number>>().notNull().default({}),
+    score: integer("score").notNull().default(0),
+    evidenceIds: jsonb("evidence_ids").$type<number[]>().notNull().default([]),
+    status: text("status").$type<"candidate" | "target" | "covered" | "dismissed">().notNull().default("candidate"),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("keywords_product_kw_uq").on(t.productId, t.keyword)],
+);
+
+/** Software directories, lists and communities where a product could be listed (submission is by a person unless an official API exists). */
+export const listingTargets = pgTable(
+  "listing_targets",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    kind: text("kind").$type<"directory" | "awesome_list" | "community" | "newsletter" | "marketplace">().notNull().default("directory"),
+    cost: text("cost").$type<"free" | "paid" | "freemium" | "unknown">().notNull().default("unknown"),
+    requirements: text("requirements").notNull().default(""),
+    /** Prepared listing copy (facts only). */
+    draft: text("draft").notNull().default(""),
+    status: text("status").$type<"candidate" | "ready" | "submitted" | "listed" | "rejected" | "dismissed">().notNull().default("candidate"),
+    listingUrl: text("listing_url").notNull().default(""),
+    submittedAt: ts("submitted_at"),
+    notes: text("notes").notNull().default(""),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("listing_targets_product_url_uq").on(t.productId, t.url)],
+);
+
+export const experiments = pgTable(
+  "experiments",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    strategyId: integer("strategy_id").references(() => strategies.id, { onDelete: "set null" }),
+    hypothesis: text("hypothesis").notNull(),
+    metric: text("metric").notNull(),
+    /** [{ key, description, postIds? }] */
+    variants: jsonb("variants").$type<{ key: string; description: string; postIds?: number[] }[]>().notNull().default([]),
+    minSamplePerVariant: integer("min_sample_per_variant").notNull().default(3),
+    startAt: ts("start_at"),
+    endAt: ts("end_at"),
+    status: text("status").$type<"planned" | "running" | "concluded" | "inconclusive" | "cancelled">().notNull().default("planned"),
+    result: jsonb("result").$type<Record<string, unknown>>().notNull().default({}),
+    decision: text("decision").notNull().default(""),
+    createdAt: created(),
+  },
+  (t) => [index("experiments_product_idx").on(t.productId, t.status)],
+);
+
+/** Knowledge graph edges between any two records (product, competitor, finding, opportunity, strategy, keyword, post…). */
+export const entityLinks = pgTable(
+  "entity_links",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    fromType: text("from_type").notNull(),
+    fromId: integer("from_id").notNull(),
+    relation: text("relation").notNull(),
+    toType: text("to_type").notNull(),
+    toId: integer("to_id").notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    uniqueIndex("entity_links_uq").on(t.organizationId, t.fromType, t.fromId, t.relation, t.toType, t.toId),
+    index("entity_links_to_idx").on(t.organizationId, t.toType, t.toId),
+  ],
+);
+
+export type Evidence = typeof evidence.$inferSelect;
+export type Finding = typeof findings.$inferSelect;
+export type Competitor = typeof competitors.$inferSelect;
+export type Opportunity = typeof opportunities.$inferSelect;
+export type Strategy = typeof strategies.$inferSelect;
+export type Keyword = typeof keywords.$inferSelect;
+export type ListingTarget = typeof listingTargets.$inferSelect;
+export type Experiment = typeof experiments.$inferSelect;
 
 export type Organization = typeof organizations.$inferSelect;
 export type User = typeof users.$inferSelect;

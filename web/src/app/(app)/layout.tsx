@@ -6,6 +6,13 @@ import {
   Cable,
   Coins,
   Compass,
+  BookOpen,
+  Network,
+  Radar,
+  Search,
+  Sprout,
+  Swords,
+  Target,
   Building2,
   Cpu,
   HeartPulse,
@@ -30,29 +37,67 @@ import { requireSession } from "@/server/auth";
 export const dynamic = "force-dynamic";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
+type NavGroup = { title: string; items: NavItem[] };
 
-const NAV: NavItem[] = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/agents", label: "Agents", icon: Bot },
-  { href: "/approvals", label: "Approvals", icon: Inbox },
-  { href: "/products", label: "Products", icon: Package },
-  { href: "/campaigns", label: "Campaigns", icon: Megaphone },
-  { href: "/content", label: "Content", icon: PenLine },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/intelligence", label: "Intelligence", icon: Compass },
-  { href: "/pipeline", label: "Pipeline", icon: Kanban },
-  { href: "/leads", label: "Leads", icon: Users },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
+const NAV: NavGroup[] = [
+  {
+    title: "Overview",
+    items: [
+      { href: "/", label: "Home", icon: Home },
+      { href: "/approvals", label: "Approvals", icon: Inbox },
+      { href: "/products", label: "Products", icon: Package },
+    ],
+  },
+  {
+    title: "Intelligence",
+    items: [
+      { href: "/market", label: "Market Radar", icon: Radar },
+      { href: "/competitors", label: "Competitors", icon: Swords },
+      { href: "/opportunities", label: "Opportunities", icon: Target },
+      { href: "/knowledge", label: "Knowledge", icon: BookOpen },
+    ],
+  },
+  {
+    title: "Growth",
+    items: [
+      { href: "/strategy", label: "Strategy Studio", icon: Compass },
+      { href: "/growth", label: "Growth Lab", icon: Sprout },
+      { href: "/campaigns", label: "Campaigns", icon: Megaphone },
+      { href: "/content", label: "Content", icon: PenLine },
+      { href: "/calendar", label: "Calendar", icon: CalendarDays },
+    ],
+  },
+  {
+    title: "Execution & results",
+    items: [
+      { href: "/department", label: "AI Department", icon: Network },
+      { href: "/agents", label: "Agent runs", icon: Bot },
+      { href: "/pipeline", label: "Pipeline", icon: Kanban },
+      { href: "/leads", label: "Leads", icon: Users },
+      { href: "/analytics", label: "Analytics", icon: BarChart3 },
+    ],
+  },
+  {
+    title: "Settings",
+    items: [
+      { href: "/settings/ai", label: "AI", icon: Cpu },
+      { href: "/settings/connections", label: "Connections", icon: Cable },
+      { href: "/settings/research", label: "Research sources", icon: Search },
+      { href: "/settings/organization", label: "Organization", icon: Building2 },
+      { href: "/costs", label: "Costs", icon: Coins },
+      { href: "/audit", label: "Audit", icon: ScrollText },
+      { href: "/health", label: "Health", icon: HeartPulse },
+    ],
+  },
 ];
 
-const SETTINGS: NavItem[] = [
-  { href: "/settings/ai", label: "AI", icon: Cpu },
-  { href: "/settings/connections", label: "Connections", icon: Cable },
-  { href: "/settings/organization", label: "Organization", icon: Building2 },
-  { href: "/costs", label: "Costs", icon: Coins },
-  { href: "/audit", label: "Audit", icon: ScrollText },
-  { href: "/health", label: "Health", icon: HeartPulse },
-];
+const AUTONOMY_LABELS: Record<number, string> = {
+  1: "Research only",
+  2: "Prepare campaigns",
+  3: "Execute within policy",
+  4: "Run experiments",
+  5: "Autonomous growth",
+};
 
 const MODE_PILL: Record<Mode, { label: string; className: string }> = {
   safe_test: { label: "Safe testing", className: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200" },
@@ -81,23 +126,19 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             </span>
             <span className="text-lg font-semibold tracking-tight">Aura</span>
           </div>
-          <nav aria-label="Main" className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
-            {NAV.map(({ href, label, icon: Icon }) => (
-              <NavLink key={href} href={href}>
-                <Icon className="size-4 shrink-0" aria-hidden />
-                {label}
-              </NavLink>
+          <div className="flex gap-4 overflow-x-auto md:flex-col md:gap-5 md:overflow-visible">
+            {NAV.map((g) => (
+              <nav key={g.title} aria-label={g.title} className="flex shrink-0 gap-1 md:flex-col">
+                <p className="hidden px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-stone-400 md:block">{g.title}</p>
+                {g.items.map(({ href, label, icon: Icon }) => (
+                  <NavLink key={href} href={href}>
+                    <Icon className="size-4 shrink-0" aria-hidden />
+                    <span className="whitespace-nowrap">{label}</span>
+                  </NavLink>
+                ))}
+              </nav>
             ))}
-          </nav>
-          <nav aria-label="Settings" className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
-            <p className="hidden px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-stone-400 md:block">Settings</p>
-            {SETTINGS.map(({ href, label, icon: Icon }) => (
-              <NavLink key={href} href={href}>
-                <Icon className="size-4 shrink-0" aria-hidden />
-                {label}
-              </NavLink>
-            ))}
-          </nav>
+          </div>
           <div className="mt-auto hidden rounded-lg bg-stone-50 p-3 text-xs text-stone-600 md:block dark:bg-stone-800 dark:text-stone-300">
             <p className="font-medium text-stone-800 dark:text-stone-100">AI model</p>
             <p className="mt-1">
@@ -122,6 +163,27 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-stone-200 bg-white px-5 py-3 text-sm md:px-10 dark:border-stone-800 dark:bg-stone-900">
           <span className="font-semibold text-stone-900 dark:text-stone-50">{org.name}</span>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${pill.className}`}>{pill.label}</span>
+          <Link
+            href="/settings/organization"
+            title="Autonomy level (change in Settings › Organization)"
+            className="rounded-full border border-stone-200 px-2.5 py-0.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
+          >
+            Autonomy {org.autonomyLevel} · {AUTONOMY_LABELS[org.autonomyLevel] ?? "Custom"}
+          </Link>
+          {org.zeroBudget && (
+            <Link
+              href="/settings/organization"
+              title="Zero-budget growth: free and organic channels first, no paid promotion"
+              className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+            >
+              Zero budget
+            </Link>
+          )}
+          {org.emergencyStop ? (
+            <span className="rounded-full bg-red-700 px-2.5 py-0.5 text-xs font-semibold text-white">Emergency stop</span>
+          ) : org.paused ? (
+            <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-xs font-semibold text-amber-950">Paused</span>
+          ) : null}
           <div className="ml-auto flex items-center gap-3 text-stone-600 dark:text-stone-300">
             <Link href="/settings/account" className="rounded-lg px-2 py-1 hover:bg-stone-100 dark:hover:bg-stone-800" title="Your account">
               {s.user.email} <span className="text-xs text-stone-400">({s.role})</span>

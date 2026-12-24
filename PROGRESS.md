@@ -1,6 +1,6 @@
 # AURA AI — progress
 
-Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before this work: tag `checkpoint-simple-app`.
+Last updated: 2026-12-24 (growth intelligence platform). The app lives in [`web/`](web/). Rollback point before this work: tag `checkpoint-simple-app`.
 
 ## Status by roadmap phase
 
@@ -46,6 +46,23 @@ Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before
 - Strategy no longer discards a whole AI plan because one field is slightly too long (text is trimmed at a sentence end; lists keep the first N).
 - Scheduled: Mastodon posts publish automatically while AURA is running; LinkedIn/X/blog are marked for manual posting when due.
 
+## Growth intelligence platform (2026-12-24, afternoon)
+
+Built with five parallel agents on a shared foundation (schema, evidence store, `recordFinding`, `intel.run` job). Design, rules and roadmap: [`web/docs/GROWTH_PLATFORM.md`](web/docs/GROWTH_PLATFORM.md).
+
+- **New pages:** Market Radar, Competitor Radar, Opportunity Center, Strategy Studio, Growth Lab (keywords, directories, community), AI Marketing Department (32 roles: 18 active, 10 partial, 4 planned), Knowledge Center (search + entity links), Research sources; Settings › Organization gains autonomy level 1–5, zero-budget mode and scoring weights.
+- **Migration 0003** (additive) tested on a copy of the live data first: 1 org, 1 product, 12 posts kept; the autonomous org starts at level 3 so MailBridge publishing continues. Zero-budget mode is on.
+- **Checks:** `tsc` clean · `vitest` **274/274** · `eslint` 0 errors · `pnpm build` passed (41 routes).
+- **Live MailBridge validation** (real public APIs + Claude Haiku 5.5, total AI cost ≈ $0.02):
+  - Market research: 10 findings from 30 evidence items. It reported honestly that the first evidence did **not** show Outlook→Thunderbird demand.
+  - Customer insight (after adding an AI search-query planner): on-topic findings such as worry that converted mail loses folders/metadata, citing PST→MBOX discussions.
+  - Competitor discovery: 4 candidates awaiting review — including **mailbridge.app**, a different product with the same name (possible brand conflict), and mailrefresh, which describes itself as an open-source alternative to mailbridge.
+  - Opportunity scoring: "Verification-first messaging for Outlook-to-Thunderbird migration", 60/100, $0 estimated cost, with evidence/confidence computed from the findings.
+  - SEO: keywords with observed demand signals only (e.g. "migrate emails from outlook to another email": 3 discussions, 2,065 Stack Exchange views).
+  - Directories: curated free/freemium targets with listing drafts made of product facts only.
+  - Community: 0 suggestions from 30 recent discussions (none was a genuine fit — nothing forced).
+- **Fixed during validation:** GitHub's HTTP 403 rate limit now stops further queries to that source; searches are planned from the problem the product solves instead of its slogan.
+
 ## Architecture (short)
 
 - `src/app` UI and server actions · `src/server/auth*` identity · `src/server/ai` providers + budget gateway · `src/server/jobs` durable queue + worker · `src/server/agents` the five agents, orchestrator, publishing executor · `src/server/policy.ts` deterministic rules · `src/server/connectors` Mastodon, SMTP · `src/db` schema, migrations, seed.
@@ -71,7 +88,8 @@ Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before
 
 - Live AI calls are verified with Anthropic (Haiku 5.5). Mastodon publishing is verified live. SMTP is verified for credentials only; real emails are blocked until AURA has a public address.
 - X, LinkedIn, Facebook, Instagram and YouTube are **manual publishing** (honestly labelled); their APIs need paid access or platform review.
-- Competitor and trend research uses the model's general knowledge (stored as *assumption*), not live web search.
+- Live research uses Hacker News, Stack Exchange, GitHub and Mastodon without keys. Bluesky search needs credentials; Product Hunt and Reddit need tokens and permission under their API terms; unauthenticated GitHub search is rate limited (set `GITHUB_TOKEN`).
+- Experiments lab, product intelligence and revenue attribution are planned (Phases 5–6), not built.
 - Prospect discovery suggests organisation types only; it never invents contacts.
 - No two-factor sign-in yet; no billing (intentionally).
 - Template-only mode produces few distinct posts (duplicates are discarded); an AI model gives full variety.

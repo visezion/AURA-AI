@@ -9,10 +9,13 @@ import {
   bannedPhrases,
   type EmailFacts,
   type OrgState,
+  AUTONOMY_LEVELS,
+  autonomyLabel,
+  canRunExperiments,
   type PublishFacts,
 } from "@/server/policy";
 
-const org = (o: Partial<OrgState> = {}): OrgState => ({ mode: "autonomous", paused: false, emergencyStop: false, ...o });
+const org = (o: Partial<OrgState> = {}): OrgState => ({ mode: "autonomous", paused: false, emergencyStop: false, autonomyLevel: 3, zeroBudget: false, ...o });
 const pub = (o: Partial<PublishFacts> = {}): PublishFacts => ({
   text: "We shipped a calmer inbox for small teams this week.",
   channel: "mastodon",
@@ -173,5 +176,70 @@ describe("helpers", () => {
   it("bannedPhrases returns labels and is empty for clean text", () => {
     expect(bannedPhrases("A calm, honest update.")).toEqual([]);
     expect(bannedPhrases("guaranteed and 100% secure").length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("autonomy levels", () => {
+  it("level 1 denies publish and email, but stop/pause reasons still come first", () => {
+    const p = evaluatePublish(org({ autonomyLevel: 1 }), pub());
+    expect(p.decision).toBe("deny");
+    expect(p.reasons[0]).toMatch(/Autonomy level 1/);
+    expect(evaluateEmail(org({ autonomyLevel: 1 }), mail()).decision).toBe("deny");
+    expect(evaluatePublish(org({ autonomyLevel: 1, emergencyStop: true }), pub()).reasons[0]).toMatch(/Emergency stop/);
+  });
+  it("level 2 turns allow into needs_approval", () => {
+    expect(evaluatePublish(org({ autonomyLevel: 2 }), pub()).decision).toBe("needs_approval");
+    expect(evaluateEmail(org({ autonomyLevel: 2 }), mail()).decision).toBe("needs_approval");
+    expect(evaluatePublish(org({ autonomyLevel: 2, mode: "safe_test" }), pub()).decision).toBe("simulate");
+  });
+  it.each([3, 4, 5])("level %i allows an autonomous, clean post", (autonomyLevel) => {
+    expect(evaluatePublish(org({ autonomyLevel }), pub()).decision).toBe("allow");
+  });
+  it("experiments need level 4+ and no stop", () => {
+    expect([1, 2, 3, 4, 5].map((l) => canRunExperiments(org({ autonomyLevel: l })))).toEqual([false, false, false, true, true]);
+    expect(canRunExperiments(org({ autonomyLevel: 5, paused: true }))).toBe(false);
+    expect(canRunExperiments(org({ autonomyLevel: 5, emergencyStop: true }))).toBe(false);
+  });
+  it("consequential actions need a person at every level", () => {
+    for (const autonomyLevel of [1, 2, 3, 4, 5]) {
+      for (const t of ["accept_contract", "change_pricing", "disclose_data"]) {
+        expect(evaluateConsequential(org({ autonomyLevel }), t).decision).toBe("needs_approval");
+      }
+    }
+  });
+  it("labels", () => {
+    expect(AUTONOMY_LEVELS).toHaveLength(5);
+    expect(autonomyLabel(1)).toBe("Research only");
+    expect(autonomyLabel(3)).toBe("Execute within policy");
+  });
+  it("missing level falls back to Prepare", () => {
+    // Defensive fallback for rows/callers without the fields (OrgState requires them).
+    expect(evaluatePublish({ mode: "autonomous", paused: false, emergencyStop: false } as never, pub()).decision).toBe("needs_approval");
+  });
+});
+
+describe("zero-budget mode", () => {
+  const zb = org({ zeroBudget: true });
+  it("denies a post with a cost", () => {
+    const r = evaluatePublish(zb, pub({ channel: "x", estimatedCostMicros: 15_000 }));
+    expect(r.decision).toBe("deny");
+    expect(r.reasons.join(" ")).toMatch(/Zero-budget mode is on and this post would cost \$0\.015 on x/);
+  });
+  it("allows a free post and fails closed on unknown cost for X", () => {
+    expect(evaluatePublish(zb, pub({ channel: "mastodon", estimatedCostMicros: 0 })).decision).toBe("allow");
+    expect(evaluatePublish(zb, pub({ channel: "mastodon" })).decision).toBe("allow");
+    expect(evaluatePublish(zb, pub({ channel: "x" })).decision).toBe("deny");
+  });
+  it("does not block when off, or when only simulating", () => {
+    expect(evaluatePublish(org({ zeroBudget: false }), pub({ channel: "x", estimatedCostMicros: 200_000 })).decision).toBe("allow");
+    expect(evaluatePublish(org({ zeroBudget: true, mode: "safe_test" }), pub({ channel: "x", estimatedCostMicros: 15_000 })).decision).toBe("simulate");
+  });
+  it("denies paid promotion and purchases", () => {
+    expect(evaluateConsequential(zb, "paid_promotion").decision).toBe("deny");
+    expect(evaluateConsequential(zb, "purchase").decision).toBe("deny");
+    expect(evaluateConsequential(org({ zeroBudget: false }), "purchase").decision).toBe("needs_approval");
+  });
+  it("emergency stop still overrides", () => {
+    expect(evaluateConsequential(org({ zeroBudget: true, emergencyStop: true }), "purchase").reasons[0]).toMatch(/Emergency stop/);
   });
 });

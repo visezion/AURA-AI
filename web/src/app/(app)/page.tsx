@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,11 +16,17 @@ import {
   aiProviders,
   cycles,
   dailyStats,
+  findings,
   jobs,
   leads,
+  listingTargets,
+  type Organization,
+  opportunities,
   posts,
   products,
+  strategies,
 } from "@/db/schema";
+import { aiSpend } from "@/server/ai/gateway";
 import { requireSession } from "@/server/auth";
 import { hasRole } from "@/server/auth-core";
 
@@ -71,6 +77,152 @@ function Stat({ label, value, note }: { label: string; value: number | null; not
         </>
       )}
     </div>
+  );
+}
+
+
+const AUTONOMY_LABELS = ["", "Research only", "Prepare campaigns", "Execute within policy", "Run experiments", "Autonomous growth"];
+
+async function GrowthCenter({ org, pendingApprovals }: { org: Organization; pendingApprovals: number }) {
+  const db = await getDb();
+  const o = org.id;
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000);
+  const twoWeeksAgo = new Date(Date.now() - 14 * 86_400_000);
+  const [findingCounts, topOpps, stratCounts, changes, [readyListings], [communityNew], spend, [oppCount]] = await Promise.all([
+    db
+      .select({ claim: findings.claimType, n: sql<number>`count(*)::int` })
+      .from(findings)
+      .where(and(eq(findings.organizationId, o), gte(findings.createdAt, weekAgo)))
+      .groupBy(findings.claimType),
+    db
+      .select({ id: opportunities.id, title: opportunities.title, score: opportunities.score, status: opportunities.status })
+      .from(opportunities)
+      .where(and(eq(opportunities.organizationId, o), notInArray(opportunities.status, ["dismissed", "done"])))
+      .orderBy(desc(opportunities.score))
+      .limit(3),
+    db
+      .select({ status: strategies.status, n: sql<number>`count(*)::int` })
+      .from(strategies)
+      .where(and(eq(strategies.organizationId, o), inArray(strategies.status, ["draft", "active"])))
+      .groupBy(strategies.status),
+    db
+      .select({ id: findings.id, title: findings.title, createdAt: findings.createdAt })
+      .from(findings)
+      .where(and(eq(findings.organizationId, o), eq(findings.category, "competitor_change"), gte(findings.createdAt, twoWeeksAgo)))
+      .orderBy(desc(findings.createdAt))
+      .limit(4),
+    db.select({ n: sql<number>`count(*)::int` }).from(listingTargets).where(and(eq(listingTargets.organizationId, o), eq(listingTargets.status, "ready"))),
+    db.select({ n: sql<number>`count(*)::int` }).from(findings).where(and(eq(findings.organizationId, o), eq(findings.category, "community"), eq(findings.status, "new"))),
+    aiSpend(db, o),
+    db.select({ n: sql<number>`count(*)::int` }).from(opportunities).where(eq(opportunities.organizationId, o)),
+  ]);
+  const claim = (c: string) => findingCounts.find((f) => f.claim === c)?.n ?? 0;
+  const totalFindings = findingCounts.reduce((s, f) => s + f.n, 0);
+  const strat = (st: string) => stratCounts.find((x) => x.status === st)?.n ?? 0;
+  const hasOpps = (oppCount?.n ?? 0) > 0;
+  const waiting = pendingApprovals + (readyListings?.n ?? 0) + (communityNew?.n ?? 0);
+  const budgetLine = (label: string, spent: number, budget: number) => (
+    <p>
+      {label}: <span className="font-medium">{usd(spent)}</span>
+      <span className="text-stone-500"> {budget > 0 ? `of ${usd(budget)}` : "· no paid AI budget set"}</span>
+    </p>
+  );
+
+  return (
+    <section aria-labelledby="gcc" className="mb-8">
+      <h2 id="gcc" className="mb-3 text-sm font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">Growth command center</h2>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Card>
+          <CardTitle action={<Link href="/market" className="text-xs text-teal-700 underline dark:text-teal-400">Market Radar</Link>}>New findings this week</CardTitle>
+          {totalFindings === 0 ? (
+            <Empty>No findings yet. Run market research from <Link href="/market" className="underline">Market Radar</Link>.</Empty>
+          ) : (
+            <>
+              <p className="text-3xl font-semibold text-stone-900 dark:text-stone-50">{totalFindings}</p>
+              <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+                {claim("fact")} fact · {claim("inference")} inference · {claim("hypothesis")} hypothesis
+              </p>
+            </>
+          )}
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardTitle action={<Link href="/opportunities" className="text-xs text-teal-700 underline dark:text-teal-400">All opportunities</Link>}>Top opportunities</CardTitle>
+          {topOpps.length === 0 ? (
+            <Empty>
+              {hasOpps ? "Every opportunity is done or dismissed." : <>No opportunities scored yet. Collect findings in <Link href="/market" className="underline">Market Radar</Link>, then score them in <Link href="/opportunities" className="underline">Opportunity Center</Link>.</>}
+            </Empty>
+          ) : (
+            <ol className="divide-y divide-stone-100 dark:divide-stone-800">
+              {topOpps.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <Link href="/opportunities" className="font-medium hover:underline">{p.title}</Link>
+                  <span className="shrink-0 text-xs text-stone-500">{p.status} · score {p.score}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+
+        <Card>
+          <CardTitle action={<Link href="/strategy" className="text-xs text-teal-700 underline dark:text-teal-400">Strategy Studio</Link>}>Strategies</CardTitle>
+          {strat("active") + strat("draft") === 0 ? (
+            <Empty>No strategy yet. Pick an opportunity and draft one in <Link href="/strategy" className="underline">Strategy Studio</Link>.</Empty>
+          ) : (
+            <p className="text-sm text-stone-700 dark:text-stone-300">
+              <span className="text-3xl font-semibold text-stone-900 dark:text-stone-50">{strat("active")}</span> active ·{" "}
+              <span className="font-semibold">{strat("draft")}</span> draft
+            </p>
+          )}
+        </Card>
+
+        <Card>
+          <CardTitle action={<Link href="/competitors" className="text-xs text-teal-700 underline dark:text-teal-400">Competitor Radar</Link>}>Competitor changes (14 days)</CardTitle>
+          {changes.length === 0 ? (
+            <Empty>No changes detected. Add competitors and run a check in <Link href="/competitors" className="underline">Competitor Radar</Link>.</Empty>
+          ) : (
+            <ul className="space-y-1.5 text-sm">
+              {changes.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/knowledge/finding/${c.id}`} className="hover:underline">{c.title}</Link>
+                  <span className="text-stone-500"> · {timeAgo(c.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card>
+          <CardTitle action={waiting > 0 ? <Pill tone="amber">{waiting} waiting</Pill> : undefined}>Waiting for a person</CardTitle>
+          {waiting === 0 ? (
+            <Empty>Nothing is waiting.</Empty>
+          ) : (
+            <ul className="space-y-1.5 text-sm">
+              {pendingApprovals > 0 && <li><Link href="/approvals" className="hover:underline">{pendingApprovals} {pendingApprovals === 1 ? "approval" : "approvals"}</Link></li>}
+              {(readyListings?.n ?? 0) > 0 && <li><Link href="/growth" className="hover:underline">{readyListings.n} directory {readyListings.n === 1 ? "listing" : "listings"} ready to submit</Link></li>}
+              {(communityNew?.n ?? 0) > 0 && <li><Link href="/growth" className="hover:underline">{communityNew.n} community {communityNew.n === 1 ? "suggestion" : "suggestions"} to review</Link></li>}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="lg:col-span-3">
+          <CardTitle action={<Link href="/costs" className="text-xs text-teal-700 underline dark:text-teal-400">Costs</Link>}>Autonomy and AI spend</CardTitle>
+          <div className="grid gap-4 text-sm md:grid-cols-3">
+            <p>
+              Autonomy: <span className="font-medium">level {org.autonomyLevel} · {AUTONOMY_LABELS[org.autonomyLevel] ?? "Custom"}</span>{" "}
+              <Link href="/settings/organization" className="text-xs text-teal-700 underline dark:text-teal-400">change</Link>
+            </p>
+            <p>
+              Growth mode: <span className="font-medium">{org.zeroBudget ? "Zero budget (free and organic first)" : "Budget allowed"}</span>
+            </p>
+            <div className="space-y-0.5">
+              {budgetLine("AI today", spend.todayMicros, org.aiDailyBudgetMicros)}
+              {budgetLine("AI this month", spend.monthMicros, org.aiMonthlyBudgetMicros)}
+            </div>
+          </div>
+        </Card>
+      </div>
+    </section>
   );
 }
 
@@ -193,6 +345,8 @@ export default async function HomePage() {
           Aura runs the whole workflow, but no post, email or message leaves the system. Anything shown as simulated was not sent to anyone.
         </Callout>
       )}
+
+      <GrowthCenter org={org} pendingApprovals={pendingApprovals} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>

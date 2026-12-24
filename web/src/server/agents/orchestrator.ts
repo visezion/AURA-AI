@@ -7,6 +7,7 @@ import { PermanentError } from "../jobs/worker";
 import { loadOrgProduct, withRun } from "./framework";
 import { runContent } from "./content";
 import { runMarketResearch } from "./market";
+import { runIntelTask } from "../intel/run";
 import { runPerformance } from "./performance";
 import { runSales } from "./sales";
 import { runStrategy } from "./strategy";
@@ -143,6 +144,7 @@ export async function runCycleStage(
     switch (stage) {
       case "research":
         await runMarketResearch(db, base);
+        await runGrowthResearch(db, base);
         break;
       case "strategy":
         await runStrategy(db, base);
@@ -187,6 +189,22 @@ export async function runCycleStage(
   await db.update(cycles).set({ stage: next }).where(and(eq(cycles.id, cycle.id), eq(cycles.organizationId, orgId), eq(cycles.stage, stage)));
   await enqueueStage(db, orgId, cycle.id, next);
   return { stage: next, status: "running" };
+}
+
+/**
+ * Live growth research inside a cycle: public evidence → findings, competitor change checks,
+ * then opportunity scoring. Each step records its own agent run; a failure here never stops
+ * the cycle (the plan can still be made from what is known).
+ */
+async function runGrowthResearch(db: Db, base: AgentInput): Promise<void> {
+  for (const task of ["market", "competitor_radar", "opportunity"] as const) {
+    try {
+      await runIntelTask(db, task, { organizationId: base.organizationId, productId: base.productId, cycleId: base.cycleId, jobId: base.jobId, signal: base.signal });
+    } catch (err) {
+      if (base.signal?.aborted) throw err;
+      await audit(db, base.organizationId, { type: "system", id: "orchestrator" }, "intel.failed", `cycle:${base.cycleId}`, { task, error: errMessage(err).slice(0, 300) });
+    }
+  }
 }
 
 /** The publishing stage only reports: posts go out through publish.due at their scheduled times. */

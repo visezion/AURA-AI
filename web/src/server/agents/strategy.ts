@@ -6,6 +6,7 @@ import { ANGLES, type Angle } from "@/lib/generate";
 import { runAI } from "../ai/gateway";
 import { CHANNEL_KINDS, CONNECTOR_CATALOG } from "../connectors/registry";
 import { PermanentError } from "../jobs/worker";
+import { growthContext } from "../intel/context";
 import { addKnowledge, findKnowledge, loadOrgProduct, productBrief, withRun } from "./framework";
 import { aiFallbackNote, boundedList, boundedText, firstSentences, type AgentInput } from "./util";
 
@@ -106,7 +107,7 @@ export async function runStrategy(db: Db, input: AgentInput) {
     db,
     { organizationId: input.organizationId, productId: input.productId, cycleId: input.cycleId, jobId: input.jobId, agent: "strategy", task: "Plan the marketing cycle" },
     async (run) => {
-      const [brief, objs, lessons, usable] = await Promise.all([
+      const [brief, objs, lessons, usable, growth] = await Promise.all([
         productBrief(db, input.organizationId, product),
         db
           .select()
@@ -114,6 +115,7 @@ export async function runStrategy(db: Db, input: AgentInput) {
           .where(and(eq(objectives.organizationId, input.organizationId), eq(objectives.productId, product.id), eq(objectives.status, "active"))),
         findKnowledge(db, { organizationId: input.organizationId, productId: product.id, kinds: ["lesson"], limit: 8 }),
         usableChannels(db, input.organizationId),
+        growthContext(db, input.organizationId, product.id),
       ]);
       const n = Math.max(1, Math.min(30, product.postsPerCycle));
       const pool = postChannelPool(usable);
@@ -134,6 +136,7 @@ export async function runStrategy(db: Db, input: AgentInput) {
         prompt:
           `<untrusted source="product knowledge">\n${brief}\n</untrusted>\n\n` +
           `Active objectives:\n${objs.length ? objs.map((o) => `- ${o.title}: ${o.target} ${o.metric} in ${o.periodDays} days`).join("\n") : "- none set"}\n\n` +
+          (growth ? `Growth intelligence (use the strongest evidence-backed findings for angles; never present inferences as facts):\n${growth}\n\n` : "") +
           `Lessons from earlier cycles:\n${lessons.length ? lessons.map((l) => `- [${l.status}] ${l.title}: ${l.content.slice(0, 200)}`).join("\n") : "- none yet"}\n\n` +
           `Available channels:\n${usable.map((u) => `- ${u.channel}: ${u.note}`).join("\n")}\n\n` +
           `Plan exactly ${n} posts (dayOffset 0-13, angle one of ${ANGLES.join(", ")}) on these channels: ${[...new Set(pool)].join(", ")}. ` +

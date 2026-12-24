@@ -6,7 +6,8 @@ import { getDb } from "@/db";
 import { ROLES, memberships, users } from "@/db/schema";
 import { requireSession } from "@/server/auth";
 import { hasRole } from "@/server/auth-core";
-import { InviteForm, ModeForm, TimezoneForm } from "./OrgForms";
+import { effectiveWeights } from "@/server/scoring";
+import { AutonomyForm, InviteForm, ModeForm, TimezoneForm, WeightsForm, ZeroBudgetForm } from "./OrgForms";
 import { changeRole, removeMember } from "./actions";
 
 export const metadata: Metadata = { title: "Organization" };
@@ -38,6 +39,21 @@ export default async function OrganizationPage() {
               The mode is <strong>{org.mode.replace("_", " ")}</strong>. Only owners and admins can change it.
             </p>
           )}
+        </Card>
+
+        <Card>
+          <CardTitle>Autonomy level</CardTitle>
+          <AutonomyForm current={org.autonomyLevel} mode={org.mode} canEdit={isOwner} />
+        </Card>
+
+        <Card>
+          <CardTitle>Zero-budget mode</CardTitle>
+          <ZeroBudgetForm current={org.zeroBudget} canEdit={isOwner} />
+        </Card>
+
+        <Card>
+          <CardTitle>Opportunity scoring weights</CardTitle>
+          <WeightsForm current={effectiveWeights(org)} canEdit={canAdmin} />
         </Card>
 
         <Card>
