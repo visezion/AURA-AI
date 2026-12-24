@@ -1,8 +1,0 @@
-services:
-  backend:
-    environment:
-      AURA_ENVIRONMENT: staging
-    ports: ["127.0.0.1:8000:8000"]
-  frontend:
-    ports: ["127.0.0.1:8080:8080"]
-
