@@ -8,22 +8,26 @@ import { AsyncLocalStorage } from "node:async_hooks";
  */
 export type Tenant = number | "system";
 
-const als = new AsyncLocalStorage<{ tenant: Tenant }>();
+// One store per process. Next.js bundles server code separately (instrumentation vs. app routes), so this module
+// can be loaded more than once; a module-level store would let the pool (created in one copy) miss the tenant set
+// by request code (another copy). Found on the first PostgreSQL deploy: setup could not read app_settings.
+const g = globalThis as unknown as { __auraTenantAls?: AsyncLocalStorage<{ tenant: Tenant }>; __auraTenantHolder?: { get: (() => Holder) | null } };
+const als = (g.__auraTenantAls ??= new AsyncLocalStorage<{ tenant: Tenant }>());
 
 /**
  * Fallback for request code: `enterWith` made inside an async helper (requireSession) does not reach the
  * caller after the await, so the request layer registers a per-request holder (React `cache`) as well.
  */
 type Holder = { tenant: Tenant | undefined };
-let requestHolder: (() => Holder) | null = null;
+const holderSlot = (g.__auraTenantHolder ??= { get: null });
 
 export function registerRequestHolder(get: () => Holder): void {
-  requestHolder = get;
+  holderSlot.get = get;
 }
 
 function holderTenant(): Tenant | null {
   try {
-    return requestHolder?.().tenant ?? null;
+    return holderSlot.get?.().tenant ?? null;
   } catch {
     return null;
   }
@@ -44,7 +48,7 @@ export const withSystem = runAsSystem;
 export function enterTenant(organizationId: number): void {
   als.enterWith({ tenant: organizationId });
   try {
-    const h = requestHolder?.();
+    const h = holderSlot.get?.();
     if (h) h.tenant = organizationId;
   } catch {
     /* outside a request */
@@ -55,7 +59,7 @@ export function enterTenant(organizationId: number): void {
 export function enterSystem(): void {
   als.enterWith({ tenant: "system" });
   try {
-    const h = requestHolder?.();
+    const h = holderSlot.get?.();
     if (h) h.tenant = "system";
   } catch {
     /* outside a request */
