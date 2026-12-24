@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Targets: runtime (web) and worker. Build: AURA_IMAGE_TAG=1.2.0 AURA_VERSION=1.2.0 docker compose build
-FROM node:24-alpine AS base
+FROM node:26-alpine AS base
 RUN npm i -g pnpm@9.15.9
 WORKDIR /app
 
@@ -15,7 +15,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
 # Background worker: runs agents, schedules, autopilot and publishing with nobody signed in.
-FROM node:24-alpine AS worker
+FROM node:26-alpine AS worker
 ARG AURA_VERSION=dev
 # ffmpeg renders generated videos; tini forwards SIGTERM so jobs finish cleanly.
 RUN apk add --no-cache ffmpeg tini && mkdir -p /data/assets && chown -R node:node /data
@@ -35,7 +35,7 @@ ENTRYPOINT ["/sbin/tini","--","aura-entrypoint"]
 CMD ["node_modules/.bin/tsx", "src/worker/main.ts"]
 
 # Web server (Next.js standalone output).
-FROM node:24-alpine AS runtime
+FROM node:26-alpine AS runtime
 ARG AURA_VERSION=dev
 RUN apk add --no-cache ffmpeg tini && mkdir -p /data/assets && chown -R node:node /data
 WORKDIR /app
