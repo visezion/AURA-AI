@@ -31,6 +31,7 @@ import {
 import { getDb } from "@/db";
 import { CHANNELS, OBJECTIVE_METRICS, campaigns, leads, objectives, posts, products } from "@/db/schema";
 import { requireSession } from "@/server/auth";
+import { setAppendUtm } from "./utm-actions";
 import { hasRole } from "@/server/auth-core";
 import { ANGLES, ANGLE_LABELS, CHANNEL_LABELS } from "@/lib/generate";
 
@@ -215,6 +216,28 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   <input id="posts-cycle" name="postsPerCycle" type="number" min={1} max={30} defaultValue={product.postsPerCycle} disabled={!isAdmin} className={input} />
                 </div>
               </div>
+              {isAdmin ? (
+                <SubmitButton className={btnPrimary} pendingText="Saving…">
+                  Save
+                </SubmitButton>
+              ) : (
+                <p className="text-xs text-stone-500">Only admins can change this.</p>
+              )}
+            </form>
+          </Card>
+
+          <Card>
+            <CardTitle>Link tracking</CardTitle>
+            <form action={setAppendUtm.bind(null, product.id)} className="space-y-3">
+              <label className="flex items-start gap-2 text-sm text-stone-700 dark:text-stone-300">
+                <input type="checkbox" name="appendUtm" defaultChecked={product.appendUtm} disabled={!isAdmin} className="mt-0.5 size-4 accent-teal-700" />
+                <span>
+                  Add UTM parameters and aura_ref to tracked links
+                  <span className="block text-xs text-stone-500 dark:text-stone-400">
+                    Adds missing utm_source, utm_medium, utm_campaign, utm_content and aura_ref when a tracked link redirects. Existing parameters are never changed.
+                  </span>
+                </span>
+              </label>
               {isAdmin ? (
                 <SubmitButton className={btnPrimary} pendingText="Saving…">
                   Save

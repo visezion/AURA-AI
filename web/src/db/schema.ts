@@ -138,6 +138,12 @@ export const users = pgTable("users", {
   failedLogins: integer("failed_logins").notNull().default(0),
   lockedUntil: ts("locked_until"),
   lastLoginAt: ts("last_login_at"),
+  /** Two-factor sign-in: TOTP secret encrypted with AURA_SECRET_KEY (null = not set up). */
+  totpSecret: text("totp_secret"),
+  /** Set when the user confirmed a code; two-factor is required from then on. */
+  totpEnabledAt: ts("totp_enabled_at"),
+  /** sha256 hashes of unused one-time recovery codes. */
+  recoveryCodes: jsonb("recovery_codes").$type<string[]>().notNull().default([]),
   createdAt: created(),
 });
 
@@ -210,6 +216,8 @@ export const products = pgTable(
     /** Days between full marketing cycles. */
     cycleDays: integer("cycle_days").notNull().default(7),
     postsPerCycle: integer("posts_per_cycle").notNull().default(5),
+    /** Add utm_source/utm_medium/utm_campaign/utm_content (and aura_ref) to tracked-link redirects when missing. */
+    appendUtm: boolean("append_utm").notNull().default(true),
     createdAt: created(),
   },
   (t) => [index("products_org_idx").on(t.organizationId)],
@@ -680,6 +688,8 @@ export const trackedLinks = pgTable(
     postId: integer("post_id").references(() => posts.id, { onDelete: "set null" }),
     targetUrl: text("target_url").notNull(),
     clicks: integer("clicks").notNull().default(0),
+    /** UTM values added on redirect (when the product allows it). */
+    utm: jsonb("utm").$type<Record<string, string>>().notNull().default({}),
     createdAt: created(),
   },
   (t) => [index("tracked_links_product_idx").on(t.productId)],
@@ -1037,6 +1047,109 @@ export const entityLinks = pgTable(
     index("entity_links_to_idx").on(t.organizationId, t.toType, t.toId),
   ],
 );
+
+/* ------------------------------------------------------------------ */
+/* Product intelligence, revenue attribution, API keys                  */
+/* ------------------------------------------------------------------ */
+
+/** Product improvement ideas derived from market evidence. Kept apart from marketing execution; nothing here changes code. */
+export const productSuggestions = pgTable(
+  "product_suggestions",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"feature" | "improvement" | "bug" | "docs" | "onboarding" | "pricing" | "positioning">().notNull().default("feature"),
+    title: text("title").notNull(),
+    problem: text("problem").notNull().default(""),
+    proposal: text("proposal").notNull().default(""),
+    findingIds: jsonb("finding_ids").$type<number[]>().notNull().default([]),
+    /** Number of distinct evidence items behind the supporting findings (computed, not from AI). */
+    evidenceCount: integer("evidence_count").notNull().default(0),
+    impact: text("impact").$type<"low" | "medium" | "high">().notNull().default("medium"),
+    confidence: integer("confidence").notNull().default(50),
+    status: text("status").$type<"new" | "accepted" | "rejected" | "shipped">().notNull().default("new"),
+    agentRunId: integer("agent_run_id"),
+    dedupeKey: text("dedupe_key").notNull(),
+    createdAt: created(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("product_suggestions_dedupe_uq").on(t.organizationId, t.dedupeKey), index("product_suggestions_product_idx").on(t.productId, t.status)],
+);
+
+export const CONVERSION_KINDS = ["signup", "trial", "purchase", "subscription", "renewal", "refund", "custom"] as const;
+export type ConversionKind = (typeof CONVERSION_KINDS)[number];
+
+/**
+ * Real conversion and revenue events, reported by the product (signed API), recorded from AURA's own
+ * landing page, or entered by a person. Never estimated or generated. Attribution comes from the
+ * aura_ref / utm values the event carries.
+ */
+export const conversions = pgTable(
+  "conversions",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<ConversionKind>().notNull(),
+    /** Amount in micro-units of the currency (refunds negative). 0 for non-monetary events. */
+    valueMicros: bigint("value_micros", { mode: "number" }).notNull().default(0),
+    currency: text("currency").notNull().default("USD"),
+    occurredAt: ts("occurred_at").notNull().defaultNow(),
+    source: text("source").$type<"api" | "landing" | "manual">().notNull(),
+    /** Caller's own id for the event; makes reporting idempotent. */
+    externalId: text("external_id"),
+    /** Tracked-link code (aura_ref) when known; resolves post, channel and campaign. */
+    trackedLinkCode: text("tracked_link_code"),
+    postId: integer("post_id").references(() => posts.id, { onDelete: "set null" }),
+    channel: text("channel"),
+    utmSource: text("utm_source").notNull().default(""),
+    utmMedium: text("utm_medium").notNull().default(""),
+    utmCampaign: text("utm_campaign").notNull().default(""),
+    utmContent: text("utm_content").notNull().default(""),
+    strategyId: integer("strategy_id").references(() => strategies.id, { onDelete: "set null" }),
+    note: text("note").notNull().default(""),
+    createdBy: text("created_by").notNull().default(""),
+    createdAt: created(),
+  },
+  (t) => [
+    uniqueIndex("conversions_external_uq").on(t.organizationId, t.source, t.externalId),
+    index("conversions_product_idx").on(t.productId, t.occurredAt),
+  ],
+);
+
+/** Organisation API keys (stored as sha256 hashes) for machine access such as reporting conversions. */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** First characters of the key, shown so people can tell keys apart. */
+    prefix: text("prefix").notNull(),
+    keyHash: text("key_hash").notNull(),
+    scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
+    createdBy: integer("created_by"),
+    lastUsedAt: ts("last_used_at"),
+    revokedAt: ts("revoked_at"),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("api_keys_hash_uq").on(t.keyHash), index("api_keys_org_idx").on(t.organizationId)],
+);
+
+export type ProductSuggestion = typeof productSuggestions.$inferSelect;
+export type Conversion = typeof conversions.$inferSelect;
+export type ApiKey = typeof apiKeys.$inferSelect;
 
 export type Evidence = typeof evidence.$inferSelect;
 export type Finding = typeof findings.$inferSelect;

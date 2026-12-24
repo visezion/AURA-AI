@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "@/db";
+import { decryptSecret, encryptSecret, randomToken } from "./crypto";
 import type { Role } from "@/db/schema";
 import { SESSION_DAYS, hasRole, validateSession, type SessionContext } from "./auth-core";
 
@@ -46,4 +47,41 @@ export async function requestMeta(): Promise<{ ip: string; userAgent: string }> 
   const h = await headers();
   const ip = (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "local").trim();
   return { ip, userAgent: h.get("user-agent") ?? "" };
+}
+
+/* Pending second factor: after a correct password and before a valid code, no session exists. */
+export const MFA_COOKIE = "aura_mfa";
+const MFA_MINUTES = 5;
+
+const secureCookies = () => process.env.NODE_ENV === "production" && process.env.AURA_INSECURE_COOKIES !== "true";
+
+/** Encrypted (AES-GCM), httpOnly, lax, 5 minutes: carries the user id, expiry and a nonce. */
+export async function setMfaCookie(userId: number): Promise<void> {
+  const store = await cookies();
+  const payload = JSON.stringify({ u: userId, exp: Date.now() + MFA_MINUTES * 60_000, n: randomToken(12) });
+  store.set(MFA_COOKIE, encryptSecret(payload), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: secureCookies(),
+    path: "/login",
+    maxAge: MFA_MINUTES * 60,
+  });
+}
+
+export async function readMfaCookie(): Promise<number | null> {
+  const store = await cookies();
+  const raw = store.get(MFA_COOKIE)?.value;
+  if (!raw || raw.length > 600) return null;
+  try {
+    const p = JSON.parse(decryptSecret(raw)) as { u?: unknown; exp?: unknown; n?: unknown };
+    if (typeof p.u !== "number" || typeof p.exp !== "number" || typeof p.n !== "string" || p.exp < Date.now()) return null;
+    return p.u;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearMfaCookie(): Promise<void> {
+  const store = await cookies();
+  store.set(MFA_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: secureCookies(), path: "/login", maxAge: 0 });
 }

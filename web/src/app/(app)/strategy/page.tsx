@@ -6,6 +6,7 @@ import { Card, Empty, PageHeader, btnGhost, btnPrimary, btnSecondary, formatDate
 import { getDb } from "@/db";
 import { opportunities, products, strategies } from "@/db/schema";
 import { requireSession } from "@/server/auth";
+import { strategyProgress } from "@/server/kpi";
 import { hasRole } from "@/server/auth-core";
 import { changeStrategy } from "./actions";
 
@@ -50,6 +51,7 @@ export default async function StrategyPage({ searchParams }: { searchParams: Pro
   const canAdmin = hasRole(s.role, "admin");
   const canEdit = hasRole(s.role, "editor");
   const st = current?.strategy;
+  const progress = st && st.kpis.length ? await strategyProgress(db, orgId, st.id) : [];
 
   return (
     <>
@@ -156,12 +158,16 @@ export default async function StrategyPage({ searchParams }: { searchParams: Pro
                     <Field name="Schedule">{st.schedule}</Field>
                     {st.kpis.length > 0 && (
                       <div>
-                        <dt className="font-medium">KPIs (targets are estimates)</dt>
+                        <dt className="font-medium">KPIs (targets are estimates; actuals are measured)</dt>
                         <dd>
-                          <ul className="mt-1 list-disc space-y-1 pl-5 text-stone-600 dark:text-stone-300">
-                            {st.kpis.map((k, i) => (
+                          <ul className="mt-1 space-y-2 text-stone-600 dark:text-stone-300">
+                            {progress.map((k, i) => (
                               <li key={i}>
-                                {k.metric}: {k.target} in {k.window_days} days
+                                <span className="font-medium text-stone-800 dark:text-stone-100">{k.metric}</span>: target {k.target}
+                                {k.actual === null ? <span> · actual not measurable yet</span> : <span> · actual {Number(k.actual.toFixed(2))} {k.unit}</span>}
+                                {k.onTrack === false && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-950 dark:text-red-300">off track</span>}
+                                {k.onTrack === true && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">on track</span>}
+                                <span className="block text-xs text-stone-500">{k.note}</span>
                               </li>
                             ))}
                           </ul>

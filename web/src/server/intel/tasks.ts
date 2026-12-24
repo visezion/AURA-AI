@@ -13,6 +13,8 @@ export const INTEL_TASKS = [
   "seo",
   "directories",
   "community",
+  "product_intel",
+  "experiments",
 ] as const;
 export type IntelTask = (typeof INTEL_TASKS)[number];
 
@@ -26,6 +28,8 @@ export const INTEL_TASK_INFO: Record<IntelTask, { label: string; agent: AgentKin
   seo: { label: "Keyword research", agent: "seo", minAutonomy: 1 },
   directories: { label: "Find directories", agent: "distribution", minAutonomy: 1 },
   community: { label: "Find community questions", agent: "community", minAutonomy: 1 },
+  product_intel: { label: "Product suggestions from evidence", agent: "product_intel", minAutonomy: 1 },
+  experiments: { label: "Design and review experiments", agent: "experiment", minAutonomy: 1 },
 };
 
 /** Common result of every intelligence task. */

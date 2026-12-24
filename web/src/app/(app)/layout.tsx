@@ -26,6 +26,10 @@ import {
   Sparkles,
   Users,
   type LucideIcon,
+  FlaskConical,
+  KeyRound,
+  Lightbulb,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -54,6 +58,7 @@ const NAV: NavGroup[] = [
       { href: "/market", label: "Market Radar", icon: Radar },
       { href: "/competitors", label: "Competitors", icon: Swords },
       { href: "/opportunities", label: "Opportunities", icon: Target },
+      { href: "/product-intel", label: "Product Intelligence", icon: Lightbulb },
       { href: "/knowledge", label: "Knowledge", icon: BookOpen },
     ],
   },
@@ -62,6 +67,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/strategy", label: "Strategy Studio", icon: Compass },
       { href: "/growth", label: "Growth Lab", icon: Sprout },
+      { href: "/experiments", label: "Experiments", icon: FlaskConical },
       { href: "/campaigns", label: "Campaigns", icon: Megaphone },
       { href: "/content", label: "Content", icon: PenLine },
       { href: "/calendar", label: "Calendar", icon: CalendarDays },
@@ -75,6 +81,7 @@ const NAV: NavGroup[] = [
       { href: "/pipeline", label: "Pipeline", icon: Kanban },
       { href: "/leads", label: "Leads", icon: Users },
       { href: "/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/revenue", label: "Revenue", icon: Wallet },
     ],
   },
   {
@@ -83,6 +90,7 @@ const NAV: NavGroup[] = [
       { href: "/settings/ai", label: "AI", icon: Cpu },
       { href: "/settings/connections", label: "Connections", icon: Cable },
       { href: "/settings/research", label: "Research sources", icon: Search },
+      { href: "/settings/api-keys", label: "API keys", icon: KeyRound },
       { href: "/settings/organization", label: "Organization", icon: Building2 },
       { href: "/costs", label: "Costs", icon: Coins },
       { href: "/audit", label: "Audit", icon: ScrollText },

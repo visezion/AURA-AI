@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PREFIXES = ["/login", "/setup", "/p/", "/l/", "/u/", "/api/health", "/api/unsubscribe/", "/_next/", "/favicon.ico"];
+const PUBLIC_PREFIXES = ["/login", "/setup", "/p/", "/l/", "/u/", "/api/health", "/api/v1/", "/api/unsubscribe/", "/_next/", "/favicon.ico"];
 
-/** Fast redirect only. Real session validation happens server-side via requireSession(). */
+/** /api/v1/ authenticates with an API key inside the route, so it must not be redirected to the login page.
+ * Fast redirect only. Real session validation happens server-side via requireSession(). */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`) || pathname === p.replace(/\/$/, ""))) {

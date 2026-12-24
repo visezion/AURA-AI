@@ -1,5 +1,6 @@
 import dns from "node:dns";
 import net from "node:net";
+import { neutralizeUntrusted } from "./ai/untrusted";
 
 export type SafeFetchResult = { url: string; status: number; contentType: string; text: string };
 
@@ -149,7 +150,7 @@ export function htmlToText(html: string, maxChars = 20000): string {
     .replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<\/?(p|div|br|li|ul|ol|h[1-6]|tr|td|th|dt|dd|hr|table|section|article|header|footer|nav|main|blockquote|pre)\b[^>]*>/gi, "\n")
     .replace(/<[^>]*>/g, "");
-  return decodeEntities(text)
+  return neutralizeUntrusted(decodeEntities(text))
     .replace(/[ \t\f\v\r]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")

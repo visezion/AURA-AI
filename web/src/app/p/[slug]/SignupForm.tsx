@@ -6,7 +6,7 @@ import { signup } from "@/app/actions";
 const field =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm outline-none transition placeholder:text-stone-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20";
 
-export default function SignupForm({ slug, productName }: { slug: string; productName: string }) {
+export default function SignupForm({ slug, productName, attribution = {} }: { slug: string; productName: string; attribution?: Record<string, string> }) {
   const [state, action, pending] = useActionState(signup.bind(null, slug), null);
 
   return (
@@ -34,6 +34,9 @@ export default function SignupForm({ slug, productName }: { slug: string; produc
               className={field}
             />
           </div>
+          {Object.entries(attribution).map(([k, v]) => (
+            <input key={k} type="hidden" name={k} value={v} />
+          ))}
           <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
             <label>
               Website

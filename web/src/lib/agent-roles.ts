@@ -188,14 +188,14 @@ export const AGENT_ROLES: AgentRole[] = [
   R({
     id: "conversion_optimization", name: "Conversion Optimization Agent", group: "Growth",
     purpose: "Improves landing pages and funnels from measured conversion.",
-    page: { href: "/analytics", label: "Analytics" }, status: "planned",
-    note: "Only first-party landing views, clicks and sign-ups are counted. Nothing optimises pages or funnels.",
+    agents: ["experiment"], page: { href: "/revenue", label: "Revenue" }, status: "partial",
+    note: "Measures the real funnel (clicks → landing views → sign-ups → conversions) and can test variants in Experiments. It never changes landing pages by itself.",
   }),
   R({
     id: "experiment", name: "Experiment Agent", group: "Growth",
     purpose: "Runs controlled experiments and decides from results.",
-    agents: ["experiment"], page: { href: "/growth", label: "Growth Lab" }, status: "planned",
-    note: "The experiments table exists but no runner ships yet. Performance compares post groups only when each has enough posts.",
+    agents: ["experiment"], intelTasks: ["experiments"], page: { href: "/experiments", label: "Experiments" }, status: "active",
+    note: "Designs experiments only at autonomy level 4+, and a person starts them. Declares a winner only with p < 0.05 and enough samples per variant; otherwise inconclusive.",
   }),
   R({
     id: "analytics", name: "Analytics Agent", group: "Learning",
@@ -206,8 +206,8 @@ export const AGENT_ROLES: AgentRole[] = [
   R({
     id: "revenue_intelligence", name: "Revenue Intelligence Agent", group: "Sales & revenue",
     purpose: "Connects marketing activity to revenue.",
-    page: { href: "/pipeline", label: "Pipeline" }, status: "partial",
-    note: "Leads and pipeline stages are tracked, but there is no revenue, billing or attribution data, so no revenue claims are made.",
+    page: { href: "/revenue", label: "Revenue" }, status: "active",
+    note: "Last-touch attribution of real conversions (signed API, landing sign-ups, manual entry) to channel, post and campaign via aura_ref/UTM. No estimates; strategy attribution only where a post belongs to an experiment.",
   }),
   R({
     id: "customer_feedback", name: "Customer Feedback Agent", group: "Learning",
@@ -219,8 +219,8 @@ export const AGENT_ROLES: AgentRole[] = [
   R({
     id: "product_intelligence", name: "Product Intelligence Agent", group: "Intelligence",
     purpose: "Finds product gaps and feature requests from evidence.",
-    agents: ["product_intel"], page: { href: "/market", label: "Market Radar" }, status: "planned",
-    note: "Product-gap findings are possible from other research, but no dedicated agent runs.",
+    agents: ["product_intel"], intelTasks: ["product_intel"], page: { href: "/product-intel", label: "Product Intelligence" }, status: "active",
+    note: "Suggestions trace to findings with sources; they never change the product or its code — a person decides.",
   }),
   R({
     id: "compliance", name: "Compliance and Brand Safety Agent", group: "Governance",

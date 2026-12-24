@@ -1,7 +1,7 @@
 # AURA growth intelligence platform
 
 How AURA researches a market, finds and scores opportunities, drafts strategies and turns them into
-marketing work, with the rules that keep it honest. Status as of 2026-12-24.
+marketing work, with the rules that keep it honest. Status as of 2026-12-24 (all seven phases).
 
 ## 1. Audit: what existed before this phase
 
@@ -91,18 +91,55 @@ Security: official APIs only (no cookies, no scraping of sites that forbid it), 
 SSRF-safe fetching (DNS checked on each redirect, private ranges blocked, size/time limits), credentials
 only in server environment variables or encrypted connector rows, external text always treated as data.
 
-## 5. Roadmap
+## 5. Experiments, product intelligence, revenue (Phases 5–6)
+
+- **Experiments** (`src/server/agents/experiments.ts`, `src/server/stats.ts`, `/experiments`): two variants
+  defined by post attributes (angle, channel, with/without link, hour); posts are assigned by filter; the
+  metric is engagement (only collected platform metrics), clicks or conversions. Welch's t-test; a result
+  is "significant" only with p < 0.05 **and** the minimum sample in both variants — otherwise
+  "insufficient data" or "no significant difference". Designing needs autonomy ≥ 4 and a person starts
+  each experiment. Concluded results become verified lessons.
+- **Feedback loop** (`src/server/intel/context.ts`, `src/server/kpi.ts`): every cycle plan receives the
+  approved strategy, strongest findings, running experiments (so each variant gets posts), experiment
+  lessons and KPI progress measured from real data ("not measurable yet" when AURA has no data for a KPI).
+- **Product intelligence** (`/product-intel`): suggestions grouped from findings, each citing its
+  findings and evidence count; confidence capped by the weakest support; Markdown export for the product
+  team. Never changes code.
+- **Revenue intelligence** (`/revenue`, `docs/REVENUE_API.md`): real conversions only — signed
+  `POST /api/v1/conversions` (hashed API keys, scope `conversions:write`, idempotent `externalId`, rate
+  limited), landing-page sign-ups, manual entry. Tracked links add missing UTM tags and `aura_ref`.
+  Last-touch attribution by channel, post, campaign, UTM; refunds subtract; currencies never mixed.
+
+## 6. Hardening (Phase 7)
+
+- Two-factor sign-in (TOTP + one-time recovery codes; codes count toward lockout).
+- Security headers: CSP (`script-src 'self' 'unsafe-inline'` because Next.js inline bootstrap scripts
+  need it), frame-ancestors none, nosniff, referrer policy, permissions policy, HSTS when served over HTTPS.
+- Prompt-injection: outside text can no longer close the `<untrusted>` wrapper (neutralised at ingestion).
+- Tests: tenancy isolation across all 13 growth tables via the real server actions, SSRF, policy bypass
+  attempts, OAuth state; 379 unit/integration tests; Playwright e2e (18 tests, installed Chrome, isolated
+  copy on port 3100); GitHub Actions CI (type check, lint, tests, build, e2e).
+- Operations: `.env.example` lists every variable; Dockerfile/compose reviewed (worker health check);
+  `scripts/backup.sh`, `restore.sh`, `backup-pglite.sh`; `docs/OPERATIONS.md` (deploy, restore drill,
+  key rotation, incidents).
+
+## 7. Roadmap
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Audit, architecture, data model | Done |
 | 2 | Market, competitor, customer intelligence | Done — verified live for MailBridge |
-| 3 | Opportunity scoring, knowledge graph, strategy studio | Done — scoring verified live; strategies need a person's approval |
-| 4 | Zero-budget organic growth: SEO, directories, community | Done — drafts only, a person posts/submits |
-| 5 | Experiments lab, feedback loops | Planned — `experiments` table exists; no runner yet |
-| 6 | Product intelligence, revenue attribution | Planned — leads/pipeline exist; no revenue data source |
-| 7 | Hardening: RLS, 2FA, Docker deployment, Playwright e2e | Planned |
+| 3 | Opportunity scoring, knowledge graph, strategy studio | Done — verified live |
+| 4 | Zero-budget organic growth: SEO, directories, community | Done — verified live; a person posts/submits |
+| 5 | Experiments lab, feedback loops | Done — review verified live; no experiment run yet (needs level 4 + a person to start one) |
+| 6 | Product intelligence, revenue attribution | Done — product intelligence verified live; revenue needs your product to send real events |
+| 7 | Hardening, e2e, CI, operations | Done locally — see limits below |
 
-Known limits: Bluesky search needs credentials; Product Hunt and Reddit are off until their tokens are
-set and their API terms allow your use; unauthenticated GitHub search is heavily rate limited (set
-`GITHUB_TOKEN`); competitor page discovery uses common paths (/pricing, /features, /changelog), not links.
+Remaining limits (honest):
+- **Docker images have not been built** — Docker is not installed on this PC; the deployment files are reviewed only.
+- **PostgreSQL row-level security is not enabled.** Tenant isolation is enforced in application code and tested
+  across every org-scoped table; RLS would need per-request database sessions (a larger change).
+- TOTP replay protection is kept in memory per process (one web replica is fine; several replicas share nothing).
+- Bluesky search needs credentials; Product Hunt and Reddit need tokens and permission under their terms;
+  unauthenticated GitHub search is rate limited.
+- Strategy-level revenue attribution only works for posts inside experiments (posts carry no strategy link).

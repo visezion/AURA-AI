@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { query, type Db } from "@/db";
-import { trackedLinks } from "@/db/schema";
+import { campaigns, posts, products, trackedLinks } from "@/db/schema";
+import { buildUtm } from "@/server/revenue/utm";
 
 export type DailyMetric = "landing_views" | "link_clicks" | "signups";
 
@@ -46,11 +47,24 @@ export async function createTrackedLink(
   input: { organizationId: number; productId: number; postId: number | null; targetUrl: string },
 ): Promise<{ code: string; url: string }> {
   const base = (process.env.AURA_PUBLIC_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const [product] = await db.select({ slug: products.slug }).from(products).where(eq(products.id, input.productId));
+  let channel: string | null = null;
+  let campaignName: string | null = null;
+  if (input.postId) {
+    const [p] = await db
+      .select({ channel: posts.channel, campaign: campaigns.name })
+      .from(posts)
+      .leftJoin(campaigns, eq(campaigns.id, posts.campaignId))
+      .where(eq(posts.id, input.postId));
+    channel = p?.channel ?? null;
+    campaignName = p?.campaign ?? null;
+  }
   for (let i = 0; i < 5; i++) {
     const code = randomCode();
+    const utm = buildUtm({ code, channel, campaignName, productSlug: product?.slug ?? "product" });
     const inserted = await db
       .insert(trackedLinks)
-      .values({ code, organizationId: input.organizationId, productId: input.productId, postId: input.postId, targetUrl: input.targetUrl })
+      .values({ code, organizationId: input.organizationId, productId: input.productId, postId: input.postId, targetUrl: input.targetUrl, utm })
       .onConflictDoNothing()
       .returning({ code: trackedLinks.code });
     if (inserted.length > 0) return { code, url: `${base}/l/${code}` };

@@ -2,8 +2,9 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { query, type Db } from "@/db";
 import { appSettings, memberships, organizations, sessions, users, type Role } from "@/db/schema";
 import { audit } from "./audit";
-import { hashPassword, randomToken, sha256, verifyPassword } from "./crypto";
+import { decryptSecret, encryptSecret, hashPassword, randomToken, sha256, verifyPassword } from "./crypto";
 import { rateLimit } from "./rate-limit";
+import { generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, otpauthUri, verifyTotpOnce } from "./totp";
 
 export const SESSION_DAYS = 14;
 export const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
@@ -73,7 +74,8 @@ export async function createFirstOwner(
   });
 }
 
-export type LoginResult = { ok: true; token: string } | { ok: false; error: string };
+/** `mfaUserId` is set when the password was right but a second factor is still required (no session exists yet). */
+export type LoginResult = { ok: true; token: string } | { ok: false; error: string; mfaUserId?: number };
 
 export async function login(
   db: Db,
@@ -95,17 +97,22 @@ export async function login(
     return { ok: false, error: "This account is locked for a few minutes after too many attempts." };
   }
   if (!(await verifyPassword(password, user.passwordHash))) {
-    const failed = user.failedLogins + 1;
-    await db
-      .update(users)
-      .set({
-        failedLogins: failed >= LOCK_AFTER ? 0 : failed,
-        lockedUntil: failed >= LOCK_AFTER ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null,
-      })
-      .where(eq(users.id, user.id));
-    await audit(db, null, { type: "user", id: String(user.id) }, "login.failed", email);
+    await recordFailure(db, user, "login.failed");
     return { ok: false, error: generic };
   }
+  if (user.totpEnabledAt && user.totpSecret) {
+    // Password is right; the session is only created after the second factor (see verifySecondFactor).
+    return { ok: false, error: "", mfaUserId: user.id };
+  }
+  return createSessionFor(db, user, meta);
+}
+
+async function createSessionFor(
+  db: Db,
+  user: typeof users.$inferSelect,
+  meta: { userAgent: string },
+): Promise<LoginResult> {
+  const email = user.email;
   const [membership] = await db
     .select()
     .from(memberships)
@@ -125,6 +132,123 @@ export async function login(
   await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await audit(db, membership.organizationId, { type: "user", id: String(user.id) }, "login.succeeded", email);
   return { ok: true, token };
+}
+
+async function recordFailure(db: Db, user: typeof users.$inferSelect, action: string): Promise<void> {
+  const failed = user.failedLogins + 1;
+  await db
+    .update(users)
+    .set({
+      failedLogins: failed >= LOCK_AFTER ? 0 : failed,
+      lockedUntil: failed >= LOCK_AFTER ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null,
+    })
+    .where(eq(users.id, user.id));
+  await audit(db, null, { type: "user", id: String(user.id) }, action, user.email);
+}
+
+/** Consumes a recovery code atomically (a code can be used once even under concurrent requests). */
+async function consumeRecoveryCode(db: Db, user: typeof users.$inferSelect, code: string): Promise<boolean> {
+  const hash = hashRecoveryCode(code);
+  if (!user.recoveryCodes.includes(hash)) return false;
+  const next = user.recoveryCodes.filter((h) => h !== hash);
+  const rows = await db
+    .update(users)
+    .set({ recoveryCodes: next })
+    .where(and(eq(users.id, user.id), sql`${users.recoveryCodes} = ${JSON.stringify(user.recoveryCodes)}::jsonb`))
+    .returning({ id: users.id });
+  return rows.length === 1;
+}
+
+/** Checks a TOTP code (once per time step) or, failing that, a recovery code (consumed). */
+async function checkSecondFactor(db: Db, user: typeof users.$inferSelect, code: string): Promise<"totp" | "recovery" | null> {
+  if (!user.totpSecret) return null;
+  if (verifyTotpOnce(user.id, decryptSecret(user.totpSecret), code)) return "totp";
+  if (code.replace(/[\s-]/g, "").length >= 8 && (await consumeRecoveryCode(db, user, code))) return "recovery";
+  return null;
+}
+
+/**
+ * Second step of sign-in. Attempts are rate limited per account and per address, and wrong codes count
+ * toward the same lockout as wrong passwords. Creates the session only when the code is valid.
+ */
+export async function verifySecondFactor(
+  db: Db,
+  userId: number,
+  codeRaw: string,
+  meta: { ip: string; userAgent: string },
+): Promise<LoginResult> {
+  const generic = "That code is not right.";
+  const code = codeRaw.trim().slice(0, 40);
+  if (!(await rateLimit(db, `mfa:ip:${meta.ip}`, 30, 15 * 60)) || !(await rateLimit(db, `mfa:user:${userId}`, 10, 15 * 60))) {
+    return { ok: false, error: "Too many attempts. Wait 15 minutes and try again." };
+  }
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user || !user.totpEnabledAt || !user.totpSecret) return { ok: false, error: "Start signing in again." };
+  if (user.lockedUntil && user.lockedUntil > new Date()) {
+    return { ok: false, error: "This account is locked for a few minutes after too many attempts." };
+  }
+  const how = await checkSecondFactor(db, user, code);
+  if (!how) {
+    await recordFailure(db, user, "login.mfa_failed");
+    return { ok: false, error: generic };
+  }
+  const result = await createSessionFor(db, user, meta);
+  if (result.ok && how === "recovery") {
+    const [m] = await db.select().from(memberships).where(eq(memberships.userId, user.id)).limit(1);
+    await audit(db, m?.organizationId ?? null, { type: "user", id: String(user.id) }, "mfa.recovery_code_used", user.email);
+  }
+  return result;
+}
+
+export type TwoFactorStatus = { enabled: boolean; recoveryCodesLeft: number };
+
+export async function twoFactorStatus(db: Db, userId: number): Promise<TwoFactorStatus> {
+  const [u] = await db.select().from(users).where(eq(users.id, userId));
+  return { enabled: Boolean(u?.totpEnabledAt && u.totpSecret), recoveryCodesLeft: u?.recoveryCodes.length ?? 0 };
+}
+
+/** Generates and stores (encrypted) a new secret, not enabled yet. Returns it once for display. */
+export async function beginTotpSetup(db: Db, userId: number): Promise<{ secret: string; uri: string }> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user) throw new Error("User not found.");
+  if (user.totpEnabledAt) throw new Error("Two-factor sign-in is already on. Turn it off first to set up a new device.");
+  const secret = generateTotpSecret();
+  await db.update(users).set({ totpSecret: encryptSecret(secret), totpEnabledAt: null, recoveryCodes: [] }).where(eq(users.id, userId));
+  return { secret, uri: otpauthUri(secret, user.email) };
+}
+
+/** Confirms the first code, switches two-factor on and returns the one-time recovery codes (shown once). */
+export async function confirmTotpSetup(
+  db: Db,
+  userId: number,
+  organizationId: number,
+  code: string,
+): Promise<{ ok: true; recoveryCodes: string[] } | { ok: false; error: string }> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user?.totpSecret) return { ok: false, error: "Start the setup again." };
+  if (user.totpEnabledAt) return { ok: false, error: "Two-factor sign-in is already on." };
+  if (!verifyTotpOnce(userId, decryptSecret(user.totpSecret), code)) return { ok: false, error: "That code is not right. Check the time on your phone and try again." };
+  const codes = generateRecoveryCodes();
+  await db.update(users).set({ totpEnabledAt: new Date(), recoveryCodes: codes.map(hashRecoveryCode) }).where(eq(users.id, userId));
+  await audit(db, organizationId, { type: "user", id: String(userId) }, "mfa.enabled", user.email);
+  return { ok: true, recoveryCodes: codes };
+}
+
+/** Turning two-factor off needs the password and a current code (or a recovery code). */
+export async function disableTotp(
+  db: Db,
+  userId: number,
+  organizationId: number,
+  password: string,
+  code: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user?.totpEnabledAt) return { ok: false, error: "Two-factor sign-in is not on." };
+  if (!(await verifyPassword(password, user.passwordHash))) return { ok: false, error: "Your password is not right." };
+  if (!(await checkSecondFactor(db, user, code.trim().slice(0, 40)))) return { ok: false, error: "That code is not right." };
+  await db.update(users).set({ totpSecret: null, totpEnabledAt: null, recoveryCodes: [] }).where(eq(users.id, userId));
+  await audit(db, organizationId, { type: "user", id: String(userId) }, "mfa.disabled", user.email);
+  return { ok: true };
 }
 
 export async function validateSession(db: Db, token: string | undefined): Promise<SessionContext | null> {

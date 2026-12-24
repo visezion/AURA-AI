@@ -1,6 +1,6 @@
 # AURA AI — progress
 
-Last updated: 2026-12-24 (growth intelligence platform). The app lives in [`web/`](web/). Rollback point before this work: tag `checkpoint-simple-app`.
+Last updated: 2026-12-24 (all seven growth-platform phases). The app lives in [`web/`](web/). Rollback point before this work: tag `checkpoint-simple-app`.
 
 ## Status by roadmap phase
 
@@ -63,6 +63,17 @@ Built with five parallel agents on a shared foundation (schema, evidence store, 
   - Community: 0 suggestions from 30 recent discussions (none was a genuine fit — nothing forced).
 - **Fixed during validation:** GitHub's HTTP 403 rate limit now stops further queries to that source; searches are planned from the problem the product solves instead of its slogan.
 
+## Phases 5–7 (2026-12-24, evening)
+
+Five more parallel agents; details in [`web/docs/GROWTH_PLATFORM.md`](web/docs/GROWTH_PLATFORM.md), [`web/docs/OPERATIONS.md`](web/docs/OPERATIONS.md), [`web/docs/REVENUE_API.md`](web/docs/REVENUE_API.md).
+
+- **Phase 5:** Experiments lab (Welch t-test, winner only at p < 0.05 with enough samples), KPI progress from real data, feedback of experiments/lessons/KPIs into every cycle plan.
+- **Phase 6:** Product Intelligence (suggestions traced to findings, Markdown export); Revenue Intelligence (signed conversions API with hashed keys, landing sign-ups, manual entry, UTM + `aura_ref` on tracked links, last-touch attribution).
+- **Phase 7:** two-factor sign-in, security headers/CSP, prompt-injection wrapper fix, tenancy tests for all growth tables, SSRF/policy/OAuth security tests, Playwright e2e (18/18 passed on the installed Chrome), GitHub Actions CI, backup/restore scripts, operations guide, `.env.example`.
+- **Migration 0004** (additive). **Checks:** `tsc` clean · `vitest` **379/379** · `eslint` 0 errors · `pnpm build` passed · e2e 18/18.
+- **Live:** product intelligence produced 3 evidence-linked suggestions ($0.0015); experiment review ran (no design at autonomy level 3, as intended); conversions API rejects calls without a key (401); all new pages render with the CSP active.
+- **Not done:** Docker images not built (no Docker here); PostgreSQL row-level security not enabled (app-level isolation, tested).
+
 ## Architecture (short)
 
 - `src/app` UI and server actions · `src/server/auth*` identity · `src/server/ai` providers + budget gateway · `src/server/jobs` durable queue + worker · `src/server/agents` the five agents, orchestrator, publishing executor · `src/server/policy.ts` deterministic rules · `src/server/connectors` Mastodon, SMTP · `src/db` schema, migrations, seed.
@@ -100,4 +111,4 @@ Built with five parallel agents on a shared foundation (schema, evidence store, 
 1. Connect a free local Ollama model or an API key; run a cycle with AI and review quality.
 2. Connect Mastodon; switch one product to assisted mode; approve the first real post.
 3. Build and run the Docker deployment on the Ubuntu server; restore drill for backups.
-4. Add PostgreSQL row-level security, two-factor sign-in and a Playwright end-to-end suite.
+4. Add PostgreSQL row-level security (two-factor sign-in and the Playwright e2e suite are done).

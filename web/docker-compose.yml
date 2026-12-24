@@ -29,13 +29,23 @@ services:
       db:
         condition: service_healthy
     environment: &app_env
-      DATABASE_URL: postgres://aura:${POSTGRES_PASSWORD}@db:5432/aura
+      DATABASE_URL: postgres://aura:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (letters and digits only, e.g. openssl rand -hex 24)}@db:5432/aura
       AURA_SECRET_KEY: ${AURA_SECRET_KEY:?set AURA_SECRET_KEY (32+ random characters)}
       AURA_PUBLIC_URL: ${AURA_PUBLIC_URL:-http://localhost:3000}
       AURA_SETUP_TOKEN: ${AURA_SETUP_TOKEN:-}
       SEED_DEMO: ${SEED_DEMO:-true}
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       AURA_INPROCESS_WORKER: "false"
+      AURA_POLITE_DELAY_MS: ${AURA_POLITE_DELAY_MS:-750}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      STACKEXCHANGE_KEY: ${STACKEXCHANGE_KEY:-}
+      STACKEXCHANGE_SITE: ${STACKEXCHANGE_SITE:-}
+      PRODUCT_HUNT_TOKEN: ${PRODUCT_HUNT_TOKEN:-}
+      REDDIT_CLIENT_ID: ${REDDIT_CLIENT_ID:-}
+      REDDIT_CLIENT_SECRET: ${REDDIT_CLIENT_SECRET:-}
+      REDDIT_USER_AGENT: ${REDDIT_USER_AGENT:-}
+      BLUESKY_IDENTIFIER: ${BLUESKY_IDENTIFIER:-}
+      BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
     expose:
       - "3000"
 
@@ -52,7 +62,13 @@ services:
       <<: *app_env
       DB_AUTO_MIGRATE: "false"
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      WORKER_GRACE_MS: ${WORKER_GRACE_MS:-25000}
     stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f src/worker/main.ts >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   caddy:
     image: caddy:2-alpine

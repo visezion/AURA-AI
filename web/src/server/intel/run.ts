@@ -4,6 +4,8 @@ import { runCompetitorDiscovery, runCompetitorRadar, runCustomerIntel, runMarket
 import { loadOrgProduct } from "../agents/framework";
 import { runOpportunityScoring } from "../agents/opportunity";
 import { runStrategyStudio } from "../agents/strategy-studio";
+import { runProductIntel } from "../agents/product-intel";
+import { runExperimentReview } from "../agents/experiments";
 import { autonomyOf } from "../policy";
 import { INTEL_TASK_INFO, type IntelInput, type IntelResult, type IntelTask } from "./tasks";
 
@@ -17,6 +19,8 @@ const RUNNERS: Record<IntelTask, (db: Db, input: IntelInput) => Promise<IntelRes
   seo: runSeoResearch,
   directories: runDirectoryScout,
   community: runCommunityScout,
+  product_intel: runProductIntel,
+  experiments: runExperimentReview,
 };
 
 /**

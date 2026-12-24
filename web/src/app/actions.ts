@@ -12,6 +12,7 @@ import { audit } from "@/server/audit";
 import { requestMeta, requireSession } from "@/server/auth";
 import type { SessionContext } from "@/server/auth-core";
 import { rateLimit } from "@/server/rate-limit";
+import { recordSignupConversion } from "@/server/revenue/record";
 
 const str = (max: number) => z.string().trim().max(max);
 const optionalUrl = z
@@ -339,6 +340,12 @@ export async function signup(slug: string, _prev: SignupState, formData: FormDat
       name: str(120).default(""),
       consent: z.literal("on", { error: "Please tick the box to agree to be contacted" }),
       website: z.string().max(0).optional(), // honeypot: real people leave it empty
+      // Attribution carried from the landing URL (tracked-link code and UTM labels only).
+      aura_ref: z.string().trim().regex(/^[0-9A-Za-z]{4,32}$/).optional().catch(undefined),
+      utm_source: z.string().trim().max(120).optional().catch(undefined),
+      utm_medium: z.string().trim().max(120).optional().catch(undefined),
+      utm_campaign: z.string().trim().max(120).optional().catch(undefined),
+      utm_content: z.string().trim().max(120).optional().catch(undefined),
     })
     .safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
@@ -377,6 +384,18 @@ export async function signup(slug: string, _prev: SignupState, formData: FormDat
     await audit(db, product.organizationId, { type: "system", id: "landing-page" }, "lead.created", `lead:${inserted[0].id}`, {
       productId: product.id,
     });
+    await recordSignupConversion(db, {
+      organizationId: product.organizationId,
+      productId: product.id,
+      leadId: inserted[0].id,
+      attribution: {
+        auraRef: parsed.data.aura_ref,
+        utmSource: parsed.data.utm_source,
+        utmMedium: parsed.data.utm_medium,
+        utmCampaign: parsed.data.utm_campaign,
+        utmContent: parsed.data.utm_content,
+      },
+    }).catch(() => {});
   }
   revalidatePath("/leads");
   revalidatePath("/");

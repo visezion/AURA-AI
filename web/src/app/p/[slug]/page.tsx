@@ -23,8 +23,22 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: product.name, description: product.tagline || undefined };
 }
 
-export default async function LandingPage({ params }: { params: Promise<{ slug: string }> }) {
+const ATTR_KEYS = ["aura_ref", "utm_source", "utm_medium", "utm_campaign", "utm_content"] as const;
+
+export default async function LandingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
+  const sp = await searchParams;
+  const attribution: Record<string, string> = {};
+  for (const k of ATTR_KEYS) {
+    const v = Array.isArray(sp[k]) ? sp[k][0] : sp[k];
+    if (v) attribution[k] = v.slice(0, 120);
+  }
   const product = await load(slug);
   if (!product) notFound();
 
@@ -76,7 +90,7 @@ export default async function LandingPage({ params }: { params: Promise<{ slug: 
           <div className="mx-auto max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
             <h2 className="text-xl font-semibold">Stay in the loop</h2>
             <p className="mb-5 mt-1 text-sm text-stone-500">Leave your email to hear about {product.name}.</p>
-            <SignupForm slug={product.slug} productName={product.name} />
+            <SignupForm slug={product.slug} productName={product.name} attribution={attribution} />
           </div>
         </section>
       </main>

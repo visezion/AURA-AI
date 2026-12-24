@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { evidence, type Evidence } from "@/db/schema";
+import { neutralizeUntrusted } from "../ai/untrusted";
 import { sha256 } from "../crypto";
 import { EXCERPT_MAX, type EvidenceItem } from "./types";
 
@@ -20,7 +21,7 @@ export function canonicalUrl(raw: string): string {
 }
 
 const clean = (s: string, max: number) =>
-  s
+  neutralizeUntrusted(s)
     .replace(/\u0000/g, "")
     .replace(/[ \t]+/g, " ")
     .trim()

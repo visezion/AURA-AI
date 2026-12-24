@@ -27,6 +27,7 @@ Data is stored in `.data/pglite` (embedded PostgreSQL). The background worker ru
 ```bash
 pnpm test           # 142 unit/integration tests
 pnpm typecheck && pnpm lint && pnpm build
+pnpm e2e            # Playwright end-to-end suite (own server on port 3100, installed Chrome)
 ```
 
 ## Deploy on Ubuntu with Docker Compose
@@ -38,6 +39,8 @@ docker compose logs web | grep -A2 "first-time setup"
 ```
 
 This starts PostgreSQL, the web app, a separate worker and Caddy (automatic HTTPS). Optional free local AI: `docker compose --profile local-ai up -d`, then add an Ollama provider at `http://ollama:11434`.
+
+Configuration: every environment variable is listed in `.env.example`. Backups, restore drill, upgrades, secret rotation, monitoring and incident steps: [`docs/OPERATIONS.md`](docs/OPERATIONS.md) (`scripts/backup.sh`, `scripts/restore.sh`).
 
 ## First steps after signing in
 

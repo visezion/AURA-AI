@@ -5,3 +5,11 @@ node_modules
 *.log
 .env*
 !.env.example
+.aura-e2e-run
+e2e
+test-results
+playwright-report
+backups
+docs
+*.md
+tsconfig.tsbuildinfo

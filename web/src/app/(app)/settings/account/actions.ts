@@ -4,7 +4,8 @@ import { and, eq, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { sessions, users } from "@/db/schema";
 import { audit } from "@/server/audit";
-import { validatePasswordStrength } from "@/server/auth-core";
+import { revalidatePath } from "next/cache";
+import { beginTotpSetup, confirmTotpSetup, disableTotp, validatePasswordStrength } from "@/server/auth-core";
 import { requireSession } from "@/server/auth";
 import { hashPassword, verifyPassword } from "@/server/crypto";
 import { rateLimit } from "@/server/rate-limit";
@@ -33,4 +34,40 @@ export async function changePassword(_prev: PasswordState, formData: FormData): 
   await db.delete(sessions).where(and(eq(sessions.userId, s.user.id), ne(sessions.id, s.sessionId)));
   await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "password.changed", s.user.email);
   return { ok: true, message: "Password changed. Other devices have been signed out." };
+}
+
+export type TwoFactorState = { ok: boolean; message: string; secret?: string; uri?: string; recoveryCodes?: string[] } | null;
+
+/** Step 1: create a secret (stored encrypted, not active yet) and show it once for the authenticator app. */
+export async function startTwoFactor(): Promise<TwoFactorState> {
+  const s = await requireSession();
+  const db = await getDb();
+  if (!(await rateLimit(db, `totp-setup:${s.user.id}`, 10, 15 * 60))) return { ok: false, message: "Too many attempts. Try again in 15 minutes." };
+  try {
+    const { secret, uri } = await beginTotpSetup(db, s.user.id);
+    return { ok: true, message: "", secret, uri };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "Could not start setup." };
+  }
+}
+
+/** Step 2: the first code proves the app is set up. Recovery codes are returned once and never stored in clear. */
+export async function confirmTwoFactor(_prev: TwoFactorState, formData: FormData): Promise<TwoFactorState> {
+  const s = await requireSession();
+  const db = await getDb();
+  if (!(await rateLimit(db, `totp-setup:${s.user.id}`, 10, 15 * 60))) return { ok: false, message: "Too many attempts. Try again in 15 minutes." };
+  const r = await confirmTotpSetup(db, s.user.id, s.organization.id, String(formData.get("code") ?? "").slice(0, 20));
+  if (!r.ok) return { ok: false, message: r.error };
+  revalidatePath("/settings/account");
+  return { ok: true, message: "Two-factor sign-in is on.", recoveryCodes: r.recoveryCodes };
+}
+
+export async function disableTwoFactor(_prev: TwoFactorState, formData: FormData): Promise<TwoFactorState> {
+  const s = await requireSession();
+  const db = await getDb();
+  if (!(await rateLimit(db, `totp-disable:${s.user.id}`, 5, 15 * 60))) return { ok: false, message: "Too many attempts. Try again in 15 minutes." };
+  const r = await disableTotp(db, s.user.id, s.organization.id, String(formData.get("password") ?? "").slice(0, 200), String(formData.get("code") ?? ""));
+  if (!r.ok) return { ok: false, message: r.error };
+  revalidatePath("/settings/account");
+  return { ok: true, message: "Two-factor sign-in is off." };
 }
