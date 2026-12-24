@@ -221,6 +221,12 @@ describe("row-level security (PGlite, SET ROLE aura_app)", () => {
     expect(await asTenant(String(orgA), () => count("app_settings"))).toBe(0);
     expect(await asTenant("system", () => count("app_settings"))).toBeGreaterThan(0);
   });
+
+  it("aura_app can read (not write) the migrations table, so /api/health works with RLS on", async () => {
+    const n = await asTenant("system", async () => Number(((await pg.query(`select count(*)::int n from drizzle.__drizzle_migrations`)).rows[0] as { n: number }).n));
+    expect(n).toBeGreaterThan(0);
+    await expect(asTenant("system", () => pg.exec(`delete from drizzle.__drizzle_migrations`))).rejects.toThrow(/permission denied/);
+  });
 });
 
 describe("tenant context and pool checkout wrapper", () => {

@@ -50,6 +50,13 @@
       "when": 1798117324847,
       "tag": "0006_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798123006254,
+      "tag": "0007_grant_migrations_read",
+      "breakpoints": true
     }
   ]
 }

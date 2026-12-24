@@ -1,3 +1,6 @@
 # e2e working copy (scripts/e2e-server.mjs)
 .aura-e2e-run/
 .claude/
+
+# local dev data kept outside web/ so the dev server does not watch it
+.aura-dev-data/
