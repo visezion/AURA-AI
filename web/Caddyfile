@@ -1,5 +1,12 @@
 # Security headers (CSP, frame options, referrer policy...) are set by the app itself.
 # Caddy only adds HSTS, compression and TLS. AURA_DOMAIN=localhost gives a local certificate.
+{
+	# Host ports are mapped 1:1, so redirects and certificates use the real public ports (e.g. 8080/8443 when
+	# another web server already owns 80/443).
+	http_port {$AURA_HTTP_PORT:80}
+	https_port {$AURA_HTTPS_PORT:443}
+}
+
 {$AURA_DOMAIN:localhost} {
 	encode zstd gzip
 	header {

@@ -14,6 +14,8 @@
 #   --token TOKEN     GitHub token for a private repository (GITHUB_TOKEN). Used only for downloading; never stored.
 #   --dir PATH        install directory (AURA_DIR, default /opt/aura)
 #   --branch NAME     git branch (AURA_BRANCH, default main)
+#   --http-port N / --https-port N   host ports for AURA's HTTPS proxy (default 80/443); use e.g. 8080/8443 when
+#                     another web server already uses 80/443 on this machine
 #   --tag TAG         image tag for this build (AURA_IMAGE_TAG), e.g. 2026-12-24; keeps older images for rollback
 #   --secrets         keep POSTGRES_PASSWORD / AURA_SECRET_KEY in ./secrets files (Docker secrets) instead of .env
 #   --no-docker       do not install Docker automatically (fail if it is missing)
@@ -27,6 +29,8 @@ TOKEN="${GITHUB_TOKEN:-}"
 TAG="${AURA_IMAGE_TAG:-}"
 SECRETS=0
 INSTALL_DOCKER=1
+HTTP_PORT="${AURA_HTTP_PORT:-}"
+HTTPS_PORT="${AURA_HTTPS_PORT:-}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -35,6 +39,8 @@ while [ $# -gt 0 ]; do
     --dir) DIR="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
     --tag) TAG="${2:-}"; shift 2 ;;
+    --http-port) HTTP_PORT="${2:-}"; shift 2 ;;
+    --https-port) HTTPS_PORT="${2:-}"; shift 2 ;;
     --secrets) SECRETS=1; shift ;;
     --no-docker) INSTALL_DOCKER=0; shift ;;
     -h|--help) sed -n 2,22p "$0" 2>/dev/null || true; exit 0 ;;
@@ -107,10 +113,10 @@ echo "commit: $(git -C "$DIR" log -1 --format='%h %s')"
 
 # ---------------------------------------------------------------- firewall
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-  say "Opening ports 80/443 in ufw"; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null
+  say "Opening ports ${HTTP_PORT:-80}/${HTTPS_PORT:-443} in ufw"; ufw allow "${HTTP_PORT:-80}/tcp" >/dev/null; ufw allow "${HTTPS_PORT:-443}/tcp" >/dev/null; ufw allow "${HTTPS_PORT:-443}/udp" >/dev/null
 elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-  say "Opening ports 80/443 in firewalld"
-  firewall-cmd -q --permanent --add-service=http --add-service=https && firewall-cmd -q --reload
+  say "Opening ports ${HTTP_PORT:-80}/${HTTPS_PORT:-443} in firewalld"
+  firewall-cmd -q --permanent --add-port="${HTTP_PORT:-80}/tcp" --add-port="${HTTPS_PORT:-443}/tcp" --add-port="${HTTPS_PORT:-443}/udp" && firewall-cmd -q --reload
 fi
 
 # ---------------------------------------------------------------- domain
@@ -123,10 +129,19 @@ if [ -z "$DOMAIN" ]; then
   fi
 fi
 
+# ---------------------------------------------------------------- port check
+for p in "${HTTP_PORT:-80}" "${HTTPS_PORT:-443}"; do
+  if command -v ss >/dev/null 2>&1 && ss -ltnH "sport = :$p" 2>/dev/null | grep -q . && ! docker ps --format '{{.Names}} {{.Ports}}' | grep -q ":$p->"; then
+    die "port $p is already used by another program (e.g. nginx). Re-run with --http-port 8080 --https-port 8443."
+  fi
+done
+
 # ---------------------------------------------------------------- deploy
 say "Configuring, building and starting AURA (the first build takes 5-15 minutes)"
 args=(--domain "$DOMAIN")
 [ -z "$TAG" ] || args+=(--tag "$TAG")
+[ -z "$HTTP_PORT" ] || args+=(--http-port "$HTTP_PORT")
+[ -z "$HTTPS_PORT" ] || args+=(--https-port "$HTTPS_PORT")
 [ "$SECRETS" = 0 ] || args+=(--secrets)
 cd "$DIR/web"
 bash scripts/deploy.sh "${args[@]}"

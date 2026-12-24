@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # First install / re-run on a fresh Ubuntu 24.04 server. Idempotent: never overwrites an existing .env value.
-#   ./scripts/deploy.sh [--domain aura.example.com] [--tag 1.0.0] [--secrets]
+#   ./scripts/deploy.sh [--domain aura.example.com] [--http-port 80] [--https-port 443] [--tag 1.0.0] [--secrets]
 # It does NOT install Docker for you (it prints the official command to run). It never commits secrets:
 # .env and ./secrets are git-ignored and written with mode 600.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-DOMAIN=""; TAG=""; USE_SECRETS=0
+DOMAIN=""; TAG=""; USE_SECRETS=0; HTTP_PORT=""; HTTPS_PORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) DOMAIN="${2:-}"; shift 2 ;;
     --tag) TAG="${2:-}"; shift 2 ;;
+    --http-port) HTTP_PORT="${2:-}"; shift 2 ;;
+    --https-port) HTTPS_PORT="${2:-}"; shift 2 ;;
     --secrets) USE_SECRETS=1; shift ;;
     -h|--help) sed -n 2,6p "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
@@ -61,7 +63,11 @@ else
   COMPOSE=(docker compose)
 fi
 set_env METRICS_TOKEN "$(openssl rand -hex 24)"
-[ -z "$DOMAIN" ] || { sed -i "s|^AURA_DOMAIN=.*|AURA_DOMAIN=$DOMAIN|" .env; sed -i "s|^AURA_PUBLIC_URL=.*|AURA_PUBLIC_URL=https://$DOMAIN|" .env; }
+put_env() { if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi; }
+[ -z "$HTTP_PORT" ] || put_env AURA_HTTP_PORT "$HTTP_PORT"
+[ -z "$HTTPS_PORT" ] || put_env AURA_HTTPS_PORT "$HTTPS_PORT"
+hp="$(get_env AURA_HTTPS_PORT)"; port_suffix=""; [ -z "$hp" ] || [ "$hp" = 443 ] || port_suffix=":$hp"
+[ -z "$DOMAIN" ] || { put_env AURA_DOMAIN "$DOMAIN"; put_env AURA_PUBLIC_URL "https://$DOMAIN$port_suffix"; }
 if [ -n "$TAG" ]; then sed -i '/^AURA_IMAGE_TAG=/d' .env; echo "AURA_IMAGE_TAG=$TAG" >> .env; fi
 
 domain="$(get_env AURA_DOMAIN)"
