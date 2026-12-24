@@ -23,6 +23,17 @@ app switches each connection to the restricted role `aura_app` (set up by the RL
 and migration 0006 once merged). The `backup` service connects as `aura` (superuser, so RLS does not hide rows from `pg_dump`).
 If you instead point `DATABASE_URL` directly at a non-superuser, make sure that role is allowed to `SET ROLE aura_app`.
 
+## One-line install (any Linux server)
+
+```bash
+# public repository
+curl -fsSL https://raw.githubusercontent.com/visezion/AURA-AI/main/install.sh | sudo bash -s -- --domain aura.example.com
+# private repository (fine-grained token, read-only Contents)
+TOKEN=github_pat_xxx; curl -fsSL -H "Authorization: token $TOKEN" https://raw.githubusercontent.com/visezion/AURA-AI/main/install.sh | sudo bash -s -- --domain aura.example.com --token "$TOKEN"
+```
+
+`install.sh` (repository root) installs git/Docker if missing, clones or updates `/opt/aura`, opens 80/443 (ufw/firewalld) and runs `web/scripts/deploy.sh`. The GitHub token is passed per git command and never written to disk. Re-run to update. The manual steps below remain valid.
+
 ## First install
 
 ```bash
