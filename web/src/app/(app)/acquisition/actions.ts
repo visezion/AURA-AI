@@ -2,10 +2,12 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { businesses, inboundMessages, organizations, products } from "@/db/schema";
 import { normalizeCountry } from "@/server/acquisition/contacts";
+import { parseImport, queueResearchImport } from "@/server/acquisition/import";
 import { suggestReply } from "@/server/acquisition/inbox";
 import { statusFor } from "@/server/acquisition/qualify";
 import { editOutreachMessage, sendDueOutreach, setOutreachStatus } from "@/server/acquisition/send";
@@ -28,6 +30,23 @@ export async function queueAcquisitionTask(formData: FormData): Promise<void> {
   await queueIntelTask(db, { organizationId: s.organization.id, productId, task });
   await audit(db, s.organization.id, actor(s), "acquisition.task.queued", `product:${productId}`, { task });
   done();
+}
+
+/** Admin: organisations from outside research (pasted JSON). Each is re-checked and qualified by the discovery pipeline. */
+export async function importResearch(formData: FormData): Promise<void> {
+  const s = await requireSession("admin");
+  const productId = id.parse(formData.get("productId"));
+  const db = await getDb();
+  const [p] = await db.select({ id: products.id }).from(products).where(and(eq(products.id, productId), eq(products.organizationId, s.organization.id)));
+  if (!p) throw new Error("Product not found");
+  const file = formData.get("file");
+  const text = file instanceof File && file.size > 0 ? await file.text() : String(formData.get("json") ?? "");
+  if (text.length > 2_000_000) throw new Error("That file is too large (2 MB at most).");
+  const { records, skipped } = parseImport(text);
+  const jobs = records.length ? await queueResearchImport(db, s.organization.id, productId, records) : 0;
+  await audit(db, s.organization.id, actor(s), "acquisition.research.imported", `product:${productId}`, { organisations: records.length, skipped: skipped.length, jobs });
+  done();
+  redirect(`/acquisition?tab=businesses&product=${productId}&imported=${records.length}&skipped=${skipped.length}`);
 }
 
 async function setBusiness(businessId: number, change: (b: typeof businesses.$inferSelect) => Partial<typeof businesses.$inferInsert>, action: string) {

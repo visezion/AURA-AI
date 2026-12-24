@@ -14,6 +14,7 @@ import type { IntelInput, IntelResult } from "../intel/tasks";
 import { classifyBusinessEmail, extractRoleEmails, hostOf, normalizeCountry, originOf } from "./contacts";
 import { AI_CRITERIA, QualifySchema, capAiScores, complianceScore, costScore, evidenceQuality, statusFor, weightedScore } from "./qualify";
 import { blockedCountriesOf, settingsOf } from "./settings";
+import { acceptContactHint, verifyImportedEvidence, type ImportedCandidate } from "./import";
 import { fetchSitePage, type SitePage } from "./web";
 
 export const MAX_CANDIDATES = 10;
@@ -220,14 +221,14 @@ export function verifyQuotes(quotes: string[], pages: Pick<SitePage, "url" | "te
 
 const QuoteAnswer = QualifySchema.extend({ quotes: boundedList(z.string().max(320), 3) });
 
-export async function runBusinessDiscovery(db: Db, input: IntelInput): Promise<IntelResult> {
+export async function runBusinessDiscovery(db: Db, input: IntelInput & { imported?: ImportedCandidate[] }): Promise<IntelResult> {
   const ctx = await loadOrgProduct(db, input.organizationId, input.productId);
   if (!ctx) throw new PermanentError("Product not found");
   const { org, product } = ctx;
 
   const result = await withRun<IntelResult>(
     db,
-    { organizationId: org.id, productId: product.id, cycleId: input.cycleId, jobId: input.jobId, agent: "sales", task: "Discover and qualify businesses from public sources" },
+    { organizationId: org.id, productId: product.id, cycleId: input.cycleId, jobId: input.jobId, agent: "sales", task: input.imported ? "Check and qualify researched organisations" : "Discover and qualify businesses from public sources" },
     async () => {
       let cost = 0;
       let usedAi = false;
@@ -252,42 +253,54 @@ export async function runBusinessDiscovery(db: Db, input: IntelInput): Promise<I
 
       const candidates: Candidate[] = [];
 
-      // 1. Wikidata (at most two queries): kinds that match the product's audience.
-      const audienceText = `${product.audience} ${product.description} ${product.tagline}`;
-      const kindKeys = Object.keys(WIKIDATA_KINDS);
-      const chosen = await ask(
-        "choose organisation kinds",
-        `Choose up to ${MAX_WIKIDATA_QUERIES} kinds of organisation that plausibly need the product, from this list only: ${kindKeys.join(", ")}. Reply as JSON {"kinds":[...]}.`,
-        `${untrustedBlock("product knowledge", brief)}`,
-        z.object({ kinds: z.array(z.string()).max(4) }),
-      );
-      let kinds = (chosen?.kinds ?? []).filter((k) => k in WIKIDATA_KINDS);
-      if (kinds.length === 0) kinds = kindKeys.filter((k) => WIKIDATA_KINDS[k]!.pattern.test(audienceText));
-      for (const kind of [...new Set(kinds)].slice(0, MAX_WIKIDATA_QUERIES)) {
-        throwIfAborted(input.signal);
-        try {
-          const done = await db.select({ id: businesses.id }).from(businesses).where(and(eq(businesses.organizationId, org.id), eq(businesses.discoveredBy, `wikidata:${kind}`)));
-          candidates.push(...(await wikidataCandidates(kind, done.length, input.signal)));
-        } catch (e) {
-          notes.push(`Wikidata (${kind}): ${errMessage(e).slice(0, 120)}`);
+      if (input.imported) {
+        // Organisations from outside research: keep only quotes that really appear on their cited page.
+        let dropped = 0;
+        for (const c of input.imported) {
+          throwIfAborted(input.signal);
+          const v = await verifyImportedEvidence(c.evidence, input.signal);
+          dropped += v.dropped;
+          candidates.push({ ...c, evidence: v.kept });
         }
-      }
-
-      // 2. GitHub organisations whose repositories discuss the problem.
-      const problem = (product.tagline || product.description || product.name).replace(/\s+/g, " ").slice(0, 80);
-      try {
-        candidates.push(...(await githubCandidates(problem, input.signal)));
-      } catch (e) {
-        notes.push(`GitHub: ${errMessage(e).slice(0, 120)}`);
-      }
-
-      // 3. Organisations named in public discussions already collected as evidence.
-      try {
-        candidates.push(
-          ...(await findingCandidates(db, { id: org.id, productId: product.id }, (system, prompt) => ask("organisations named in findings", system, prompt, FindingOrgs))),
+        if (dropped) notes.push(`${dropped} research quote(s) could not be found on their cited page and were dropped.`);
+      } else {
+        // 1. Wikidata (at most two queries): kinds that match the product's audience.
+        const audienceText = `${product.audience} ${product.description} ${product.tagline}`;
+        const kindKeys = Object.keys(WIKIDATA_KINDS);
+        const chosen = await ask(
+          "choose organisation kinds",
+          `Choose up to ${MAX_WIKIDATA_QUERIES} kinds of organisation that plausibly need the product, from this list only: ${kindKeys.join(", ")}. Reply as JSON {"kinds":[...]}.`,
+          `${untrustedBlock("product knowledge", brief)}`,
+          z.object({ kinds: z.array(z.string()).max(4) }),
         );
-      } catch (e) {
-        notes.push(`Findings: ${errMessage(e).slice(0, 120)}`);
+        let kinds = (chosen?.kinds ?? []).filter((k) => k in WIKIDATA_KINDS);
+        if (kinds.length === 0) kinds = kindKeys.filter((k) => WIKIDATA_KINDS[k]!.pattern.test(audienceText));
+        for (const kind of [...new Set(kinds)].slice(0, MAX_WIKIDATA_QUERIES)) {
+          throwIfAborted(input.signal);
+          try {
+            const done = await db.select({ id: businesses.id }).from(businesses).where(and(eq(businesses.organizationId, org.id), eq(businesses.discoveredBy, `wikidata:${kind}`)));
+            candidates.push(...(await wikidataCandidates(kind, done.length, input.signal)));
+          } catch (e) {
+            notes.push(`Wikidata (${kind}): ${errMessage(e).slice(0, 120)}`);
+          }
+        }
+
+        // 2. GitHub organisations whose repositories discuss the problem.
+        const problem = (product.tagline || product.description || product.name).replace(/\s+/g, " ").slice(0, 80);
+        try {
+          candidates.push(...(await githubCandidates(problem, input.signal)));
+        } catch (e) {
+          notes.push(`GitHub: ${errMessage(e).slice(0, 120)}`);
+        }
+
+        // 3. Organisations named in public discussions already collected as evidence.
+        try {
+          candidates.push(
+            ...(await findingCandidates(db, { id: org.id, productId: product.id }, (system, prompt) => ask("organisations named in findings", system, prompt, FindingOrgs))),
+          );
+        } catch (e) {
+          notes.push(`Findings: ${errMessage(e).slice(0, 120)}`);
+        }
       }
 
       // Dedupe by host; skip known and suppressed domains.
@@ -308,11 +321,16 @@ export async function runBusinessDiscovery(db: Db, input: IntelInput): Promise<I
       let created = 0;
       let verified = 0;
       for (const [host, cand] of fresh) {
-        if (created >= MAX_CANDIDATES) break;
+        if (created >= (input.imported ? input.imported.length : MAX_CANDIDATES)) break;
         throwIfAborted(input.signal);
         await sleep(delayMs());
         const site = await inspectSite(cand.website, input.signal);
         if (!site) continue;
+        const hint = (cand as ImportedCandidate).contactHint;
+        if (hint && site.contactType !== "role_email") {
+          const accepted = await acceptContactHint(hint, host, input.signal);
+          if (accepted && (site.contactType === "none" || accepted.contactType === "role_email")) Object.assign(site, accepted);
+        }
 
         // One AI call: pick verbatim quotes from the organisation's own pages and score the AI criteria.
         const siteText = site.pages.map((p) => `Page ${p.url}:\n${p.text.slice(0, 3500)}`).join("\n\n");
@@ -341,7 +359,9 @@ export async function runBusinessDiscovery(db: Db, input: IntelInput): Promise<I
           cost: costScore(site.contactType),
         };
         const score = weightedScore(qualification);
-        const autoVerify = (org.autonomyLevel ?? 0) >= 5 && ownQuotes.length > 0;
+        // Research quotes reaching this point were re-checked word for word on their cited page.
+        const researchQuotes = cand.discoveredBy === "research import" ? cand.evidence.length : 0;
+        const autoVerify = (org.autonomyLevel ?? 0) >= 5 && (ownQuotes.length > 0 || researchQuotes > 0);
         const verification: Business["verification"] = autoVerify ? "verified" : "unverified";
         const rows = await db
           .insert(businesses)
@@ -379,7 +399,7 @@ export async function runBusinessDiscovery(db: Db, input: IntelInput): Promise<I
             action: "business.verify",
             subjectType: "business",
             subjectId: rows[0].id,
-            rationale: `Auto-verified at autonomy level 5: ${ownQuotes.length} verbatim quote(s) from ${host}'s own site.`,
+            rationale: `Auto-verified at autonomy level 5: ${ownQuotes.length} verbatim quote(s) from ${host}'s own site${researchQuotes ? `, ${researchQuotes} research quote(s) confirmed on their source page` : ""}.`,
             inputs: { score, contactType: site.contactType, quotes: ownQuotes.length },
             policyDecision: "allow",
             outcome: rows[0].status === "qualified" ? "qualified" : "verified, below the qualification score",

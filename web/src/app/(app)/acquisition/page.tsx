@@ -20,6 +20,7 @@ import {
   dismissBusiness,
   draftReply,
   editOutreach,
+  importResearch,
   markInboundHandled,
   queueAcquisitionTask,
   rejectBusiness,
@@ -162,7 +163,7 @@ function BusinessCard({ b }: { b: Business }) {
   );
 }
 
-export default async function AcquisitionPage({ searchParams }: { searchParams: Promise<{ tab?: string; product?: string }> }) {
+export default async function AcquisitionPage({ searchParams }: { searchParams: Promise<{ tab?: string; product?: string; imported?: string; skipped?: string }> }) {
   const s = await requireSession();
   const sp = await searchParams;
   const db = await getDb();
@@ -208,6 +209,11 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
               </button>
             </form>
           )}
+          {tab === "businesses" && sp.imported !== undefined && (
+            <p role="status" className="rounded-lg border border-teal-300 bg-teal-50 px-3 py-2 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-100">
+              {Number(sp.imported) || 0} organisation(s) queued for checking{Number(sp.skipped) ? `, ${Number(sp.skipped)} row(s) skipped as invalid` : ""}. Each one is checked against its own website and appears below when its batch finishes. Quotes that cannot be found on their source page are dropped.
+            </p>
+          )}
           {tab === "businesses" && (await BusinessesTab({ orgId, productId: selected!.id, canAct }))}
           {tab === "outreach" && (await OutreachTab({ org: s.organization, productId: selected!.id, canAct, isOwner }))}
           {tab === "inbox" && (await InboxTab({ orgId, productId: selected!.id, canAct }))}
@@ -246,6 +252,33 @@ async function BusinessesTab({ orgId, productId, canAct }: { orgId: number; prod
           Uses only public sources: Wikidata, GitHub organisations, public discussions already collected as research, and each organisation&apos;s own website (robots.txt respected). Contact channels are role addresses published by the
           organisation, contact forms or partner pages; never personal addresses. Scores come from evidence and are never invented.
         </p>
+        {canAct && (
+          <details className="mt-3">
+            <summary className="cursor-pointer text-sm font-medium text-teal-800 dark:text-teal-300">Import researched organisations</summary>
+            <form action={importResearch} className="mt-3 space-y-3">
+              <input type="hidden" name="productId" value={productId} />
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                A JSON array of objects with name, website, industry, country, kind, evidence (url, quote, source, date), contactChannel, contactType and contactSourceUrl. Nothing in it is trusted: quotes are re-checked on their source page,
+                contacts are kept only when they are role addresses on the organisation&apos;s own site, and every organisation is qualified like a discovered one. At most 100 per import.
+              </p>
+              <div>
+                <label htmlFor="imp-file" className={label}>
+                  JSON file
+                </label>
+                <input id="imp-file" name="file" type="file" accept="application/json,.json" className={input} />
+              </div>
+              <div>
+                <label htmlFor="imp-json" className={label}>
+                  Or paste JSON
+                </label>
+                <textarea id="imp-json" name="json" rows={4} className={input} />
+              </div>
+              <SubmitButton className={btnSecondary} pendingText="Importing...">
+                Import and check
+              </SubmitButton>
+            </form>
+          </details>
+        )}
       </Card>
       {rows.length === 0 ? <Empty>No businesses yet. Run discovery to find some.</Empty> : rows.map((b) => <BusinessCard key={b.id} b={b} />)}
     </>

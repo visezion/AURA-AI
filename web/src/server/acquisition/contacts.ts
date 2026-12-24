@@ -11,7 +11,12 @@ export const FREE_MAIL = new Set([
 ]);
 
 /** The only local parts accepted as a public business role address. */
-export const ROLE_LOCALS = new Set(["info", "contact", "hello", "sales", "office", "partners", "support"]);
+export const ROLE_LOCALS = new Set([
+  "info", "contact", "hello", "sales", "office", "partners", "support",
+  // Press, partnership and developer desks: published for exactly this kind of approach.
+  "press", "media", "news", "newsroom", "tips", "editor", "editorial", "editors", "partner", "partnerships", "business",
+  "developers", "publishing", "submissions", "enquiries", "inquiries", "it", "helpdesk", "servicedesk",
+]);
 
 const MULTI_PART_SUFFIXES = new Set(["co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "edu.au", "org.au", "co.nz", "co.za", "com.br", "co.jp", "co.in", "ac.in"]);
 
@@ -54,7 +59,7 @@ export function classifyBusinessEmail(email: string, siteHost: string): EmailVer
   if (!m) return { ok: false, reason: "Not a valid email address." };
   const [, local, domain] = m as unknown as [string, string, string];
   if (FREE_MAIL.has(domain)) return { ok: false, reason: "Free-mail addresses are never used." };
-  if (!ROLE_LOCALS.has(local)) return { ok: false, reason: "Not a role address (info@, contact@, hello@, sales@, office@, partners@, support@)." };
+  if (!ROLE_LOCALS.has(local)) return { ok: false, reason: "Not a role address (info@, contact@, press@, partners@, support@ …)." };
   const host = hostOf(siteHost);
   if (!host || !isOwnDomain(domain, host)) return { ok: false, reason: "The address is not on the organisation's own domain." };
   return { ok: true, address };

@@ -8,6 +8,8 @@ import { runFollowUps } from "../agents/sales";
 import { runIntelTask } from "../intel/run";
 import { growthAutopilot } from "../agents/autopilot";
 import { sendDueOutreach } from "../acquisition/send";
+import { runBusinessDiscovery } from "../acquisition/discover";
+import { IMPORT_BATCH, ImportedCandidateSchema } from "../acquisition/import";
 import { INTEL_TASKS } from "../intel/tasks";
 import { PermanentError, type JobHandler } from "./worker";
 
@@ -25,6 +27,11 @@ const IntelPayload = z.object({
   productId: z.number().int().positive(),
   task: z.enum(INTEL_TASKS),
   opportunityId: z.number().int().positive().optional(),
+});
+const ImportPayload = z.object({
+  organizationId: z.number().int().positive(),
+  productId: z.number().int().positive(),
+  candidates: z.array(ImportedCandidateSchema).min(1).max(IMPORT_BATCH),
 });
 const AgentPayload = z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), agent: z.enum(AGENTS) });
 
@@ -47,6 +54,11 @@ export const handlers: Record<string, JobHandler> = {
     const p = parse(IntelPayload, job.payload, job.kind);
     return runIntelTask(db, p.task, { organizationId: p.organizationId, productId: p.productId, opportunityId: p.opportunityId, jobId: job.id, signal });
   },
+  // Organisations from outside research, checked and qualified like discovered ones.
+  "acquisition.import": async ({ db, job, signal }) => {
+    const p = parse(ImportPayload, job.payload, job.kind);
+    return runBusinessDiscovery(db, { organizationId: p.organizationId, productId: p.productId, jobId: job.id, signal, imported: p.candidates });
+  },
   "agent.run": async ({ db, job, signal }) => {
     const p = parse(AgentPayload, job.payload, job.kind);
     await runSingleAgent(db, { ...p, jobId: job.id, signal });
@@ -55,4 +67,4 @@ export const handlers: Record<string, JobHandler> = {
 };
 
 /** Maximum simultaneous jobs per kind. */
-export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2 };
+export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1 };
