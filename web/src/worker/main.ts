@@ -13,6 +13,7 @@ async function main() {
     );
     process.exit(1);
   }
+  process.env.AURA_PROCESS_ROLE = "worker"; // never issue a setup token from this process
   const db = await getDb();
   const worker = new Worker(db, {
     handlers,

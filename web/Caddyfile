@@ -5,6 +5,14 @@
 	# another web server already owns 80/443).
 	http_port {$AURA_HTTP_PORT:80}
 	https_port {$AURA_HTTPS_PORT:443}
+	# Browsers send no SNI when AURA is opened by IP address; without a default the TLS handshake fails.
+	default_sni {$AURA_DOMAIN:localhost}
+	# Redirects are explicit (below) so they keep a non-standard HTTPS port.
+	auto_https disable_redirects
+}
+
+http://:{$AURA_HTTP_PORT:80} {
+	redir https://{host}:{$AURA_HTTPS_PORT:443}{uri} permanent
 }
 
 {$AURA_DOMAIN:localhost} {

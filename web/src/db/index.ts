@@ -91,7 +91,9 @@ async function init(): Promise<Db> {
   }
   if (process.env.SEED_DEMO !== "false") await runAsSystem(() => seedDemo(db));
   const { ensureSetupToken } = await import("@/server/auth-core");
-  const token = await ensureSetupToken(db);
+  // Only the process that serves /setup issues the one-time token: a standalone worker issuing its own would
+  // overwrite the stored hash and invalidate the token the web server printed (seen on the first server deploy).
+  const token = process.env.AURA_PROCESS_ROLE === "worker" ? null : await ensureSetupToken(db);
   if (token) {
     console.log("\n================ AURA first-time setup ================");
     console.log("No owner account exists yet. Open /setup and enter this one-time token:");
