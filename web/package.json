@@ -40,7 +40,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
-    "typescript": "^5",
+    "typescript": "^6",
     "vitest": "5.1.2"
   },
   "packageManager": "pnpm@9.15.9"
