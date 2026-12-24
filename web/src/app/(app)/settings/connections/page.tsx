@@ -1,0 +1,105 @@
+import { asc, eq } from "drizzle-orm";
+import type { Metadata } from "next";
+import { ConfirmButton, SubmitButton } from "@/components/client";
+import { Card, CardTitle, Empty, PageHeader, btnDanger, btnGhost, formatDateTime } from "@/components/ui";
+import { getDb } from "@/db";
+import { connectors } from "@/db/schema";
+import { requireSession } from "@/server/auth";
+import { CONNECTOR_CATALOG } from "@/server/connectors/registry";
+import { MastodonForm, SmtpForm } from "./ConnectForms";
+import { deleteConnector, retestConnector } from "./actions";
+
+export const metadata: Metadata = { title: "Connections" };
+export const dynamic = "force-dynamic";
+
+const STATUS: Record<string, { label: string; className: string }> = {
+  operational: { label: "Operational", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
+  not_configured: { label: "Not configured", className: "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300" },
+  restricted: { label: "Restricted", className: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
+  error: { label: "Error", className: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300" },
+};
+
+export default async function ConnectionsPage() {
+  const s = await requireSession("admin");
+  const db = await getDb();
+  const rows = await db.select().from(connectors).where(eq(connectors.organizationId, s.organization.id)).orderBy(asc(connectors.id));
+
+  return (
+    <>
+      <PageHeader title="Connections" subtitle="Where Aura can publish and send email. Credentials are stored encrypted and never shown again." />
+
+      <div className="space-y-8">
+        <Card>
+          <CardTitle>Channels</CardTitle>
+          <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+            {CONNECTOR_CATALOG.map((c) => {
+              const mine = rows.filter((r) => (c.channel === "mastodon" ? r.kind === "mastodon" : c.channel === "email" ? r.kind === "smtp" : false));
+              const operational = mine.some((r) => r.status === "operational");
+              return (
+                <li key={c.channel} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
+                  <span className="w-32 font-medium">{c.label}</span>
+                  <span className="min-w-0 flex-1 text-stone-600 dark:text-stone-300">{c.note}</span>
+                  {c.support === "manual" ? (
+                    <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">Manual publishing</span>
+                  ) : (
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${operational ? STATUS.operational.className : STATUS.not_configured.className}`}>
+                      {operational ? "Operational" : mine.length ? "Needs attention" : "Not connected"}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+
+        <section aria-labelledby="conn-h" className="space-y-3">
+          <h2 id="conn-h" className="text-sm font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+            Connected accounts
+          </h2>
+          {rows.length === 0 ? (
+            <Empty>Nothing connected yet. Posts to these channels stay as drafts for you to post by hand, or are simulated in safe testing mode.</Empty>
+          ) : (
+            rows.map((r) => {
+              const st = STATUS[r.status] ?? STATUS.error;
+              return (
+                <Card key={r.id}>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 font-medium">
+                        {r.name} <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${st.className}`}>{st.label}</span>
+                      </p>
+                      <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
+                        {r.accountLabel && <>Account {r.accountLabel} · </>}
+                        {r.lastCheckAt ? `Checked ${formatDateTime(r.lastCheckAt)}` : "Never checked"}
+                      </p>
+                      {r.lastError && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{r.lastError}</p>}
+                    </div>
+                    <form action={retestConnector.bind(null, r.id)}>
+                      <SubmitButton className={btnGhost} pendingText="Testing…">
+                        Test again
+                      </SubmitButton>
+                    </form>
+                    <form action={deleteConnector.bind(null, r.id)}>
+                      <ConfirmButton className={btnDanger} message={`Disconnect ${r.name}? Stored credentials are deleted.`}>
+                        Delete
+                      </ConfirmButton>
+                    </form>
+                  </div>
+                </Card>
+              );
+            })
+          )}
+        </section>
+
+        <Card>
+          <CardTitle>Connect Mastodon</CardTitle>
+          <MastodonForm />
+        </Card>
+        <Card>
+          <CardTitle>Connect email (SMTP)</CardTitle>
+          <SmtpForm />
+        </Card>
+      </div>
+    </>
+  );
+}

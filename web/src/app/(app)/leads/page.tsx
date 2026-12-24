@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Download, Trash2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -7,6 +7,7 @@ import { ConfirmButton } from "@/components/client";
 import { Card, Empty, PageHeader, btnDanger, btnSecondary, formatDateTime } from "@/components/ui";
 import { getDb } from "@/db";
 import { leads, products } from "@/db/schema";
+import { requireSession } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Leads" };
 export const dynamic = "force-dynamic";
@@ -15,14 +16,16 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const { product } = await searchParams;
   const productId = product && /^\d+$/.test(product) ? Number(product) : null;
 
+  const s = await requireSession();
+  const orgId = s.organization.id;
   const db = await getDb();
   const [productList, rows] = await Promise.all([
-    db.select({ id: products.id, name: products.name, slug: products.slug }).from(products).orderBy(products.name),
+    db.select({ id: products.id, name: products.name, slug: products.slug }).from(products).where(eq(products.organizationId, orgId)).orderBy(products.name),
     db
       .select({ lead: leads, productName: products.name })
       .from(leads)
       .innerJoin(products, eq(leads.productId, products.id))
-      .where(productId ? eq(leads.productId, productId) : undefined)
+      .where(and(eq(leads.organizationId, orgId), productId ? eq(leads.productId, productId) : undefined))
       .orderBy(desc(leads.createdAt)),
   ]);
 

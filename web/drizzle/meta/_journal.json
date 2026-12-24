@@ -8,6 +8,20 @@
       "when": 1798101478189,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798102698700,
+      "tag": "0001_autonomy",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798103631468,
+      "tag": "0002_one_running_cycle",
+      "breakpoints": true
     }
   ]
 }

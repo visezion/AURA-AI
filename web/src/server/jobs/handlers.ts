@@ -1,0 +1,41 @@
+import { z } from "zod";
+import { AGENTS } from "@/db/schema";
+import { maintenance } from "../agents/maintenance";
+import { orchestratorTick, runCycleStage, runSingleAgent, startCycle } from "../agents/orchestrator";
+import { collectMetrics } from "../agents/performance";
+import { executeAction, publishDue } from "../agents/publishing";
+import { runFollowUps } from "../agents/sales";
+import { PermanentError, type JobHandler } from "./worker";
+
+function parse<T>(schema: z.ZodType<T>, payload: unknown, kind: string): T {
+  const r = schema.safeParse(payload);
+  if (!r.success) throw new PermanentError(`Invalid payload for ${kind}: ${r.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+  return r.data;
+}
+
+const StartPayload = z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), manual: z.boolean().optional() });
+const StagePayload = z.object({ cycleId: z.number().int().positive() });
+const ActionPayload = z.object({ actionId: z.number().int().positive() });
+const AgentPayload = z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), agent: z.enum(AGENTS) });
+
+export const handlers: Record<string, JobHandler> = {
+  "publish.due": ({ db }) => publishDue(db),
+  "orchestrator.tick": ({ db }) => orchestratorTick(db),
+  "sales.followups": ({ db }) => runFollowUps(db),
+  "performance.collect": ({ db }) => collectMetrics(db),
+  maintenance: ({ db }) => maintenance(db),
+  "cycle.start": ({ db, job }) => startCycle(db, parse(StartPayload, job.payload, job.kind)),
+  "cycle.stage": ({ db, job, signal }) => {
+    const p = parse(StagePayload, job.payload, job.kind);
+    return runCycleStage(db, { cycleId: p.cycleId, jobId: job.id, signal, attempts: job.attempts, maxAttempts: job.maxAttempts });
+  },
+  "action.execute": ({ db, job, signal }) => executeAction(db, parse(ActionPayload, job.payload, job.kind).actionId, signal),
+  "agent.run": async ({ db, job, signal }) => {
+    const p = parse(AgentPayload, job.payload, job.kind);
+    await runSingleAgent(db, { ...p, jobId: job.id, signal });
+    return { agent: p.agent, ok: true };
+  },
+};
+
+/** Maximum simultaneous jobs per kind. */
+export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3 };

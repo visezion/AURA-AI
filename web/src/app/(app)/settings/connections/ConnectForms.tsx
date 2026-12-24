@@ -1,0 +1,100 @@
+"use client";
+
+import { useActionState } from "react";
+import { btnPrimary, input, label } from "@/components/ui";
+import { connectMastodon, connectSmtp, type ConnectState } from "./actions";
+
+function Result({ state }: { state: ConnectState }) {
+  if (!state) return null;
+  return (
+    <p role="status" className={`rounded-lg px-3 py-2 text-sm sm:col-span-2 ${state.ok ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200"}`}>
+      {state.message}
+    </p>
+  );
+}
+
+export function MastodonForm() {
+  const [state, action, pending] = useActionState(connectMastodon, null);
+  return (
+    <form action={action} className="grid gap-4 sm:grid-cols-2">
+      <p className="text-sm text-stone-600 sm:col-span-2 dark:text-stone-300">
+        In Mastodon, open Preferences › Development › New application. Give it the scopes <code>read:accounts write:statuses read:statuses</code>, save, then copy
+        &ldquo;Your access token&rdquo;.
+      </p>
+      <Result state={state} />
+      <div>
+        <label htmlFor="m-url" className={label}>
+          Instance URL
+        </label>
+        <input id="m-url" name="instanceUrl" type="url" required placeholder="https://mastodon.social" className={input} />
+      </div>
+      <div>
+        <label htmlFor="m-token" className={label}>
+          Access token
+        </label>
+        <input id="m-token" name="accessToken" type="password" required autoComplete="off" className={input} />
+      </div>
+      <div className="sm:col-span-2">
+        <button type="submit" disabled={pending} className={btnPrimary}>
+          {pending ? "Connecting…" : "Connect and test"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function SmtpForm() {
+  const [state, action, pending] = useActionState(connectSmtp, null);
+  return (
+    <form action={action} className="grid gap-4 sm:grid-cols-2">
+      <Result state={state} />
+      <div>
+        <label htmlFor="s-host" className={label}>
+          Host
+        </label>
+        <input id="s-host" name="host" required placeholder="smtp.example.com" className={input} />
+      </div>
+      <div>
+        <label htmlFor="s-port" className={label}>
+          Port
+        </label>
+        <input id="s-port" name="port" type="number" min={1} max={65535} required defaultValue={587} className={input} />
+      </div>
+      <div className="sm:col-span-2">
+        <label className="inline-flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
+          <input type="checkbox" name="secure" className="size-4 accent-teal-700" />
+          Use TLS from the start (usually for port 465)
+        </label>
+      </div>
+      <div>
+        <label htmlFor="s-user" className={label}>
+          Username
+        </label>
+        <input id="s-user" name="username" autoComplete="off" className={input} />
+      </div>
+      <div>
+        <label htmlFor="s-pass" className={label}>
+          Password
+        </label>
+        <input id="s-pass" name="password" type="password" autoComplete="off" className={input} />
+      </div>
+      <div>
+        <label htmlFor="s-from" className={label}>
+          From address
+        </label>
+        <input id="s-from" name="fromAddress" type="email" required className={input} />
+      </div>
+      <div>
+        <label htmlFor="s-name" className={label}>
+          From name
+        </label>
+        <input id="s-name" name="fromName" maxLength={120} className={input} />
+      </div>
+      <div className="sm:col-span-2">
+        <button type="submit" disabled={pending} className={btnPrimary}>
+          {pending ? "Connecting…" : "Connect and test"}
+        </button>
+      </div>
+    </form>
+  );
+}

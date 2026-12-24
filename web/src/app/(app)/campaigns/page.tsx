@@ -18,6 +18,7 @@ import {
   label,
 } from "@/components/ui";
 import { getDb } from "@/db";
+import { requireSession } from "@/server/auth";
 import { CHANNELS, campaigns, posts, products, type Channel, type CampaignStatus } from "@/db/schema";
 import { CHANNEL_LABELS } from "@/lib/generate";
 
@@ -33,9 +34,11 @@ const GROUPS: { status: CampaignStatus; title: string; empty: string }[] = [
 const STATUS_LABEL: Record<CampaignStatus, string> = { planned: "Planned", active: "Active", done: "Done" };
 
 export default async function CampaignsPage() {
+  const s = await requireSession();
+  const orgId = s.organization.id;
   const db = await getDb();
   const [productList, rows] = await Promise.all([
-    db.select({ id: products.id, name: products.name }).from(products).orderBy(products.name),
+    db.select({ id: products.id, name: products.name }).from(products).where(eq(products.organizationId, orgId)).orderBy(products.name),
     db
       .select({
         campaign: campaigns,
@@ -44,6 +47,7 @@ export default async function CampaignsPage() {
       })
       .from(campaigns)
       .innerJoin(products, eq(campaigns.productId, products.id))
+      .where(eq(campaigns.organizationId, orgId))
       .orderBy(desc(campaigns.createdAt)),
   ]);
 

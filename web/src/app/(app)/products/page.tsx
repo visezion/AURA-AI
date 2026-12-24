@@ -1,15 +1,17 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { ArrowRight, Package } from "lucide-react";
 import Link from "next/link";
 import { createProduct } from "@/app/actions";
 import { SubmitButton } from "@/components/client";
 import { Card, CardTitle, Empty, PageHeader, btnPrimary, input, label } from "@/components/ui";
 import { getDb } from "@/db";
-import { campaigns, leads, posts, products } from "@/db/schema";
+import { products } from "@/db/schema";
+import { requireSession } from "@/server/auth";
 
 export const metadata = { title: "Products" };
 
 export default async function ProductsPage() {
+  const s = await requireSession();
   const db = await getDb();
   const rows = await db
     .select({
@@ -19,6 +21,7 @@ export default async function ProductsPage() {
       leads: sql<number>`(select count(*) from "leads" where "leads"."product_id" = "products"."id")::int`,
     })
     .from(products)
+    .where(eq(products.organizationId, s.organization.id))
     .orderBy(sql`${products.createdAt} desc`);
 
   return (

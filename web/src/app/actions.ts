@@ -1,12 +1,17 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { CHANNELS, campaigns, leads, posts, products } from "@/db/schema";
+import { CHANNELS, OBJECTIVE_METRICS, campaigns, leads, objectives, posts, products } from "@/db/schema";
 import { ANGLES, generatePost } from "@/lib/generate";
+import { recordDaily } from "@/server/analytics";
+import { audit } from "@/server/audit";
+import { requestMeta, requireSession } from "@/server/auth";
+import type { SessionContext } from "@/server/auth-core";
+import { rateLimit } from "@/server/rate-limit";
 
 const str = (max: number) => z.string().trim().max(max);
 const optionalUrl = z
@@ -30,6 +35,8 @@ function refresh() {
   revalidatePath("/", "layout");
 }
 
+const who = (s: SessionContext) => ({ type: "user" as const, id: String(s.user.id) });
+
 /* ---------- products ---------- */
 
 const productSchema = z.object({
@@ -42,6 +49,7 @@ const productSchema = z.object({
 });
 
 export async function createProduct(formData: FormData) {
+  const s = await requireSession("editor");
   const data = productSchema.parse(Object.fromEntries(formData));
   const db = await getDb();
   let slug = slugify(data.name);
@@ -49,24 +57,99 @@ export async function createProduct(formData: FormData) {
   if (clash.length) slug = `${slug}-${Date.now().toString(36)}`;
   const [row] = await db
     .insert(products)
-    .values({ ...data, tone: data.tone || "professional", slug })
+    .values({ ...data, tone: data.tone || "professional", slug, organizationId: s.organization.id })
     .returning({ id: products.id });
+  await audit(db, s.organization.id, who(s), "product.created", `product:${row.id}`, { name: data.name });
   refresh();
   redirect(`/products/${row.id}`);
 }
 
 export async function updateProduct(id: number, formData: FormData) {
+  const s = await requireSession("editor");
   const data = productSchema.parse(Object.fromEntries(formData));
   const db = await getDb();
-  await db.update(products).set({ ...data, tone: data.tone || "professional" }).where(eq(products.id, id));
+  await db
+    .update(products)
+    .set({ ...data, tone: data.tone || "professional" })
+    .where(and(eq(products.id, id), eq(products.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "product.updated", `product:${id}`);
   refresh();
 }
 
 export async function deleteProduct(id: number) {
+  const s = await requireSession("admin");
   const db = await getDb();
-  await db.delete(products).where(eq(products.id, id));
+  await db.delete(products).where(and(eq(products.id, id), eq(products.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "product.deleted", `product:${id}`);
   refresh();
   redirect("/products");
+}
+
+const autonomySchema = z.object({
+  autonomous: z.boolean(),
+  cycleDays: z.coerce.number().int().min(1).max(90),
+  postsPerCycle: z.coerce.number().int().min(1).max(30),
+});
+
+export async function setProductAutonomy(productId: number, formData: FormData) {
+  const s = await requireSession("admin");
+  const data = autonomySchema.parse({
+    autonomous: formData.get("autonomous") === "on",
+    cycleDays: formData.get("cycleDays"),
+    postsPerCycle: formData.get("postsPerCycle"),
+  });
+  const db = await getDb();
+  await db
+    .update(products)
+    .set(data)
+    .where(and(eq(products.id, productId), eq(products.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "product.autonomy.updated", `product:${productId}`, data);
+  refresh();
+}
+
+/* ---------- objectives ---------- */
+
+const objectiveSchema = z.object({
+  title: str(160).min(1, "Give the objective a title"),
+  metric: z.enum(OBJECTIVE_METRICS),
+  target: z.coerce.number().int().min(1).max(10_000_000),
+  periodDays: z.coerce.number().int().min(1).max(365),
+});
+
+export async function createObjective(productId: number, formData: FormData) {
+  const s = await requireSession("editor");
+  const data = objectiveSchema.parse(Object.fromEntries(formData));
+  const db = await getDb();
+  const [product] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.id, productId), eq(products.organizationId, s.organization.id)));
+  if (!product) throw new Error("Product not found");
+  const [row] = await db
+    .insert(objectives)
+    .values({ ...data, productId, organizationId: s.organization.id })
+    .returning({ id: objectives.id });
+  await audit(db, s.organization.id, who(s), "objective.created", `objective:${row.id}`, data);
+  refresh();
+}
+
+export async function setObjectiveStatus(id: number, status: "active" | "paused" | "done") {
+  const s = await requireSession("editor");
+  const db = await getDb();
+  await db
+    .update(objectives)
+    .set({ status })
+    .where(and(eq(objectives.id, id), eq(objectives.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "objective.status", `objective:${id}`, { status });
+  refresh();
+}
+
+export async function deleteObjective(id: number) {
+  const s = await requireSession("editor");
+  const db = await getDb();
+  await db.delete(objectives).where(and(eq(objectives.id, id), eq(objectives.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "objective.deleted", `objective:${id}`);
+  refresh();
 }
 
 /* ---------- campaigns ---------- */
@@ -81,29 +164,47 @@ const campaignSchema = z.object({
 });
 
 export async function createCampaign(formData: FormData) {
+  const s = await requireSession("editor");
   const data = campaignSchema.parse({
     ...Object.fromEntries(formData),
     channels: formData.getAll("channels"),
   });
   const db = await getDb();
-  await db.insert(campaigns).values({
-    ...data,
-    startDate: data.startDate || null,
-    endDate: data.endDate || null,
-    status: "planned",
-  });
+  const [product] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.id, data.productId), eq(products.organizationId, s.organization.id)));
+  if (!product) throw new Error("Product not found");
+  const [row] = await db
+    .insert(campaigns)
+    .values({
+      ...data,
+      organizationId: s.organization.id,
+      startDate: data.startDate || null,
+      endDate: data.endDate || null,
+      status: "planned",
+    })
+    .returning({ id: campaigns.id });
+  await audit(db, s.organization.id, who(s), "campaign.created", `campaign:${row.id}`, { name: data.name });
   refresh();
 }
 
 export async function setCampaignStatus(id: number, status: "planned" | "active" | "done") {
+  const s = await requireSession("editor");
   const db = await getDb();
-  await db.update(campaigns).set({ status }).where(eq(campaigns.id, id));
+  await db
+    .update(campaigns)
+    .set({ status })
+    .where(and(eq(campaigns.id, id), eq(campaigns.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "campaign.status", `campaign:${id}`, { status });
   refresh();
 }
 
 export async function deleteCampaign(id: number) {
+  const s = await requireSession("editor");
   const db = await getDb();
-  await db.delete(campaigns).where(eq(campaigns.id, id));
+  await db.delete(campaigns).where(and(eq(campaigns.id, id), eq(campaigns.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "campaign.deleted", `campaign:${id}`);
   refresh();
 }
 
@@ -112,6 +213,7 @@ export async function deleteCampaign(id: number) {
 const idSchema = z.coerce.number().int().positive();
 
 export async function generateDraft(formData: FormData) {
+  const s = await requireSession("editor");
   const input = z
     .object({
       productId: idSchema,
@@ -121,64 +223,108 @@ export async function generateDraft(formData: FormData) {
     })
     .parse(Object.fromEntries(formData));
   const db = await getDb();
-  const [product] = await db.select().from(products).where(eq(products.id, input.productId));
+  const orgId = s.organization.id;
+  const [product] = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.id, input.productId), eq(products.organizationId, orgId)));
   if (!product) throw new Error("Product not found");
-  const { body, source } = await generatePost(product, input.channel, input.angle);
-  await db.insert(posts).values({
-    productId: product.id,
-    campaignId: input.campaignId === "" ? null : input.campaignId,
-    channel: input.channel,
-    body,
-    source,
-    status: "draft",
-  });
+  let campaignId: number | null = null;
+  if (input.campaignId !== "") {
+    const [c] = await db
+      .select({ id: campaigns.id })
+      .from(campaigns)
+      .where(and(eq(campaigns.id, input.campaignId), eq(campaigns.organizationId, orgId), eq(campaigns.productId, product.id)));
+    if (!c) throw new Error("Campaign not found");
+    campaignId = c.id;
+  }
+  const { body, source } = await generatePost(product, input.channel, input.angle, { db, organizationId: orgId });
+  const [row] = await db
+    .insert(posts)
+    .values({
+      organizationId: orgId,
+      productId: product.id,
+      campaignId,
+      channel: input.channel,
+      body,
+      source,
+      status: "draft",
+    })
+    .returning({ id: posts.id });
+  await audit(db, orgId, who(s), "post.drafted", `post:${row.id}`, { channel: input.channel, source });
   refresh();
 }
 
 export async function createManualPost(formData: FormData) {
+  const s = await requireSession("editor");
   const input = z
     .object({ productId: idSchema, channel: z.enum(CHANNELS), body: str(20000).min(1, "Write something first") })
     .parse(Object.fromEntries(formData));
   const db = await getDb();
-  await db.insert(posts).values({ ...input, source: "manual", status: "draft" });
+  const [product] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.id, input.productId), eq(products.organizationId, s.organization.id)));
+  if (!product) throw new Error("Product not found");
+  const [row] = await db
+    .insert(posts)
+    .values({ ...input, organizationId: s.organization.id, source: "manual", status: "draft" })
+    .returning({ id: posts.id });
+  await audit(db, s.organization.id, who(s), "post.created", `post:${row.id}`, { channel: input.channel });
   refresh();
 }
 
 export async function updatePostBody(id: number, formData: FormData) {
+  const s = await requireSession("editor");
   const body = str(20000).min(1).parse(formData.get("body"));
   const db = await getDb();
-  await db.update(posts).set({ body }).where(eq(posts.id, id));
+  await db.update(posts).set({ body }).where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "post.updated", `post:${id}`);
   refresh();
 }
 
 export async function schedulePost(id: number, formData: FormData) {
+  const s = await requireSession("editor");
   const raw = z.string().min(1, "Pick a date and time").parse(formData.get("scheduledAt"));
   const when = new Date(raw);
   if (Number.isNaN(when.getTime())) throw new Error("Invalid date");
   const db = await getDb();
-  await db.update(posts).set({ status: "scheduled", scheduledAt: when }).where(eq(posts.id, id));
+  await db
+    .update(posts)
+    .set({ status: "scheduled", scheduledAt: when, lastError: null })
+    .where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "post.scheduled", `post:${id}`, { at: when.toISOString() });
   refresh();
 }
 
 export async function unschedulePost(id: number) {
-  const db = await getDb();
-  await db.update(posts).set({ status: "draft", scheduledAt: null }).where(eq(posts.id, id));
-  refresh();
-}
-
-/** Records that the owner posted it themselves; this app does not post to social networks. */
-export async function markPublished(id: number) {
+  const s = await requireSession("editor");
   const db = await getDb();
   await db
     .update(posts)
-    .set({ status: "published", publishedAt: new Date() })
-    .where(eq(posts.id, id));
+    .set({ status: "draft", scheduledAt: null })
+    .where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "post.unscheduled", `post:${id}`);
+  refresh();
+}
+
+/** Records that a person posted it themselves (manual publishing). */
+export async function markPublished(id: number) {
+  const s = await requireSession("editor");
+  const db = await getDb();
+  await db
+    .update(posts)
+    .set({ status: "published", publishedAt: new Date(), lastError: null })
+    .where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "post.marked_published", `post:${id}`);
   refresh();
 }
 
 export async function deletePost(id: number) {
+  const s = await requireSession("editor");
   const db = await getDb();
-  await db.delete(posts).where(eq(posts.id, id));
+  await db.delete(posts).where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "post.deleted", `post:${id}`);
   refresh();
 }
 
@@ -205,25 +351,42 @@ export async function signup(slug: string, _prev: SignupState, formData: FormDat
   }
 
   const db = await getDb();
-  const [product] = await db.select({ id: products.id }).from(products).where(eq(products.slug, slug));
+  const meta = await requestMeta();
+  if (!(await rateLimit(db, `signup:ip:${meta.ip}`, 10, 10 * 60))) {
+    return { ok: false, message: "Too many sign-ups from your network. Please try again in a few minutes." };
+  }
+  const [product] = await db
+    .select({ id: products.id, organizationId: products.organizationId })
+    .from(products)
+    .where(eq(products.slug, slug));
   if (!product) return { ok: false, message: "This page no longer exists." };
-  await db
+  const inserted = await db
     .insert(leads)
     .values({
+      organizationId: product.organizationId,
       productId: product.id,
       email: parsed.data.email.toLowerCase(),
       name: parsed.data.name,
       consent: true,
       source: "landing",
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: leads.id });
+  if (inserted.length > 0) {
+    await recordDaily(db, product.organizationId, product.id, "signups");
+    await audit(db, product.organizationId, { type: "system", id: "landing-page" }, "lead.created", `lead:${inserted[0].id}`, {
+      productId: product.id,
+    });
+  }
   revalidatePath("/leads");
   revalidatePath("/");
   return { ok: true, message: "Thanks, you're on the list." };
 }
 
 export async function deleteLead(id: number) {
+  const s = await requireSession("editor");
   const db = await getDb();
-  await db.delete(leads).where(eq(leads.id, id));
+  await db.delete(leads).where(and(eq(leads.id, id), eq(leads.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), "lead.deleted", `lead:${id}`);
   refresh();
 }

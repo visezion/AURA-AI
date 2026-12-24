@@ -1,4 +1,4 @@
-import { CalendarClock, CheckCircle2, Trash2, Undo2 } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, Trash2, Undo2 } from "lucide-react";
 import { deletePost, markPublished, schedulePost, unschedulePost, updatePostBody } from "@/app/actions";
 import type { Post } from "@/db/schema";
 import { ConfirmButton, CopyButton, SubmitButton } from "./client";
@@ -13,7 +13,11 @@ import {
   toLocalInput,
 } from "./ui";
 
-const SOURCE_LABEL = { manual: "Written by you", template: "Template draft", ai: "Written by Claude" } as const;
+const SOURCE_LABEL = { manual: "Written by you", template: "Template draft", ai: "Written by AI" } as const;
+
+const LOCKED = new Set<string>(["published", "simulated", "publishing"]);
+const CAN_SCHEDULE = new Set<string>(["draft", "scheduled", "manual", "failed"]);
+const CAN_MARK = new Set<string>(["draft", "scheduled", "manual"]);
 
 export function PostCard({ post, productName }: { post: Post; productName?: string }) {
   const defaultWhen = post.scheduledAt ?? nextMorning();
@@ -34,7 +38,26 @@ export function PostCard({ post, productName }: { post: Post; productName?: stri
         )}
       </header>
 
-      {post.status === "published" ? (
+      {post.status === "simulated" && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          Simulated (safe testing) — not posted
+        </p>
+      )}
+      {(post.status === "failed" || post.status === "manual") && post.lastError && (
+        <p role="status" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800 dark:bg-red-950 dark:text-red-200">
+          {post.status === "manual" ? "Needs manual posting: " : "Failed: "}
+          {post.lastError}
+        </p>
+      )}
+      {post.externalUrl && (
+        <p className="mb-3 text-xs">
+          <a href={post.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-teal-700 hover:underline dark:text-teal-400">
+            View on Mastodon <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        </p>
+      )}
+
+      {LOCKED.has(post.status) ? (
         <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-800 dark:text-stone-200">{post.body}</p>
       ) : (
         <form action={updatePostBody.bind(null, post.id)} className="space-y-2">
@@ -59,7 +82,7 @@ export function PostCard({ post, productName }: { post: Post; productName?: stri
 
       <footer className="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
         <CopyButton text={post.body} className={btnGhost} />
-        {post.status !== "published" && (
+        {CAN_SCHEDULE.has(post.status) && (
           <form action={schedulePost.bind(null, post.id)} className="flex items-center gap-2">
             <label className="sr-only" htmlFor={`when-${post.id}`}>
               Schedule for
@@ -82,7 +105,7 @@ export function PostCard({ post, productName }: { post: Post; productName?: stri
             </SubmitButton>
           </form>
         )}
-        {post.status !== "published" && (
+        {CAN_MARK.has(post.status) && (
           <form action={markPublished.bind(null, post.id)}>
             <SubmitButton className={btnGhost}>
               <CheckCircle2 className="size-4" aria-hidden /> I posted it

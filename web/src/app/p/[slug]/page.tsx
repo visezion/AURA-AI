@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
 import { getDb } from "@/db";
 import { products } from "@/db/schema";
+import { headers } from "next/headers";
+import { recordDaily } from "@/server/analytics";
 import SignupForm from "./SignupForm";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +27,12 @@ export default async function LandingPage({ params }: { params: Promise<{ slug: 
   const { slug } = await params;
   const product = await load(slug);
   if (!product) notFound();
+
+  // Cookieless first-party count: one daily counter per product, no identifiers stored.
+  const purpose = (await headers()).get("purpose") ?? (await headers()).get("sec-purpose") ?? "";
+  if (!/prefetch/i.test(purpose)) {
+    await recordDaily(await getDb(), product.organizationId, product.id, "landing_views").catch(() => {});
+  }
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">

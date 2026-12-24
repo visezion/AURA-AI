@@ -1,0 +1,19 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+const PUBLIC_PREFIXES = ["/login", "/setup", "/p/", "/l/", "/u/", "/api/health", "/api/unsubscribe/", "/_next/", "/favicon.ico"];
+
+/** Fast redirect only. Real session validation happens server-side via requireSession(). */
+export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`) || pathname === p.replace(/\/$/, ""))) {
+    return NextResponse.next();
+  }
+  if (!request.cookies.get("aura_session")?.value) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map)$).*)"],
+};

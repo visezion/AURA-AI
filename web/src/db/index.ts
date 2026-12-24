@@ -5,6 +5,7 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
+import type { SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Pool } from "pg";
 import * as schema from "./schema";
@@ -37,6 +38,14 @@ async function init(): Promise<Db> {
     db = lite as unknown as Db;
   }
   if (process.env.SEED_DEMO !== "false") await seedDemo(db);
+  const { ensureSetupToken } = await import("@/server/auth-core");
+  const token = await ensureSetupToken(db);
+  if (token) {
+    console.log("\n================ AURA first-time setup ================");
+    console.log("No owner account exists yet. Open /setup and enter this one-time token:");
+    console.log(`  ${token}`);
+    console.log("=======================================================\n");
+  }
   return db;
 }
 
@@ -48,6 +57,12 @@ export function getDb(): Promise<Db> {
     throw err;
   });
   return g.__marketingDb;
+}
+
+/** Runs raw SQL and returns its rows (works with both node-postgres and PGlite). */
+export async function query<T>(db: Db, statement: SQL): Promise<T[]> {
+  const res = (await db.execute(statement)) as unknown as { rows: T[] };
+  return res.rows ?? [];
 }
 
 export { schema };

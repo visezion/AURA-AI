@@ -5,6 +5,7 @@ import { ChannelBadge, Card, CardTitle, Empty, PageHeader } from "@/components/u
 import { PostCard } from "@/components/PostCard";
 import { getDb } from "@/db";
 import { posts, products } from "@/db/schema";
+import { requireSession } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Calendar" };
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-d
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 export default async function CalendarPage() {
+  const s = await requireSession();
+  const orgId = s.organization.id;
   const db = await getDb();
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -24,12 +27,12 @@ export default async function CalendarPage() {
       .select({ post: posts, productName: products.name })
       .from(posts)
       .innerJoin(products, eq(posts.productId, products.id))
-      .where(eq(posts.status, "scheduled"))
+      .where(and(eq(posts.organizationId, orgId), eq(posts.status, "scheduled")))
       .orderBy(asc(posts.scheduledAt)),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(posts)
-      .where(and(eq(posts.status, "draft"))),
+      .where(and(eq(posts.organizationId, orgId), eq(posts.status, "draft"))),
   ]);
 
   const overdue = scheduled.filter((r) => r.post.scheduledAt && r.post.scheduledAt < now);

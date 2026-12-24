@@ -1,9 +1,17 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteProduct, generateDraft, updateProduct } from "@/app/actions";
+import {
+  createObjective,
+  deleteObjective,
+  deleteProduct,
+  generateDraft,
+  setObjectiveStatus,
+  setProductAutonomy,
+  updateProduct,
+} from "@/app/actions";
 import { ConfirmButton, SubmitButton } from "@/components/client";
 import { PostCard } from "@/components/PostCard";
 import {
@@ -13,6 +21,7 @@ import {
   PageHeader,
   StatusBadge,
   btnDanger,
+  btnGhost,
   btnPrimary,
   btnSecondary,
   formatDate,
@@ -20,36 +29,41 @@ import {
   label,
 } from "@/components/ui";
 import { getDb } from "@/db";
-import { CHANNELS, campaigns, leads, posts, products } from "@/db/schema";
-import { ANGLES, ANGLE_LABELS, CHANNEL_LABELS, aiConfigured } from "@/lib/generate";
+import { CHANNELS, OBJECTIVE_METRICS, campaigns, leads, objectives, posts, products } from "@/db/schema";
+import { requireSession } from "@/server/auth";
+import { hasRole } from "@/server/auth-core";
+import { ANGLES, ANGLE_LABELS, CHANNEL_LABELS } from "@/lib/generate";
 
-async function load(raw: string) {
+async function load(raw: string, orgId: number) {
   const id = Number(raw);
   if (!Number.isInteger(id) || id <= 0) return null;
   const db = await getDb();
-  const [product] = await db.select().from(products).where(eq(products.id, id));
+  const [product] = await db.select().from(products).where(and(eq(products.id, id), eq(products.organizationId, orgId)));
   return product ? { db, product } : null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const s = await requireSession();
   const { id } = await params;
-  const found = await load(id);
+  const found = await load(id, s.organization.id);
   return { title: found?.product.name ?? "Product" };
 }
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const s = await requireSession();
+  const orgId = s.organization.id;
   const { id } = await params;
-  const found = await load(id);
+  const found = await load(id, orgId);
   if (!found) notFound();
   const { db, product } = found;
 
-  const [productPosts, productCampaigns, [leadCount]] = await Promise.all([
-    db.select().from(posts).where(eq(posts.productId, product.id)).orderBy(desc(posts.createdAt)),
-    db.select().from(campaigns).where(eq(campaigns.productId, product.id)).orderBy(desc(campaigns.createdAt)),
-    db.select({ n: sql<number>`count(*)::int` }).from(leads).where(eq(leads.productId, product.id)),
+  const [productPosts, productCampaigns, [leadCount], productObjectives] = await Promise.all([
+    db.select().from(posts).where(and(eq(posts.productId, product.id), eq(posts.organizationId, orgId))).orderBy(desc(posts.createdAt)),
+    db.select().from(campaigns).where(and(eq(campaigns.productId, product.id), eq(campaigns.organizationId, orgId))).orderBy(desc(campaigns.createdAt)),
+    db.select({ n: sql<number>`count(*)::int` }).from(leads).where(and(eq(leads.productId, product.id), eq(leads.organizationId, orgId))),
+    db.select().from(objectives).where(and(eq(objectives.productId, product.id), eq(objectives.organizationId, orgId))).orderBy(desc(objectives.createdAt)),
   ]);
-
-  const ai = aiConfigured();
+  const isAdmin = hasRole(s.role, "admin");
 
   return (
     <>
@@ -111,9 +125,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   Write draft
                 </SubmitButton>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
-                  {ai
-                    ? "Claude will write this draft from the details you saved for this product."
-                    : "Claude is not set up, so drafts come from simple templates built from your product details."}
+                  Drafts use only the details saved for this product. If no AI model is set up in Settings, a simple template writes them.
                 </p>
               </div>
             </form>
@@ -173,6 +185,111 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               </div>
               <SubmitButton className={btnPrimary} pendingText="Saving…">
                 Save changes
+              </SubmitButton>
+            </form>
+          </Card>
+
+          <Card>
+            <CardTitle>Autonomous marketing</CardTitle>
+            <form action={setProductAutonomy.bind(null, product.id)} className="space-y-3">
+              <label className="flex items-start gap-2 text-sm text-stone-700 dark:text-stone-300">
+                <input type="checkbox" name="autonomous" defaultChecked={product.autonomous} disabled={!isAdmin} className="mt-0.5 size-4 accent-teal-700" />
+                <span>
+                  Let Aura run marketing cycles for this product
+                  <span className="block text-xs text-stone-500 dark:text-stone-400">
+                    Research, plan, write and prepare posts. What leaves the system still depends on the organization mode and approvals.
+                  </span>
+                </span>
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={label} htmlFor="cycle-days">
+                    Cycle every (days)
+                  </label>
+                  <input id="cycle-days" name="cycleDays" type="number" min={1} max={90} defaultValue={product.cycleDays} disabled={!isAdmin} className={input} />
+                </div>
+                <div>
+                  <label className={label} htmlFor="posts-cycle">
+                    Posts per cycle
+                  </label>
+                  <input id="posts-cycle" name="postsPerCycle" type="number" min={1} max={30} defaultValue={product.postsPerCycle} disabled={!isAdmin} className={input} />
+                </div>
+              </div>
+              {isAdmin ? (
+                <SubmitButton className={btnPrimary} pendingText="Saving…">
+                  Save
+                </SubmitButton>
+              ) : (
+                <p className="text-xs text-stone-500">Only admins can change this.</p>
+              )}
+            </form>
+          </Card>
+
+          <Card>
+            <CardTitle>Objectives</CardTitle>
+            {productObjectives.length === 0 ? (
+              <Empty>No objectives yet. Add one so agents know what success looks like.</Empty>
+            ) : (
+              <ul className="mb-4 space-y-3">
+                {productObjectives.map((o) => (
+                  <li key={o.id} className="rounded-lg border border-stone-100 p-3 dark:border-stone-800">
+                    <p className="flex items-center gap-2 text-sm font-medium">
+                      {o.title} <StatusBadge status={o.status} />
+                    </p>
+                    <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
+                      {o.target} {o.metric.replace(/_/g, " ")} in {o.periodDays} days
+                    </p>
+                    <div className="mt-2 flex gap-1">
+                      {o.status !== "done" && (
+                        <form action={setObjectiveStatus.bind(null, o.id, o.status === "paused" ? "active" : "paused")}>
+                          <SubmitButton className={btnGhost}>{o.status === "paused" ? "Resume" : "Pause"}</SubmitButton>
+                        </form>
+                      )}
+                      <form action={deleteObjective.bind(null, o.id)}>
+                        <ConfirmButton className={btnDanger} message={`Delete the objective "${o.title}"?`}>
+                          Delete
+                        </ConfirmButton>
+                      </form>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form action={createObjective.bind(null, product.id)} className="space-y-3">
+              <div>
+                <label className={label} htmlFor="obj-title">
+                  Title
+                </label>
+                <input id="obj-title" name="title" required maxLength={160} placeholder="Grow the waiting list" className={input} />
+              </div>
+              <div>
+                <label className={label} htmlFor="obj-metric">
+                  Metric
+                </label>
+                <select id="obj-metric" name="metric" className={input} defaultValue="leads">
+                  {OBJECTIVE_METRICS.map((m) => (
+                    <option key={m} value={m}>
+                      {m.replace(/_/g, " ")}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={label} htmlFor="obj-target">
+                    Target
+                  </label>
+                  <input id="obj-target" name="target" type="number" min={1} required defaultValue={50} className={input} />
+                </div>
+                <div>
+                  <label className={label} htmlFor="obj-period">
+                    Period (days)
+                  </label>
+                  <input id="obj-period" name="periodDays" type="number" min={1} max={365} required defaultValue={30} className={input} />
+                </div>
+              </div>
+              <SubmitButton className={btnSecondary} pendingText="Adding…">
+                Add objective
               </SubmitButton>
             </form>
           </Card>

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "cycles_one_running_uq" ON "cycles" USING btree ("product_id") WHERE status = 'running';

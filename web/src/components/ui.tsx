@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Channel, PostStatus } from "@/db/schema";
-import { CHANNEL_LABELS } from "@/lib/generate";
+import { CHANNEL_LABELS } from "@/lib/copy";
 
 export const input =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm outline-none transition placeholder:text-stone-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100";
@@ -70,6 +70,7 @@ export function StatusBadge({ status }: { status: PostStatus | string }) {
 
 const CHANNEL_STYLES: Record<Channel, string> = {
   x: "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900",
+  mastodon: "bg-indigo-600 text-white",
   linkedin: "bg-sky-700 text-white",
   instagram: "bg-pink-600 text-white",
   facebook: "bg-blue-600 text-white",

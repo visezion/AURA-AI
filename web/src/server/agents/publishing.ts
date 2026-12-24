@@ -1,0 +1,307 @@
+import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import type { Db } from "@/db";
+import { actions, emailMessages, leads, organizations, posts, products } from "@/db/schema";
+import { audit } from "../audit";
+import { channelConnector, loadConnector } from "../connectors/registry";
+import { ConnectorError } from "../connectors/types";
+import { PermanentError } from "../jobs/worker";
+import { CHANNEL_RULES, evaluatePublish, extractNumericClaims } from "../policy";
+import { proposeAction, verifiedFactText } from "./framework";
+import { errMessage, publicBase } from "./util";
+
+const API_CHANNELS = ["mastodon"];
+
+/** Recurring job: evaluates every due post against policy and proposes the publish action. */
+export async function publishDue(db: Db): Promise<{ examined: number; proposed: number; manual: number; failed: number; waiting: number }> {
+  const due = await db
+    .select({ post: posts, org: organizations, product: products })
+    .from(posts)
+    .innerJoin(organizations, eq(organizations.id, posts.organizationId))
+    .innerJoin(products, eq(products.id, posts.productId))
+    .where(and(eq(posts.status, "scheduled"), lte(posts.scheduledAt, new Date())))
+    .orderBy(posts.scheduledAt)
+    .limit(50);
+
+  const stats = { examined: due.length, proposed: 0, manual: 0, failed: 0, waiting: 0 };
+  const verifiedCache = new Map<number, string>();
+
+  for (const { post, org, product } of due) {
+    // Paused or stopped organizations keep their posts scheduled.
+    if (org.paused || org.emergencyStop) {
+      stats.waiting++;
+      continue;
+    }
+    const key = `publish:post:${post.id}`;
+    const [prior] = await db.select({ id: actions.id, status: actions.status }).from(actions).where(and(eq(actions.idempotencyKey, key), eq(actions.organizationId, org.id)));
+    if (prior) {
+      if (prior.status === "rejected") {
+        await db.update(posts).set({ status: "failed", lastError: "Rejected by a person." }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
+        stats.failed++;
+      } else if (prior.status === "blocked" || prior.status === "failed") {
+        await db.update(posts).set({ status: "failed", lastError: `Action ${prior.status}.` }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
+        stats.failed++;
+      } else stats.waiting++;
+      continue;
+    }
+
+    let verified = verifiedCache.get(product.id);
+    if (verified === undefined) {
+      verified = await verifiedFactText(db, org.id, product);
+      verifiedCache.set(product.id, verified);
+    }
+    const connector = await channelConnector(db, org.id, post.channel);
+    const recent = await db
+      .select({ body: posts.body })
+      .from(posts)
+      .where(
+        and(
+          eq(posts.organizationId, org.id),
+          eq(posts.productId, post.productId),
+          eq(posts.channel, post.channel),
+          inArray(posts.status, ["published", "simulated"]),
+        ),
+      )
+      .orderBy(desc(posts.createdAt))
+      .limit(20);
+    const todayRows = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(posts)
+      .where(
+        and(
+          eq(posts.organizationId, org.id),
+          eq(posts.productId, post.productId),
+          eq(posts.channel, post.channel),
+          sql`(${posts.status} = 'publishing' or (${posts.status} in ('published','simulated') and ${posts.publishedAt} >= date_trunc('day', now())))`,
+        ),
+      );
+    const rules = CHANNEL_RULES[post.channel] ?? { maxLength: 2000, dailyLimit: 3 };
+    const policy = evaluatePublish(
+      { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop },
+      {
+        text: post.body,
+        channel: post.channel,
+        connectorOperational: !!connector,
+        channelSupportsApi: API_CHANNELS.includes(post.channel),
+        recentTexts: recent.map((r) => r.body),
+        postsToday: Number(todayRows[0]?.n ?? 0),
+        dailyLimit: rules.dailyLimit,
+        unverifiedClaims: extractNumericClaims(post.body).filter((c) => !verified!.includes(c.toLowerCase())),
+        maxLength: rules.maxLength,
+      },
+    );
+
+    if (policy.decision === "manual") {
+      await db.update(posts).set({ status: "manual", lastError: policy.reasons.join(" ") }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
+      stats.manual++;
+      continue;
+    }
+    if (policy.decision === "deny") {
+      await db.update(posts).set({ status: "failed", lastError: policy.reasons.join(" ") }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
+      await audit(db, org.id, { type: "system", id: "publish.due" }, "post.denied", `post:${post.id}`, { reasons: policy.reasons });
+      stats.failed++;
+      continue;
+    }
+
+    const claim =
+      policy.decision === "needs_approval"
+        ? null
+        : await db
+            .update(posts)
+            .set({ status: "publishing" })
+            .where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id), eq(posts.status, "scheduled")))
+            .returning({ id: posts.id });
+    if (policy.decision !== "needs_approval" && !claim?.length) continue;
+    try {
+      await proposeAction(db, {
+        organizationId: org.id,
+        productId: post.productId,
+        type: "publish_post",
+        title: `Publish to ${post.channel}: ${post.body.replace(/\s+/g, " ").slice(0, 70)}`,
+        payload: { postId: post.id },
+        policy,
+        idempotencyKey: key,
+      });
+      stats.proposed++;
+    } catch (err) {
+      if (claim?.length) await db.update(posts).set({ status: "scheduled" }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
+      throw err;
+    }
+  }
+  return stats;
+}
+
+async function setAction(db: Db, id: number, set: Partial<typeof actions.$inferInsert>) {
+  await db.update(actions).set(set).where(eq(actions.id, id));
+}
+
+/** Executes an approved action. Success is only recorded after the provider answered. */
+export async function executeAction(db: Db, actionId: number, signal?: AbortSignal): Promise<{ status: string }> {
+  // Claim: approved (or executing, when a previous attempt was interrupted — executors are idempotent).
+  const claimed = await db
+    .update(actions)
+    .set({ status: "executing" })
+    .where(and(eq(actions.id, actionId), inArray(actions.status, ["approved", "executing"])))
+    .returning();
+  const action = claimed[0];
+  if (!action) return { status: "skipped" };
+
+  try {
+    if (action.type === "publish_post") return await executePublish(db, action, signal);
+    if (action.type === "send_email") return await executeEmail(db, action);
+    await setAction(db, action.id, { status: "failed", error: `Unknown action type "${action.type}".` });
+    throw new PermanentError(`Unknown action type "${action.type}".`);
+  } catch (err) {
+    if (err instanceof PermanentError) throw err;
+    if (err instanceof ConnectorError && !err.retryable && !err.unknownOutcome) {
+      await setAction(db, action.id, { status: "failed", error: err.message });
+      throw new PermanentError(err.message);
+    }
+    // Retryable: leave the action approved so the job's next attempt can run it again.
+    await setAction(db, action.id, { status: "approved", error: errMessage(err).slice(0, 500) });
+    throw err;
+  }
+}
+
+type ActionRow = typeof actions.$inferSelect;
+
+async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): Promise<{ status: string }> {
+  const postId = Number((action.payload as { postId?: unknown }).postId);
+  const [post] = Number.isInteger(postId)
+    ? await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.organizationId, action.organizationId)))
+    : [];
+  if (!post) {
+    await setAction(db, action.id, { status: "failed", error: "Post not found." });
+    throw new PermanentError("Post not found.");
+  }
+
+  if (action.payload.simulate) {
+    await db
+      .update(posts)
+      .set({ status: "simulated", publishedAt: new Date(), externalUrl: null, lastError: null })
+      .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+    await setAction(db, action.id, { status: "simulated", result: { simulated: true }, error: null });
+    await audit(db, action.organizationId, { type: "agent", id: "publisher" }, "post.simulated", `post:${post.id}`);
+    return { status: "simulated" };
+  }
+
+  if (post.externalId) {
+    if (post.status !== "published") {
+      await db.update(posts).set({ status: "published", publishedAt: post.publishedAt ?? new Date() }).where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+    }
+    await setAction(db, action.id, { status: "done", result: { externalId: post.externalId, alreadyPublished: true }, error: null });
+    return { status: "done" };
+  }
+
+  const row = await channelConnector(db, post.organizationId, post.channel);
+  const loaded = row ? await loadConnector(db, post.organizationId, row.id) : null;
+  const connector = loaded?.publishing;
+  if (!row || !connector) {
+    await db
+      .update(posts)
+      .set({ status: "manual", lastError: "No working connection for this channel any more. Post it by hand or reconnect." })
+      .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+    await setAction(db, action.id, { status: "manual", error: "No working connection." });
+    return { status: "manual" };
+  }
+
+  const record = async (r: { externalId: string; url: string }, reconciled: boolean) => {
+    await db
+      .update(posts)
+      .set({ status: "published", externalId: r.externalId, externalUrl: r.url || null, publishedAt: new Date(), connectorId: row.id, lastError: null })
+      .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+    let verified: boolean | null = null;
+    try {
+      verified = (await connector.getStatus(r.externalId)).exists;
+    } catch {
+      /* verification is best-effort; the publish itself already has a provider response */
+    }
+    await setAction(db, action.id, { status: "done", result: { externalId: r.externalId, url: r.url, verified, reconciled }, error: null });
+    await audit(db, action.organizationId, { type: "agent", id: "publisher" }, "post.published", `post:${post.id}`, { externalId: r.externalId, reconciled });
+    return { status: "done" };
+  };
+
+  // A previous attempt may have succeeded without us seeing the answer: look before publishing again.
+  if (post.publishAttempts > 0 && connector.findByIdempotency) {
+    const found = await connector.findByIdempotency(post.body);
+    if (found) return record(found, true);
+  }
+  await db
+    .update(posts)
+    .set({ status: "publishing", publishAttempts: sql`${posts.publishAttempts} + 1` })
+    .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+  try {
+    const result = await connector.publish({ text: post.body, idempotencyKey: `aura-post-${post.id}` }, signal);
+    return await record(result, false);
+  } catch (err) {
+    const message = errMessage(err);
+    if (err instanceof ConnectorError && !err.retryable && !err.unknownOutcome) {
+      await db.update(posts).set({ status: "failed", lastError: message }).where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+    } else {
+      await db.update(posts).set({ lastError: message.slice(0, 500) }).where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+    }
+    throw err;
+  }
+}
+
+async function executeEmail(db: Db, action: ActionRow): Promise<{ status: string }> {
+  const emailId = Number((action.payload as { emailId?: unknown }).emailId);
+  const [email] = Number.isInteger(emailId)
+    ? await db.select().from(emailMessages).where(and(eq(emailMessages.id, emailId), eq(emailMessages.organizationId, action.organizationId)))
+    : [];
+  if (!email) {
+    await setAction(db, action.id, { status: "failed", error: "Email not found." });
+    throw new PermanentError("Email not found.");
+  }
+  if (email.status === "sent") {
+    await setAction(db, action.id, { status: "done", result: { alreadySent: true }, error: null });
+    return { status: "done" };
+  }
+  const [lead] = await db.select().from(leads).where(and(eq(leads.id, email.leadId), eq(leads.organizationId, action.organizationId)));
+  if (!lead) {
+    await setAction(db, action.id, { status: "failed", error: "Lead not found." });
+    throw new PermanentError("Lead not found.");
+  }
+
+  if (action.payload.simulate) {
+    await db.update(emailMessages).set({ status: "simulated", sentAt: new Date(), error: null }).where(eq(emailMessages.id, email.id));
+    await setAction(db, action.id, { status: "simulated", result: { simulated: true }, error: null });
+    await audit(db, action.organizationId, { type: "agent", id: "sales" }, "email.simulated", `email:${email.id}`);
+    return { status: "simulated" };
+  }
+
+  // Consent can be withdrawn between proposal and execution.
+  if (!lead.consent || ["unsubscribed", "disqualified"].includes(lead.status)) {
+    await db.update(emailMessages).set({ status: "skipped", error: "Lead withdrew consent or is no longer eligible." }).where(eq(emailMessages.id, email.id));
+    await setAction(db, action.id, { status: "blocked", error: "Lead is no longer eligible." });
+    return { status: "blocked" };
+  }
+
+  const row = await channelConnector(db, action.organizationId, "email");
+  const loaded = row ? await loadConnector(db, action.organizationId, row.id) : null;
+  if (!loaded?.smtp) {
+    await setAction(db, action.id, { status: "manual", error: "No working email connection." });
+    return { status: "manual" };
+  }
+  try {
+    const sent = await loaded.smtp.send({
+      to: lead.email,
+      subject: email.subject,
+      text: email.body,
+      unsubscribeUrl: `${publicBase()}/u/${lead.unsubscribeToken}`,
+      idempotencyKey: email.idempotencyKey,
+    });
+    await db.update(emailMessages).set({ status: "sent", providerMessageId: sent.messageId, sentAt: new Date(), error: null }).where(eq(emailMessages.id, email.id));
+    await db
+      .update(leads)
+      .set({ contactCount: sql`${leads.contactCount} + 1`, lastContactedAt: new Date(), status: "contacted" })
+      .where(and(eq(leads.id, lead.id), eq(leads.organizationId, lead.organizationId)));
+    await setAction(db, action.id, { status: "done", result: { messageId: sent.messageId }, error: null });
+    await audit(db, action.organizationId, { type: "agent", id: "sales" }, "email.sent", `email:${email.id}`);
+    return { status: "done" };
+  } catch (err) {
+    if (err instanceof ConnectorError && !err.retryable) {
+      await db.update(emailMessages).set({ status: "failed", error: err.message }).where(eq(emailMessages.id, email.id));
+    }
+    throw err;
+  }
+}

@@ -1,3 +1,7 @@
+# AURA on one Ubuntu server: PostgreSQL + web + background worker + Caddy (automatic HTTPS).
+#   cp .env.example .env   # then fill in POSTGRES_PASSWORD, AURA_SECRET_KEY, AURA_DOMAIN, AURA_PUBLIC_URL
+#   docker compose up -d --build
+#   docker compose logs web | grep -A2 "first-time setup"   # one-time setup token
 services:
   db:
     image: postgres:18-alpine
@@ -14,21 +18,68 @@ services:
       timeout: 5s
       retries: 10
 
-  # The web tier is stateless: it can be scaled horizontally behind a load balancer.
-  # With several replicas, set DB_AUTO_MIGRATE=false and run migrations once
-  # (e.g. a single one-off container with DB_AUTO_MIGRATE left on, or drizzle-kit migrate).
+  # Stateless: can be scaled horizontally. With several replicas set DB_AUTO_MIGRATE=false on all
+  # but one, or run migrations once before starting them.
   web:
-    build: .
+    build:
+      context: .
+      target: runtime
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-    environment:
+    environment: &app_env
       DATABASE_URL: postgres://aura:${POSTGRES_PASSWORD}@db:5432/aura
-      AURA_ANTHROPIC_API_KEY: ${AURA_ANTHROPIC_API_KEY:-}
+      AURA_SECRET_KEY: ${AURA_SECRET_KEY:?set AURA_SECRET_KEY (32+ random characters)}
+      AURA_PUBLIC_URL: ${AURA_PUBLIC_URL:-http://localhost:3000}
+      AURA_SETUP_TOKEN: ${AURA_SETUP_TOKEN:-}
       SEED_DEMO: ${SEED_DEMO:-true}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      AURA_INPROCESS_WORKER: "false"
+    expose:
+      - "3000"
+
+  # Runs agents, schedules, publishing and follow-ups even when no one is signed in.
+  worker:
+    build:
+      context: .
+      target: worker
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      <<: *app_env
+      DB_AUTO_MIGRATE: "false"
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+    stop_grace_period: 30s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
     ports:
-      - "3000:3000"
+      - "80:80"
+      - "443:443"
+    environment:
+      AURA_DOMAIN: ${AURA_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+
+  # Optional free local AI: docker compose --profile local-ai up -d, then add an Ollama
+  # provider at http://ollama:11434 in Settings › AI and pull a model inside the container.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local-ai"]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
 
 volumes:
   dbdata:
+  caddydata:
+  caddyconfig:
+  ollama:

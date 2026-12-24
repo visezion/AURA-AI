@@ -1,0 +1,67 @@
+[
+  {
+    "slug": "mailbridge",
+    "name": "MailBridge",
+    "url": "https://github.com/visezion/mailbridge",
+    "tagline": "",
+    "description": "MailBridge is a self-hosted web application that converts Outlook data (PST, OST, MSG, EML, MBOX and ZIP archives of these) into output that Thunderbird can import, and then independently verifies the result against the source. It runs on your own Linux server; no data leaves it and no Outlook or Windows is needed.",
+    "audience": "",
+    "tone": "professional, trustworthy, technical",
+    "facts": [
+      { "statement": "Self-hosted web application that converts Outlook data (PST, OST, MSG, EML, MBOX, and ZIP archives of these) into output Thunderbird can import, then independently verifies the result against the source.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Runs on your own Linux server; no data leaves it and no Outlook or Windows is needed.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Design rule: no silent data loss. Every source item ends with an explicit disposition, and a job is reported as completed and verified only when every mandatory check passed; anything that cannot be checked is reported as unverified, never as success.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Outputs include a Thunderbird MBOX tree (default), Thunderbird Local Folders layout, standard MBOX, individual EML files, contacts as VCF, calendars as ICS, JSON/CSV/HTML reports and a Thunderbird Migration Package (ZIP64) with import instructions.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Uses readpst (libpst) as the primary PST/OST engine and libpff (pypff) for independent inventory, recovery and verification.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Security controls listed: argon2id passwords, server-side sessions, CSRF protection, login throttling, per-user isolation, ZIP-slip/ZIP-bomb protection, sandboxed network-less worker, security headers.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Administration features: users and roles, quotas, retention, LDAP / Active Directory sign-in, runtime settings, audit log, engine status.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Deployment: idempotent install.sh (systemd + nginx + PostgreSQL) for Ubuntu 22.04/24.04 or Debian 12, plus Docker Compose.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Release 1.0.0 is not yet declared final: the acceptance pass of 2026-12-09 is partial (backend tests 337 passed, 3 skipped; frontend 33 tests). PSTs of 1 GB and above, concurrent jobs and a desktop Thunderbird manual import are not yet tested.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" },
+      { "statement": "Released under the MIT licence.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/mailbridge/main/README.md" }
+    ],
+    "unknowns": ["pricing", "customers or users", "testimonials", "named target audience", "official tagline", "production-ready status (release 1.0.0 not final)", "hosted or SaaS offering", "public website"]
+  },
+  {
+    "slug": "dms",
+    "name": "DMS",
+    "url": "https://github.com/visezion/DMS",
+    "tagline": "Self-hosted device management for Windows fleets",
+    "description": "DMS manages Windows PCs from one web dashboard that you host yourself: inventory, software and patches, policies, reboot-to-restore protection, application control, Windows sign-in with existing accounts, Group Policy, imaging, remote support, rooms, network, assets and helpdesk, automation and backups.",
+    "audience": "Companies, public offices, libraries, training centers, labs and other organisations that want to run their own IT management without paying anyone, as stated in the README.",
+    "tone": "professional, trustworthy, technical",
+    "facts": [
+      { "statement": "The README title is 'DMS: self-hosted device management for Windows fleets'; it manages Windows PCs from one web dashboard that you host yourself.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "Built for organisations that want to run their own IT management without paying anyone: no licences, subscriptions or per-device fees; no purchased certificates (DMS has its own certificate authority); no required cloud service (AI is optional and can run locally).", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "Works with OpenLDAP, Samba AD, Active Directory, Keycloak, MeshCentral, NetBox, Zabbix, S3 storage and more.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "Current release is 0.9.0, a pilot release; version 1.0.0 follows when the pilot has passed. Users are advised to start with a pilot of a few PCs.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "Server requirements: Ubuntu 22.04/24.04 or Debian 12 (64-bit), minimum 2 CPU and 2 GB RAM, 15 GB disk; managed PCs are Windows 10/11 (Pro, Education or Enterprise). Windows Server is supported natively without Docker.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "Installed with a one-line installer script and a setup wizard; there is no default account or password, and a one-time setup token is shown. Admin accounts use a password and an authenticator app (MFA).", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "Package catalogue (winget, MSI, EXE) with mandatory SHA-256; Windows Update rings and approvals; policies with priority and automatic drift repair.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "Known limits: endpoints are Windows only (10/11), Linux and macOS agents not planned for 1.0; Windows domain sign-in needs Samba AD or Active Directory; BitLocker cannot be combined with DMS Native Protection on the same volume; Windows files are not code-signed.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "Ubuntu installer, backup, restore and upgrade are built and tested but not yet run on a real Ubuntu server; patch runs, imaging, remote support, rooms, network and helpdesk are not yet run on real systems.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" },
+      { "statement": "A licence for DMS itself has not been published yet; the code is owned by the project owner.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/DMS/main/README.md" }
+    ],
+    "unknowns": ["pricing beyond 'no licence or per-device fees' (support or hosting costs unstated)", "customers or users", "testimonials", "public website", "DMS licence terms (unpublished)", "production readiness (0.9.0 pilot)", "number of devices supported at scale"]
+  },
+  {
+    "slug": "sentry-ai",
+    "name": "SENTRY-AI",
+    "url": "https://github.com/visezion/Sentry-AI",
+    "tagline": "Intelligent Multi-Modal Network Anomaly Detection System",
+    "description": "SENTRY-AI is described as a real-time AI-powered Network Intrusion Detection System that combines deep learning, computer vision and reinforcement learning to detect, explain and autonomously respond to cyber threats, with an interactive Flask dashboard.",
+    "audience": "",
+    "tone": "professional, trustworthy, technical",
+    "facts": [
+      { "statement": "README title: 'SENTRY-AI: Intelligent Multi-Modal Network Anomaly Detection System'; author Victor Ayodeji Oluwasusi, version 1.0.0, dated February 2025.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/Sentry-AI/main/README.md" },
+      { "statement": "Described as a real-time AI-powered Network Intrusion Detection System (NIDS) combining deep learning, computer vision and reinforcement learning.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/Sentry-AI/main/README.md" },
+      { "statement": "Multi-modal detection: tabular analysis with a Variational Autoencoder (VAE) and visual detection via a CNN trained on Gramian Angular Field (GAF) images.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/Sentry-AI/main/README.md" },
+      { "statement": "Explainability through integrated Grad-CAM heatmaps for CNN predictions.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/Sentry-AI/main/README.md" },
+      { "statement": "A Reinforcement Learning agent (DQN) decides whether to Allow, Alert or Block traffic.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/Sentry-AI/main/README.md" },
+      { "statement": "Live monitoring uses real-time packet sniffing and feature extraction with Scapy; the dashboard is built with Flask and SocketIO.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/Sentry-AI/main/README.md" },
+      { "statement": "Includes a built-in port scan simulator and supports offline training plus online RL updates.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/Sentry-AI/main/README.md" },
+      { "statement": "Requires Python 3.8+ and labeled CSV datasets such as CICIDS-2017, NSL-KDD or UNSW-NB15; optional CUDA GPU for faster training.", "status": "verified", "sourceUrl": "https://raw.githubusercontent.com/visezion/Sentry-AI/main/README.md" },
+      { "statement": "The separate repository SENTRY-AI-Computer-Vision-Branch is described on GitHub as an explainable AI IDS 'achieving 99.99% accuracy on UNSW-NB15' (repository description only; not independently verified and not part of the Sentry-AI README).", "status": "unknown", "sourceUrl": "https://api.github.com/users/visezion/repos?per_page=100" }
+    ],
+    "unknowns": ["pricing", "customers or users", "testimonials", "named target audience", "verified detection accuracy (no benchmark in the Sentry-AI README; the 99.99% figure appears only in a different repository's description)", "production readiness", "licence terms", "README is truncated after the installation heading (no usage or deployment details read)", "public website"]
+  }
+]

@@ -1,12 +1,13 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { createManualPost, generateDraft } from "@/app/actions";
 import { SubmitButton } from "@/components/client";
 import { PostCard } from "@/components/PostCard";
 import { Card, CardTitle, Empty, PageHeader, btnPrimary, btnSecondary, input, label } from "@/components/ui";
 import { getDb } from "@/db";
+import { requireSession } from "@/server/auth";
 import { CHANNELS, POST_STATUSES, posts, products, type PostStatus } from "@/db/schema";
-import { ANGLES, ANGLE_LABELS, CHANNEL_LABELS, aiConfigured } from "@/lib/generate";
+import { ANGLES, ANGLE_LABELS, CHANNEL_LABELS } from "@/lib/generate";
 
 export const metadata = { title: "Content" };
 
@@ -21,18 +22,19 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const { status: rawStatus } = await searchParams;
   const status = (POST_STATUSES as readonly string[]).includes(rawStatus ?? "") ? (rawStatus as PostStatus) : undefined;
 
+  const s = await requireSession();
+  const orgId = s.organization.id;
   const db = await getDb();
   const [allProducts, rows] = await Promise.all([
-    db.select({ id: products.id, name: products.name }).from(products).orderBy(products.name),
+    db.select({ id: products.id, name: products.name }).from(products).where(eq(products.organizationId, orgId)).orderBy(products.name),
     db
       .select({ post: posts, productName: products.name })
       .from(posts)
       .innerJoin(products, eq(posts.productId, products.id))
-      .where(status ? eq(posts.status, status) : undefined)
+      .where(and(eq(posts.organizationId, orgId), status ? eq(posts.status, status) : undefined))
       .orderBy(desc(posts.createdAt))
       .limit(200),
   ]);
-  const ai = aiConfigured();
 
   return (
     <>
@@ -88,7 +90,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
               </div>
               <div className="flex items-center justify-between gap-3 sm:col-span-3">
                 <p className="text-xs text-stone-500">
-                  {ai ? "Claude writes it from your product facts." : "A template writes it from your product facts."}
+                  Written from your product facts only. A template is used if no AI model is set up.
                 </p>
                 <SubmitButton className={btnPrimary} pendingText="Writing…">
                   Write draft

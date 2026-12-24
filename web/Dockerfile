@@ -13,6 +13,18 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
+# Background worker: runs agents, schedules and publishing with nobody signed in.
+FROM node:24-alpine AS worker
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/package.json /app/tsconfig.json ./
+COPY --from=build --chown=node:node /app/src ./src
+COPY --from=build --chown=node:node /app/drizzle ./drizzle
+USER node
+CMD ["node_modules/.bin/tsx", "src/worker/main.ts"]
+
+# Web server (Next.js standalone output).
 FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1

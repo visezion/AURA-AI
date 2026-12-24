@@ -1,51 +1,49 @@
-# AURA marketing app
+# AURA — autonomous marketing platform
 
-A small app for planning and tracking product marketing.
+AURA runs a small marketing department made of AI agents. You add a product, set an objective and a budget, choose an operating mode, and the agents research, plan, write, schedule, publish (where an official integration exists), qualify leads and measure results — continuing on the server when your browser is closed.
 
-- Products, each with its own tone, audience and public landing page
-- Campaigns with channels, dates and status
-- AI or template post drafts for X, LinkedIn, Instagram, Facebook, email and blog
-- Scheduling calendar
-- Public landing pages at `/p/<slug>` with consented email sign-ups
-- CSV export of leads
+## What it does
 
-## Stack
+- **Five agents + orchestrator**: Market Intelligence, Marketing Strategy, Content & Publishing, Sales & Business Development, Performance & Optimization. Every run records what it did, why, and what it cost.
+- **Four modes**: manual (AI drafts, you act), assisted (AI prepares, you approve), autonomous (AI acts within policy), safe testing (default — full workflow, nothing leaves the system).
+- **Policy engine**: deterministic checks on every external action (consent, duplicates, banned claims, unverified numbers, daily limits, connector health). Purchases, contracts, pricing and paid promotion always need a person.
+- **AI providers**: OpenAI, Anthropic, Ollama or any OpenAI-compatible API; model per agent with fallback; daily/monthly budgets enforced before each paid call; usage and cost ledger.
+- **Durable background jobs** in PostgreSQL: leases, heartbeats, retries with backoff, dead-letter, cancellation, crash recovery, idempotency.
+- **Knowledge** per product, labelled verified / assumption / recommendation / unknown, with sources.
+- **Connectors**: Mastodon (publishing + metrics) and SMTP email. Other channels are clearly marked as manual publishing.
+- **Analytics**: cookieless landing-page views, tracked links, sign-ups and platform metrics — unmeasured numbers are shown as "not measured", never as zero.
+- **Controls**: pause, resume, stop and emergency stop on the command center.
+- **Security**: owner setup token, scrypt passwords, database sessions, roles (owner/admin/editor/viewer), lockout and rate limits, encrypted credentials (AES-256-GCM), audit log, SSRF-safe fetching, prompt-injection framing for external content.
 
-- Next.js 16 (App Router): server components and server actions keep data access on the server with little client code.
-- PostgreSQL via Drizzle ORM with pooled connections (`pg`). Embedded PGlite is used in development so no database setup is needed.
-- The web tier is stateless, so it scales horizontally behind a load balancer.
+## Run locally (Windows, macOS, Linux)
 
-## Run locally
-
-```
+```bash
 pnpm install
-pnpm dev
+pnpm dev            # http://localhost:3000 — the log prints a one-time setup token
 ```
 
-Open http://localhost:3000. With no `DATABASE_URL`, data lives in `.data/pglite`. Delete that folder to reset.
+Data is stored in `.data/pglite` (embedded PostgreSQL). The background worker runs inside the dev server.
 
-## Run with Docker Compose
-
-```
-cp .env.example .env     # set POSTGRES_PASSWORD
-docker compose up --build
+```bash
+pnpm test           # 142 unit/integration tests
+pnpm typecheck && pnpm lint && pnpm build
 ```
 
-The app listens on port 3000 and exposes `/api/health`. With several `web` replicas, set `DB_AUTO_MIGRATE=false` and run migrations once.
+## Deploy on Ubuntu with Docker Compose
 
-## Environment variables
+```bash
+cp .env.example .env     # set POSTGRES_PASSWORD, AURA_SECRET_KEY, AURA_DOMAIN, AURA_PUBLIC_URL
+docker compose up -d --build
+docker compose logs web | grep -A2 "first-time setup"
+```
 
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | PostgreSQL URL. Blank uses embedded PGlite. |
-| `AURA_ANTHROPIC_API_KEY` | Optional, enables AI drafts. Without it, templates are used. |
-| `AURA_AI_MODEL` | Model for AI drafts (default `claude-haiku-5-5`). |
-| `SEED_DEMO` | Seed demo data (`false` to disable). |
-| `DB_AUTO_MIGRATE` | Run migrations on startup (default true). |
-| `DB_POOL_MAX` | Pool size per instance (default 10). |
-| `POSTGRES_PASSWORD` | Docker Compose only. |
+This starts PostgreSQL, the web app, a separate worker and Caddy (automatic HTTPS). Optional free local AI: `docker compose --profile local-ai up -d`, then add an Ollama provider at `http://ollama:11434`.
 
-## Limits
+## First steps after signing in
 
-- The app does not post to social networks. Copy a draft, post it yourself, then press "I posted it".
-- There is no login yet. Do not expose the admin pages publicly; only `/p/*` is meant to be public.
+1. **Settings › AI**: add a provider and a model (with prices for paid models), assign models to agents, set a budget.
+2. **Settings › Connections**: connect Mastodon and/or SMTP.
+3. **Products**: check the facts, add an objective, switch on autonomous marketing.
+4. Leave the mode on **safe testing** for a first cycle, review the results, then move to assisted or autonomous.
+
+See [`../PROGRESS.md`](../PROGRESS.md) for verified status, decisions and known limitations.
