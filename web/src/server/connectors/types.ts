@@ -1,4 +1,10 @@
-export type PublishInput = { text: string; idempotencyKey: string; visibility?: "public" | "unlisted" };
+export type PublishInput = {
+  text: string;
+  idempotencyKey: string;
+  visibility?: "public" | "unlisted";
+  /** Title for long-form channels (blogs); taken from a leading "# heading" when missing. */
+  title?: string;
+};
 export type PublishResult = { externalId: string; url: string };
 export type ConnectorCapabilities = { publish: boolean; metrics: boolean; email: boolean };
 export type HealthResult = {
@@ -7,6 +13,9 @@ export type HealthResult = {
   error?: string;
   status: "operational" | "error" | "restricted" | "not_configured";
 };
+
+/** Saves rotated credentials (e.g. OAuth refresh) back to the encrypted connector row. */
+export type PersistSecrets = (secrets: Record<string, string>) => Promise<void>;
 
 export interface PublishingConnector {
   capabilities: ConnectorCapabilities;

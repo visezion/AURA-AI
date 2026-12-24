@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { btnPrimary, input, label } from "@/components/ui";
+import type { ConnectorSpec } from "@/lib/connector-specs";
 import { connectMastodon, connectSmtp, type ConnectState } from "./actions";
 
 function Result({ state }: { state: ConnectState }) {
@@ -37,6 +38,54 @@ export function MastodonForm() {
       <div className="sm:col-span-2">
         <button type="submit" disabled={pending} className={btnPrimary}>
           {pending ? "Connecting…" : "Connect and test"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** One form for any connector described in CONNECTOR_SPECS. */
+export function SpecForm({ spec, steps, action }: { spec: ConnectorSpec; steps: string[]; action: (prev: ConnectState, fd: FormData) => Promise<ConnectState> }) {
+  const [state, run, pending] = useActionState(action, null);
+  const id = (n: string) => `${spec.kind}-${n}`;
+  return (
+    <form action={run} className="grid gap-4 sm:grid-cols-2">
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-stone-600 sm:col-span-2 dark:text-stone-300">
+        {steps.map((s, i) => (
+          <li key={i}>{s}</li>
+        ))}
+      </ol>
+      <Result state={state} />
+      {spec.fields.map((f) =>
+        f.type === "checkbox" ? (
+          <div key={f.name} className="sm:col-span-2">
+            <label className="inline-flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
+              <input type="checkbox" name={f.name} required={f.required} className="size-4 accent-teal-700" />
+              {f.label}
+            </label>
+          </div>
+        ) : (
+          <div key={f.name}>
+            <label htmlFor={id(f.name)} className={label}>
+              {f.label}
+            </label>
+            <input
+              id={id(f.name)}
+              name={f.name}
+              type={f.type === "number" ? "number" : f.type === "password" ? "password" : f.type === "url" ? "url" : "text"}
+              required={f.required}
+              placeholder={f.placeholder}
+              defaultValue={f.defaultValue}
+              autoComplete="off"
+              min={f.type === "number" ? 0 : undefined}
+              className={input}
+            />
+          </div>
+        ),
+      )}
+      <div className="sm:col-span-2">
+        <button type="submit" disabled={pending} className={btnPrimary}>
+          {pending ? "Connecting…" : spec.oauth ? `Continue to ${spec.title}` : "Connect and test"}
         </button>
       </div>
     </form>

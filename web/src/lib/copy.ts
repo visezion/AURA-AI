@@ -14,6 +14,7 @@ export const ANGLE_LABELS: Record<Angle, string> = {
 export const CHANNEL_LABELS: Record<Channel, string> = {
   x: "X",
   mastodon: "Mastodon",
+  bluesky: "Bluesky",
   linkedin: "LinkedIn",
   instagram: "Instagram",
   facebook: "Facebook",
@@ -24,6 +25,7 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
 export const CHANNEL_LIMITS: Record<Channel, number> = {
   x: 280,
   mastodon: 500,
+  bluesky: 300,
   linkedin: 3000,
   instagram: 2200,
   facebook: 5000,
@@ -70,6 +72,8 @@ export function templatePost(product: Product, channel: Channel, angle: Angle): 
 ${hashtags(product)}`.trim(),
         CHANNEL_LIMITS.mastodon,
       );
+    case "bluesky":
+      return clamp(`${hook}${angle === "question" ? ` ${name} is our answer.` : ""}${link}`, CHANNEL_LIMITS.bluesky);
     case "x":
       return clamp(`${hook}${angle === "question" ? ` ${name} is our answer.` : ""}${link}`, CHANNEL_LIMITS.x);
     case "linkedin":

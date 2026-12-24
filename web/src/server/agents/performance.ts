@@ -30,7 +30,8 @@ export async function collectMetrics(db: Db): Promise<{ checked: number; updated
       cache.set(key, loaded?.publishing ?? null);
     }
     const connector = cache.get(key);
-    if (!connector || !post.externalId) continue;
+    // Channels whose reads are closed or billed (LinkedIn, X) are not polled.
+    if (!connector || !post.externalId || !connector.capabilities.metrics) continue;
     stats.checked++;
     try {
       const st = await connector.getStatus(post.externalId);

@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { actions, emailMessages, leads, organizations, posts, products } from "@/db/schema";
 import { audit } from "../audit";
-import { channelConnector, loadConnector } from "../connectors/registry";
+import { API_CHANNELS, channelConnector, loadConnector } from "../connectors/registry";
 import { ConnectorError } from "../connectors/types";
 import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, evaluatePublish, extractNumericClaims } from "../policy";
@@ -10,7 +10,6 @@ import { proposeAction, verifiedFactText } from "./framework";
 import { resolveLocalTrackedLinks } from "../analytics";
 import { errMessage, isPublicBase, publicBase } from "./util";
 
-const API_CHANNELS = ["mastodon"];
 
 /** Recurring job: evaluates every due post against policy and proposes the publish action. */
 export async function publishDue(db: Db): Promise<{ examined: number; proposed: number; manual: number; failed: number; waiting: number }> {
@@ -85,6 +84,22 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
         ),
       );
     const rules = CHANNEL_RULES[post.channel] ?? { maxLength: 2000, dailyLimit: 3 };
+    // Owner-set monthly cap (used for paid channels such as X).
+    const monthlyCap = Number(connector?.config.monthlyCap ?? NaN);
+    let capReached = false;
+    if (connector && Number.isFinite(monthlyCap)) {
+      const [m] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(posts)
+        .where(
+          and(
+            eq(posts.organizationId, org.id),
+            eq(posts.channel, post.channel),
+            sql`${posts.status} in ('published','publishing') and coalesce(${posts.publishedAt}, now()) >= date_trunc('month', now())`,
+          ),
+        );
+      capReached = Number(m?.n ?? 0) >= monthlyCap;
+    }
     const policy = evaluatePublish(
       { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop },
       {
@@ -94,6 +109,7 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
         channelSupportsApi: API_CHANNELS.includes(post.channel),
         recentTexts: recent.map((r) => r.body),
         postsToday: Number(todayRows[0]?.n ?? 0),
+        monthlyCapReached: capReached,
         dailyLimit: rules.dailyLimit,
         unverifiedClaims: extractNumericClaims(post.body).filter((c) => !verified!.includes(c.toLowerCase())),
         maxLength: rules.maxLength,
@@ -221,7 +237,7 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
       .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
     let verified: boolean | null = null;
     try {
-      verified = (await connector.getStatus(r.externalId)).exists;
+      if (connector.capabilities.metrics) verified = (await connector.getStatus(r.externalId)).exists;
     } catch {
       /* verification is best-effort; the publish itself already has a provider response */
     }
@@ -244,6 +260,12 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
     return await record(result, false);
   } catch (err) {
     const message = errMessage(err);
+    if (err instanceof ConnectorError && err.unknownOutcome && !connector.findByIdempotency) {
+      const why = `${message} AURA cannot check this channel for duplicates, so it will not retry: look at the account and press “I posted it” if it is there.`;
+      await db.update(posts).set({ status: "failed", lastError: why.slice(0, 500) }).where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+      await setAction(db, action.id, { status: "failed", error: why.slice(0, 500) });
+      throw new PermanentError(why);
+    }
     if (err instanceof ConnectorError && !err.retryable && !err.unknownOutcome) {
       await db.update(posts).set({ status: "failed", lastError: message }).where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
     } else {

@@ -2,6 +2,13 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { CONNECTOR_SPECS, FORM_KINDS } from "@/lib/connector-specs";
+import { exchangeForPageToken } from "@/server/connectors/facebook";
+import { OAUTH_COOKIE, authorizeUrl, newPending, redirectUriFor, type OAuthKind } from "@/server/oauth";
+
+type FormKind = (typeof FORM_KINDS)[number];
 import { z } from "zod";
 import { getDb } from "@/db";
 import { connectors } from "@/db/schema";
@@ -84,6 +91,105 @@ export async function connectSmtp(_prev: ConnectState, formData: FormData): Prom
   const result = await describe(s.organization.id, row.id);
   refresh();
   return result;
+}
+
+/* ---------------- Spec-driven connectors (Bluesky, Facebook, DEV, WordPress, and the OAuth ones) ---------------- */
+
+type Parsed = { config: Record<string, string | number | boolean>; secrets: Record<string, string>; transient: Record<string, string> };
+
+function parseSpec(kind: FormKind, formData: FormData): { ok: true; value: Parsed } | { ok: false; message: string } {
+  const spec = CONNECTOR_SPECS[kind]!;
+  const out: Parsed = { config: {}, secrets: {}, transient: {} };
+  for (const f of spec.fields) {
+    if (f.type === "checkbox") {
+      const on = formData.get(f.name) === "on";
+      if (f.required && !on) return { ok: false, message: `Tick “${f.label}” to continue.` };
+      out.config[f.name] = on;
+      continue;
+    }
+    const raw = String(formData.get(f.name) ?? "").trim() || f.defaultValue || "";
+    if (f.required && !raw) return { ok: false, message: `Enter ${f.label.toLowerCase()}.` };
+    if (raw.length > (f.max ?? 500) && f.type !== "number") return { ok: false, message: `${f.label} is too long.` };
+    if (f.type === "url" && raw && !/^https:\/\/[^\s]+$/i.test(raw)) return { ok: false, message: `${f.label} must start with https://` };
+    if (f.type === "number") {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 0 || n > 100_000) return { ok: false, message: `${f.label} must be a whole number.` };
+      out.config[f.name] = n;
+      continue;
+    }
+    if (f.transient) out.transient[f.name] = raw;
+    else if (f.secret) out.secrets[f.name] = raw;
+    else if (raw) out.config[f.name] = raw;
+  }
+  return { ok: true, value: out };
+}
+
+/** Origin the owner is using right now (OAuth providers send them back to the same address). */
+async function currentOrigin(): Promise<string> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+export async function connectSpec(kind: FormKind, _prev: ConnectState, formData: FormData): Promise<ConnectState> {
+  const s = await requireSession("admin");
+  if (!FORM_KINDS.includes(kind)) return { ok: false, message: "Unknown connection type." };
+  const spec = CONNECTOR_SPECS[kind]!;
+  const parsed = parseSpec(kind, formData);
+  if (!parsed.ok) return parsed;
+  const { config, secrets, transient } = parsed.value;
+  const db = await getDb();
+  let name = spec.title;
+
+  if (kind === "facebook") {
+    try {
+      const page = await exchangeForPageToken({ appId: transient.appId!, appSecret: transient.appSecret!, userToken: transient.userToken!, pageId: String(config.pageId ?? "") || undefined });
+      config.pageId = page.pageId;
+      config.pageName = page.pageName;
+      secrets.pageToken = page.pageToken;
+      name = `Facebook Page (${page.pageName})`;
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : "Facebook token exchange failed." };
+    }
+  } else if (kind === "bluesky") name = `Bluesky (@${String(config.handle).replace(/^@/, "")})`;
+  else if (kind === "wordpress") name = `WordPress (${new URL(String(config.siteUrl)).host})`;
+  else if (kind === "devto") name = "DEV (dev.to)";
+
+  const [row] = await db
+    .insert(connectors)
+    .values({ organizationId: s.organization.id, kind, name, config, encryptedSecret: encryptSecret(JSON.stringify(secrets)), status: "not_configured" })
+    .returning({ id: connectors.id });
+  await audit(db, s.organization.id, who(s), "connector.created", `connector:${row.id}`, { kind });
+
+  if (spec.oauth) {
+    await beginOAuth(kind as OAuthKind, row.id, s.organization.id, String(config.clientId));
+  }
+  const result = await describe(s.organization.id, row.id);
+  refresh();
+  return result;
+}
+
+async function beginOAuth(kind: OAuthKind, connectorId: number, organizationId: number, clientId: string): Promise<never> {
+  const pending = newPending(kind, connectorId, organizationId, redirectUriFor(kind, await currentOrigin()));
+  const store = await cookies();
+  store.set(OAUTH_COOKIE, encryptSecret(JSON.stringify(pending)), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production" && process.env.AURA_INSECURE_COOKIES !== "true",
+    path: "/api/oauth",
+    maxAge: 600,
+  });
+  redirect(authorizeUrl(pending, clientId));
+}
+
+/** Sends the owner to LinkedIn/X again with the stored client details (tokens expire). */
+export async function reconnectOAuth(id: number) {
+  const s = await requireSession("admin");
+  const db = await getDb();
+  const [row] = await db.select().from(connectors).where(and(eq(connectors.id, id), eq(connectors.organizationId, s.organization.id)));
+  if (!row || (row.kind !== "linkedin" && row.kind !== "x")) return;
+  await beginOAuth(row.kind, row.id, s.organization.id, String(row.config.clientId ?? ""));
 }
 
 export async function retestConnector(id: number) {

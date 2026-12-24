@@ -4,7 +4,7 @@ import type { Db } from "@/db";
 import { CHANNELS, OBJECTIVE_METRICS, connectors, cycles, objectives, type Channel, type Product } from "@/db/schema";
 import { ANGLES, type Angle } from "@/lib/generate";
 import { runAI } from "../ai/gateway";
-import { CONNECTOR_CATALOG } from "../connectors/registry";
+import { CHANNEL_KINDS, CONNECTOR_CATALOG } from "../connectors/registry";
 import { PermanentError } from "../jobs/worker";
 import { addKnowledge, findKnowledge, loadOrgProduct, productBrief, withRun } from "./framework";
 import { aiFallbackNote, boundedList, boundedText, firstSentences, type AgentInput } from "./util";
@@ -42,7 +42,7 @@ export async function usableChannels(db: Db, organizationId: number): Promise<Us
   for (const entry of CONNECTOR_CATALOG) {
     if (!(CHANNELS as readonly string[]).includes(entry.channel)) continue;
     const channel = entry.channel as Channel;
-    const connected = (channel === "mastodon" && kinds.has("mastodon")) || (channel === "email" && kinds.has("smtp"));
+    const connected = (CHANNEL_KINDS[channel] ?? []).some((k) => kinds.has(k));
     out.push({ channel, automated: connected, note: connected ? "connected, publishes automatically" : "manual: AURA drafts, a person posts" });
   }
   return out;

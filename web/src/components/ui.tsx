@@ -71,6 +71,7 @@ export function StatusBadge({ status }: { status: PostStatus | string }) {
 const CHANNEL_STYLES: Record<Channel, string> = {
   x: "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900",
   mastodon: "bg-indigo-600 text-white",
+  bluesky: "bg-sky-500 text-white",
   linkedin: "bg-sky-700 text-white",
   instagram: "bg-pink-600 text-white",
   facebook: "bg-blue-600 text-white",

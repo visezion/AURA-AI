@@ -1,17 +1,77 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
-import { connectors, type Channel, type Connector } from "@/db/schema";
-import { decryptSecret } from "@/server/crypto";
+import { connectors, type Channel, type Connector, type ConnectorKind } from "@/db/schema";
+import { decryptSecret, encryptSecret } from "@/server/crypto";
 import { audit } from "@/server/audit";
+import { CONNECTOR_SPECS } from "@/lib/connector-specs";
 import { createMastodonConnector } from "./mastodon";
 import { createSmtpConnector } from "./email";
-import type { HealthResult, PublishingConnector } from "./types";
+import { createBlueskyConnector } from "./bluesky";
+import { createLinkedInConnector } from "./linkedin";
+import { createFacebookConnector } from "./facebook";
+import { createXConnector } from "./x";
+import { createDevtoConnector } from "./devto";
+import { createWordPressConnector } from "./wordpress";
+import type { HealthResult, PersistSecrets, PublishingConnector } from "./types";
 
 export type LoadedConnector = {
   row: Connector;
   publishing?: PublishingConnector;
   smtp?: ReturnType<typeof createSmtpConnector>;
 };
+
+type Settings = { config: Record<string, unknown>; secrets: Record<string, string>; persist: PersistSecrets };
+const s = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
+
+/** Builds the publishing client for a connector row, or nothing when it is not fully configured. */
+const FACTORIES: Partial<Record<ConnectorKind, (x: Settings) => PublishingConnector | undefined>> = {
+  mastodon: ({ config, secrets }) =>
+    config.instanceUrl && secrets.accessToken ? createMastodonConnector({ instanceUrl: s(config.instanceUrl), accessToken: secrets.accessToken }) : undefined,
+  bluesky: ({ config, secrets }) =>
+    config.handle && secrets.appPassword
+      ? createBlueskyConnector({ service: s(config.service) || "https://bsky.social", handle: s(config.handle), appPassword: secrets.appPassword })
+      : undefined,
+  linkedin: ({ config, secrets }) =>
+    secrets.accessToken ? createLinkedInConnector({ accessToken: secrets.accessToken, expiresAt: s(config.expiresAt) || undefined }) : undefined,
+  facebook: ({ config, secrets }) =>
+    config.pageId && secrets.pageToken ? createFacebookConnector({ pageId: s(config.pageId), pageToken: secrets.pageToken }) : undefined,
+  x: ({ config, secrets, persist }) =>
+    secrets.accessToken && secrets.clientSecret
+      ? createXConnector({
+          secrets: {
+            clientId: s(config.clientId),
+            clientSecret: secrets.clientSecret,
+            accessToken: secrets.accessToken,
+            refreshToken: secrets.refreshToken,
+            expiresAt: secrets.expiresAt,
+          },
+          username: s(config.username) || undefined,
+          includeLinks: config.includeLinks === true,
+          persist,
+        })
+      : undefined,
+  devto: ({ config, secrets }) =>
+    secrets.apiKey ? createDevtoConnector({ apiKey: secrets.apiKey, tags: s(config.tags), canonicalBase: s(config.canonicalBase) }) : undefined,
+  wordpress: ({ config, secrets }) =>
+    config.siteUrl && config.username && secrets.appPassword
+      ? createWordPressConnector({ siteUrl: s(config.siteUrl), username: s(config.username), appPassword: secrets.appPassword })
+      : undefined,
+};
+
+/** Which connector kinds can publish to each channel (first operational one wins). */
+export const CHANNEL_KINDS: Record<Channel, ConnectorKind[]> = {
+  mastodon: ["mastodon"],
+  bluesky: ["bluesky"],
+  linkedin: ["linkedin"],
+  facebook: ["facebook"],
+  x: ["x"],
+  blog: ["devto", "wordpress"],
+  email: ["smtp"],
+  instagram: [],
+};
+
+/** Channels that AURA can publish to by itself once a connector is operational. */
+export const API_CHANNELS: Channel[] = (Object.keys(CHANNEL_KINDS) as Channel[]).filter((c) => c !== "email" && CHANNEL_KINDS[c].length > 0);
 
 function readSecrets(row: Connector): Record<string, string> {
   if (!row.encryptedSecret) return {};
@@ -32,10 +92,6 @@ export async function loadConnector(db: Db, organizationId: number, connectorId:
   if (!row) return null;
   const secrets = readSecrets(row);
   const cfg = row.config;
-  if (row.kind === "mastodon") {
-    if (!cfg.instanceUrl || !secrets.accessToken) return { row };
-    return { row, publishing: createMastodonConnector({ instanceUrl: String(cfg.instanceUrl), accessToken: secrets.accessToken }) };
-  }
   if (row.kind === "smtp") {
     if (!cfg.host) return { row };
     return {
@@ -51,7 +107,19 @@ export async function loadConnector(db: Db, organizationId: number, connectorId:
       }),
     };
   }
-  return { row };
+  const factory = FACTORIES[row.kind];
+  if (!factory) return { row };
+  const persist: PersistSecrets = async (next) => {
+    await db
+      .update(connectors)
+      .set({ encryptedSecret: encryptSecret(JSON.stringify({ ...secrets, ...next })) })
+      .where(and(eq(connectors.id, row.id), eq(connectors.organizationId, organizationId)));
+  };
+  try {
+    return { row, publishing: factory({ config: cfg, secrets, persist }) };
+  } catch {
+    return { row };
+  }
 }
 
 export async function checkConnector(db: Db, organizationId: number, connectorId: number): Promise<HealthResult> {
@@ -82,26 +150,41 @@ export async function checkConnector(db: Db, organizationId: number, connectorId
 }
 
 export async function channelConnector(db: Db, organizationId: number, channel: Channel): Promise<Connector | null> {
-  const kind = channel === "mastodon" ? "mastodon" : channel === "email" ? "smtp" : null;
-  if (!kind) return null;
+  const kinds = CHANNEL_KINDS[channel] ?? [];
+  if (kinds.length === 0) return null;
   const [row] = await db
     .select()
     .from(connectors)
-    .where(and(eq(connectors.organizationId, organizationId), eq(connectors.kind, kind), eq(connectors.status, "operational")))
+    .where(and(eq(connectors.organizationId, organizationId), inArray(connectors.kind, kinds), eq(connectors.status, "operational")))
     .orderBy(connectors.id)
     .limit(1);
   return row ?? null;
 }
 
-export type CatalogEntry = { channel: Channel | "youtube"; label: string; support: "supported" | "manual"; note: string };
+export type CatalogEntry = { channel: Channel | "youtube"; label: string; support: "supported" | "manual"; note: string; kinds: ConnectorKind[] };
+
+const supported = (channel: Channel, label: string): CatalogEntry => {
+  const kinds = CHANNEL_KINDS[channel];
+  const builtIn: Partial<Record<ConnectorKind, string>> = { mastodon: "with an access token", smtp: "an SMTP server" };
+  const via = kinds.map((k) => CONNECTOR_SPECS[k]?.title ?? builtIn[k] ?? k).join(" or ");
+  const cost = kinds.map((k) => CONNECTOR_SPECS[k]?.costNote).find(Boolean);
+  return { channel, label, support: "supported", kinds, note: `Supported — connect ${via}${cost ? ` (${cost})` : ""}` };
+};
 
 export const CONNECTOR_CATALOG: CatalogEntry[] = [
-  { channel: "mastodon", label: "Mastodon", support: "supported", note: "Supported — connect with an access token" },
-  { channel: "email", label: "Email (SMTP)", support: "supported", note: "Supported — connect an SMTP server" },
-  { channel: "x", label: "X", support: "manual", note: "Manual publishing — X's API is pay-per-use (about $0.015 per post), not enabled" },
-  { channel: "linkedin", label: "LinkedIn", support: "manual", note: "Manual publishing — needs LinkedIn app approval for a registered organisation" },
-  { channel: "facebook", label: "Facebook", support: "manual", note: "Manual publishing — needs a Meta app with page permissions (not built yet)" },
-  { channel: "instagram", label: "Instagram", support: "manual", note: "Manual publishing — needs a Meta app with page permissions (not built yet)" },
-  { channel: "youtube", label: "YouTube", support: "manual", note: "Manual publishing — video uploads not supported" },
-  { channel: "blog", label: "Blog", support: "manual", note: "Manual publishing — copy to your website" },
+  supported("mastodon", "Mastodon"),
+  supported("bluesky", "Bluesky"),
+  supported("linkedin", "LinkedIn"),
+  supported("facebook", "Facebook"),
+  supported("x", "X"),
+  supported("blog", "Blog"),
+  supported("email", "Email (SMTP)"),
+  {
+    channel: "instagram",
+    label: "Instagram",
+    support: "manual",
+    kinds: [],
+    note: "Manual publishing — Instagram only accepts posts with an image or video at a public address; AURA writes text and has no public address yet",
+  },
+  { channel: "youtube", label: "YouTube", support: "manual", kinds: [], note: "Manual publishing — YouTube only accepts video uploads; AURA does not make videos" },
 ];

@@ -26,6 +26,8 @@ export type PublishFacts = {
   recentTexts: string[];
   postsToday: number;
   dailyLimit: number;
+  /** Owner-set monthly limit for this channel already reached (paid channels). */
+  monthlyCapReached?: boolean;
   /** Numbers / percentages / claims found in the text that are not backed by verified knowledge. */
   unverifiedClaims: string[];
   maxLength: number;
@@ -147,6 +149,10 @@ export function evaluatePublish(org: OrgState, f: PublishFacts): PolicyResult {
     reasons.push("Too similar to a recent post on this channel.");
     hard = true;
   }
+  if (f.monthlyCapReached) {
+    reasons.push("Monthly limit you set for this channel is reached.");
+    hard = true;
+  }
   if (f.postsToday >= f.dailyLimit) {
     reasons.push(`Daily limit for this channel reached (${f.dailyLimit}).`);
     hard = true;
@@ -222,6 +228,7 @@ export const CHANNEL_RULES: Record<string, { maxLength: number; dailyLimit: numb
   instagram: { maxLength: 2200, dailyLimit: 3 },
   facebook: { maxLength: 5000, dailyLimit: 3 },
   mastodon: { maxLength: 500, dailyLimit: 6 },
+  bluesky: { maxLength: 300, dailyLimit: 6 },
   email: { maxLength: 20000, dailyLimit: 1 },
   blog: { maxLength: 40000, dailyLimit: 2 },
 };
