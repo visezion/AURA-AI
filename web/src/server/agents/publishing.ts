@@ -7,7 +7,8 @@ import { ConnectorError } from "../connectors/types";
 import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, evaluatePublish, extractNumericClaims } from "../policy";
 import { proposeAction, verifiedFactText } from "./framework";
-import { errMessage, publicBase } from "./util";
+import { resolveLocalTrackedLinks } from "../analytics";
+import { errMessage, isPublicBase, publicBase } from "./util";
 
 const API_CHANNELS = ["mastodon"];
 
@@ -42,6 +43,15 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
         stats.failed++;
       } else stats.waiting++;
       continue;
+    }
+
+    // Without a public address, AURA's tracking links would be dead for readers: use the real target instead.
+    if (!isPublicBase() && org.mode !== "safe_test") {
+      const resolved = await resolveLocalTrackedLinks(db, org.id, post.body);
+      if (resolved !== post.body) {
+        await db.update(posts).set({ body: resolved }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
+        post.body = resolved;
+      }
     }
 
     let verified = verifiedCache.get(product.id);
@@ -273,6 +283,14 @@ async function executeEmail(db: Db, action: ActionRow): Promise<{ status: string
   if (!lead.consent || ["unsubscribed", "disqualified"].includes(lead.status)) {
     await db.update(emailMessages).set({ status: "skipped", error: "Lead withdrew consent or is no longer eligible." }).where(eq(emailMessages.id, email.id));
     await setAction(db, action.id, { status: "blocked", error: "Lead is no longer eligible." });
+    return { status: "blocked" };
+  }
+
+  // A real email must carry a working unsubscribe link: refuse while AURA has no public address.
+  if (!isPublicBase()) {
+    const reason = "Not sent: the unsubscribe link would only work on this computer. Set AURA_PUBLIC_URL to AURA's public address.";
+    await db.update(emailMessages).set({ status: "skipped", error: reason }).where(eq(emailMessages.id, email.id));
+    await setAction(db, action.id, { status: "blocked", error: reason });
     return { status: "blocked" };
   }
 

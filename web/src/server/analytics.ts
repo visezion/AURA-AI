@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { query, type Db } from "@/db";
 import { trackedLinks } from "@/db/schema";
 
@@ -23,6 +23,22 @@ function randomCode(len = 8): string {
     }
   }
   return out;
+}
+
+/**
+ * Replaces AURA tracking links that only work on this computer with the address they point to.
+ * Used before anything leaves the system while AURA has no public address.
+ */
+export async function resolveLocalTrackedLinks(db: Db, organizationId: number, text: string): Promise<string> {
+  const re = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?\/l\/([A-Za-z0-9]{4,32})\b/g;
+  const codes = [...new Set([...text.matchAll(re)].map((m) => m[1]!))];
+  if (codes.length === 0) return text;
+  const rows = await db
+    .select({ code: trackedLinks.code, targetUrl: trackedLinks.targetUrl })
+    .from(trackedLinks)
+    .where(and(eq(trackedLinks.organizationId, organizationId), inArray(trackedLinks.code, codes)));
+  const target = new Map(rows.map((r) => [r.code, r.targetUrl]));
+  return text.replace(re, (whole, code: string) => target.get(code) ?? whole);
 }
 
 export async function createTrackedLink(

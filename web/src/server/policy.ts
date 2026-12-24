@@ -79,6 +79,17 @@ export function extractNumericClaims(text: string): string[] {
   return [...new Set(withoutUrls.match(/(?:[$€£]\s?\d[\d,.]*\s?[kKmM]?|\d[\d,.]*\s?(?:%|percent|x\b|times\b|users|customers|companies|downloads|stars))/g) ?? [])];
 }
 
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[::1\]|[^/]*\.(local|internal|lan))$/i;
+
+/** Links in a text that only work on this computer or private network (useless to real readers). */
+export function localOnlyLinks(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/https?:\/\/([^\s/:?#]+|\[[^\]]+\])[^\s]*/gi)) {
+    if (LOCAL_HOST.test(m[1]!)) out.push(m[0]);
+  }
+  return out;
+}
+
 function stateGate(org: OrgState, reasons: string[]): Decision | null {
   if (org.emergencyStop) {
     reasons.push("Emergency stop is on.");
@@ -143,6 +154,11 @@ export function evaluatePublish(org: OrgState, f: PublishFacts): PolicyResult {
   if (f.unverifiedClaims.length) {
     reasons.push(`Contains figures not found in verified product facts: ${f.unverifiedClaims.slice(0, 5).join(", ")}.`);
     soft = true;
+  }
+  const local = org.mode === "safe_test" ? [] : localOnlyLinks(text);
+  if (local.length) {
+    reasons.push(`Contains a link that only works on this computer (${local[0]}). Set AURA_PUBLIC_URL to AURA's public address, or use the product's own link.`);
+    hard = true;
   }
 
   if (!hard && org.mode !== "safe_test") {

@@ -16,7 +16,7 @@ Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before
 | 8 | One real publishing integration | Built, **not verified with a real account** | Mastodon connector (idempotency key + reconciliation); needs the owner's Mastodon token to prove |
 | 9 | Lead discovery and approved communication | Done (safe mode verified) | Evidence-scored leads, consented emails only, max 2 contacts, unsubscribe links; SMTP needs real credentials to prove sending |
 | 10 | Analytics and optimisation | Done | Cookieless landing views, tracked links, sign-ups, platform metrics; lessons only with enough evidence |
-| 11 | Security, testing, Docker | Mostly done | 148 tests, lint, type check, production build pass. **Docker image not built here** (no Docker on this PC) |
+| 11 | Security, testing, Docker | Mostly done | 155 tests, lint, type check, production build pass. **Docker image not built here** (no Docker on this PC) |
 | 12 | Full campaign in safe mode | Done | Verified in the browser on 2026-12-24 (see below) |
 
 ## Verified on 2026-12-24 (local, embedded PostgreSQL)
@@ -37,6 +37,15 @@ Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before
 - `tsc`: no errors · `eslint`: 0 errors · `vitest`: **148/148** · `pnpm build`: passed.
 - Not yet done: a real Mastodon post and a real email (organization is still in safe-testing mode; needs the owner's go-ahead).
 
+## Live promotion started (2026-12-24, 12:43)
+
+- Owner asked to keep only MailBridge: DMS and SENTRY-AI deleted (with their posts, campaigns and runs). Two cut-off AI drafts from before the fix deleted.
+- Organization mode **autonomous** (set by the owner), MailBridge autonomy **on** (cycle every 7 days, 5 posts).
+- **First real post published** to Mastodon, confirmed through the public API: https://mastodon.social/@victorsusi/117840870791442935 (public, AI-written, facts from the README, direct GitHub link).
+- Fixed before going live: tracking links pointed to `http://localhost:3000` (dead for readers). Without `AURA_PUBLIC_URL`, posts now use the product's own link; older posts are rewritten at publish time; policy **denies** any real post containing a link that only works on this computer; real emails are **blocked** while the unsubscribe link would be local.
+- Strategy no longer discards a whole AI plan because one field is slightly too long (text is trimmed at a sentence end; lists keep the first N).
+- Scheduled: Mastodon posts publish automatically while AURA is running; LinkedIn/X/blog are marked for manual posting when due.
+
 ## Architecture (short)
 
 - `src/app` UI and server actions · `src/server/auth*` identity · `src/server/ai` providers + budget gateway · `src/server/jobs` durable queue + worker · `src/server/agents` the five agents, orchestrator, publishing executor · `src/server/policy.ts` deterministic rules · `src/server/connectors` Mastodon, SMTP · `src/db` schema, migrations, seed.
@@ -54,13 +63,13 @@ Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before
 
 ## Blocked on the owner
 
-1. Go-ahead for one real Mastodon post and one real test email (connections are configured and verified; the organization is in safe-testing mode).
+1. A public address for AURA (server + `AURA_PUBLIC_URL`) so click tracking, the landing page, sign-ups and real emails (unsubscribe link) can work. Until then AURA must run on this PC for scheduled posts to go out.
 2. Confirmed product facts: pricing, audiences and websites for MailBridge, DMS and SENTRY-AI are marked **unknown**.
 3. A server with Docker to build and run the production images.
 
 ## Known limitations
 
-- Live AI calls are verified with Anthropic (Haiku 5.5). Mastodon publishing and SMTP sending are verified for credentials only; a real post/email has not been sent yet.
+- Live AI calls are verified with Anthropic (Haiku 5.5). Mastodon publishing is verified live. SMTP is verified for credentials only; real emails are blocked until AURA has a public address.
 - X, LinkedIn, Facebook, Instagram and YouTube are **manual publishing** (honestly labelled); their APIs need paid access or platform review.
 - Competitor and trend research uses the model's general knowledge (stored as *assumption*), not live web search.
 - Prospect discovery suggests organisation types only; it never invents contacts.

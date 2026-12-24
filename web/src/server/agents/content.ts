@@ -8,7 +8,7 @@ import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, bannedPhrases, extractNumericClaims, similarity } from "../policy";
 import { loadOrgProduct, productBrief, verifiedFactText, withRun } from "./framework";
 import { fallbackPlan, PlanSchema, usableChannels, type Plan } from "./strategy";
-import { aiFallbackNote, aiIsDown, addDays, isoDate, publicBase, throwIfAborted, type AgentInput } from "./util";
+import { aiFallbackNote, aiIsDown, addDays, isPublicBase, isoDate, publicBase, throwIfAborted, type AgentInput } from "./util";
 
 const CHANNEL_NAMES: Record<string, string> = {
   x: "X",
@@ -115,7 +115,7 @@ export async function runContent(db: Db, input: AgentInput) {
       let aiErrors = 0;
       const discarded: string[] = [];
       const claimNotes: string[] = [];
-      const sampleLink = `${publicBase()}/l/${"x".repeat(8)}`;
+      const sampleLink = isPublicBase() ? `${publicBase()}/l/${"x".repeat(8)}` : null;
 
       for (let i = 0; i < plan.posts.length; i++) {
         throwIfAborted(input.signal);
@@ -126,7 +126,7 @@ export async function runContent(db: Db, input: AgentInput) {
           continue;
         }
         const rules = CHANNEL_RULES[p.channel] ?? { maxLength: 2000, dailyLimit: 3 };
-        const measure = (t: string) => (product.url ? t.split(product.url).join(sampleLink) : t).length;
+        const measure = (t: string) => (product.url && sampleLink ? t.split(product.url).join(sampleLink) : t).length;
 
         let body = "";
         let source: "ai" | "template" = "template";
@@ -213,7 +213,8 @@ export async function runContent(db: Db, input: AgentInput) {
           })
           .returning({ id: posts.id });
 
-        if (product.url && body.includes(product.url)) {
+        // Tracking links only help when people on the internet can open AURA; otherwise keep the product's own link.
+        if (product.url && body.includes(product.url) && isPublicBase()) {
           const link = await createTrackedLink(db, { organizationId: input.organizationId, productId: product.id, postId: row!.id, targetUrl: product.url });
           body = body.split(product.url).join(link.url);
           await db.update(posts).set({ body }).where(and(eq(posts.id, row!.id), eq(posts.organizationId, input.organizationId)));
@@ -228,7 +229,7 @@ export async function runContent(db: Db, input: AgentInput) {
         `${skipped ? `, ${skipped} already existed` : ""}; discarded ${discarded.length}` +
         `${discarded.length ? ` — ${discarded.join("; ")}` : ""}. ` +
         `${aiNote ? aiNote : ""}${claimNotes.length ? ` Notes: ${claimNotes.join("; ")}.` : ""} ` +
-        `Links to the product were replaced with tracked links.`;
+        (isPublicBase() ? `Links to the product were replaced with tracked links.` : `Posts use the product's own link (AURA has no public address, so click tracking is off).`);
       return {
         summary: summary.trim(),
         output: { campaignId, created, byAi, skipped, discarded, claimNotes },

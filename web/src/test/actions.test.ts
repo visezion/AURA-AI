@@ -93,3 +93,15 @@ describe("proposeAction", () => {
     expect(await jobsFor(m.id)).toHaveLength(0);
   });
 });
+
+describe("resolveLocalTrackedLinks", () => {
+  it("swaps this computer's tracking links for their targets, scoped to the organization", async () => {
+    const { createTrackedLink, resolveLocalTrackedLinks } = await import("@/server/analytics");
+    const link = await createTrackedLink(db, { organizationId: orgId, productId, postId: null, targetUrl: "https://github.com/visezion/mailbridge" });
+    expect(link.url).toMatch(/^http:\/\/localhost:3000\/l\//);
+    const text = `Try it: ${link.url} (and http://localhost:3000/l/unknown1)`;
+    expect(await resolveLocalTrackedLinks(db, orgId, text)).toBe("Try it: https://github.com/visezion/mailbridge (and http://localhost:3000/l/unknown1)");
+    const other = (await makeOrg(db)).id;
+    expect(await resolveLocalTrackedLinks(db, other, text)).toBe(text);
+  });
+});

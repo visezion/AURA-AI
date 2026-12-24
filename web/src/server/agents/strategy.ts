@@ -7,26 +7,25 @@ import { runAI } from "../ai/gateway";
 import { CONNECTOR_CATALOG } from "../connectors/registry";
 import { PermanentError } from "../jobs/worker";
 import { addKnowledge, findKnowledge, loadOrgProduct, productBrief, withRun } from "./framework";
-import { aiFallbackNote, firstSentences, type AgentInput } from "./util";
+import { aiFallbackNote, boundedList, boundedText, firstSentences, type AgentInput } from "./util";
 
 export const PlanSchema = z.object({
-  icp: z.string().min(1).max(600),
-  positioning: z.string().min(1).max(400),
-  valueProps: z.array(z.string().max(200)).max(5),
-  channels: z.array(z.object({ channel: z.enum(CHANNELS), why: z.string().max(300) })).min(1).max(7),
-  objectives: z.array(z.object({ metric: z.enum(OBJECTIVE_METRICS), target: z.number().int().min(0), why: z.string().max(300) })).max(5),
-  posts: z
-    .array(
-      z.object({
-        channel: z.enum(CHANNELS),
-        angle: z.enum(ANGLES),
-        topic: z.string().min(1).max(200),
-        dayOffset: z.number().int().min(0).max(13),
-      }),
-    )
-    .min(1)
-    .max(30),
-  lessonsApplied: z.array(z.string().max(300)).max(10),
+  icp: boundedText(600),
+  positioning: boundedText(400),
+  valueProps: boundedList(boundedText(200, 0), 5),
+  channels: boundedList(z.object({ channel: z.enum(CHANNELS), why: boundedText(300, 0) }), 7, 1),
+  objectives: boundedList(z.object({ metric: z.enum(OBJECTIVE_METRICS), target: z.number().int().min(0), why: boundedText(300, 0) }), 5),
+  posts: boundedList(
+    z.object({
+      channel: z.enum(CHANNELS),
+      angle: z.enum(ANGLES),
+      topic: boundedText(200),
+      dayOffset: z.number().int().min(0).max(13),
+    }),
+    30,
+    1,
+  ),
+  lessonsApplied: boundedList(boundedText(300, 0), 10),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 

@@ -4,6 +4,7 @@ import {
   evaluateEmail,
   evaluatePublish,
   extractNumericClaims,
+  localOnlyLinks,
   similarity,
   bannedPhrases,
   type EmailFacts,
@@ -34,6 +35,25 @@ const mail = (o: Partial<EmailFacts> = {}): EmailFacts => ({
   connectorOperational: true,
   hasUnsubscribeLink: true,
   ...o,
+});
+
+describe("local-only links", () => {
+  it("finds links that only work on this computer or a private network", () => {
+    expect(localOnlyLinks("see http://localhost:3000/l/abc and https://github.com/visezion/mailbridge")).toEqual(["http://localhost:3000/l/abc"]);
+    expect(localOnlyLinks("http://127.0.0.1/x http://192.168.1.5/y http://172.20.0.1 http://10.0.0.2/z http://box.local/a")).toHaveLength(5);
+    expect(localOnlyLinks("https://172.15.0.1/ok https://example.com https://aura.example.org/l/abc")).toEqual([]);
+  });
+
+  it("blocks a real post with a local link, but not a safe-test simulation", () => {
+    const text = "MailBridge is out: http://localhost:3000/l/aNSm2x8f";
+    for (const mode of ["autonomous", "assisted", "manual"] as const) {
+      const r = evaluatePublish(org({ mode }), pub({ text }));
+      expect(r.decision).toBe("deny");
+      expect(r.reasons.join(" ")).toMatch(/only works on this computer/);
+    }
+    expect(evaluatePublish(org({ mode: "safe_test" }), pub({ text })).decision).toBe("simulate");
+    expect(evaluatePublish(org(), pub({ text: "MailBridge is out: https://github.com/visezion/mailbridge" })).decision).toBe("allow");
+  });
 });
 
 describe("evaluatePublish", () => {

@@ -40,7 +40,8 @@ export function estimateTokens(text: string): number {
 }
 
 export function toJsonSchema(schema: z.ZodType): Record<string, unknown> {
-  const js = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
+  // "input": describe what the model must send (fields that are trimmed or defaulted afterwards are still plain strings/lists).
+  const js = z.toJSONSchema(schema, { target: "draft-7", io: "input" }) as Record<string, unknown>;
   delete js.$schema;
   return js;
 }
