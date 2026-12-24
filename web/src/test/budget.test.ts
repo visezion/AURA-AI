@@ -161,6 +161,20 @@ describe("runAI", () => {
     expect(u.error).toBeTruthy();
   });
 
+  it("a cut-off answer is never used and is not repaired", async () => {
+    const r = await setupRoute({ billing: "free", kind: "ollama" });
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ message: { content: "The post starts well but" }, done_reason: "length", eval_count: 50 }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await runAI(db, { ...call(r.org.id), schema: undefined });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.message).toMatch(/cut off/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [u] = await db.select().from(aiUsage).where(eq(aiUsage.organizationId, r.org.id));
+    expect(u).toMatchObject({ status: "error", outputTokens: 50 });
+  });
+
   it("schema mismatch is also treated as invalid", async () => {
     const r = await setupRoute({ billing: "free", kind: "ollama" });
     vi.stubGlobal("fetch", vi.fn(async () => ollamaReply('{"title":1}')));

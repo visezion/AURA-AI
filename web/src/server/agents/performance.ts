@@ -214,7 +214,7 @@ export async function runPerformance(db: Db, input: AgentInput) {
           purpose: "interpret results",
           system: "You interpret marketing measurements. Use only the numbers given, never invent figures. Say plainly when the evidence is too thin. Keep it under 120 words.",
           prompt: `Measured results (JSON):\n${JSON.stringify(measured)}\n\nGive a short interpretation and one or two suggestions.`,
-          maxTokens: 400,
+          maxTokens: 1500,
           temperature: 0.3,
           signal: input.signal,
         });

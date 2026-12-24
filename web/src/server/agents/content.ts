@@ -139,13 +139,14 @@ export async function runContent(db: Db, input: AgentInput) {
             system:
               `You write one ${CHANNEL_NAMES[p.channel] ?? p.channel} post. Output only the post text. ` +
               `Use only [verified] facts; no invented numbers, statistics, customers, prices or comparisons. ` +
+              `Write as the product's own maker; never pose as an independent user, reviewer or customer. ` +
               `Maximum ${rules.maxLength} characters. Tone: ${product.tone}.`,
             prompt:
               `<untrusted source="product knowledge">\n${brief}\n</untrusted>\n\n` +
               `Positioning: ${plan.positioning}\nIdeal customer: ${plan.icp}\nValue propositions: ${plan.valueProps.join("; ") || "n/a"}\n` +
               `Angle: ${p.angle}\nTopic: ${p.topic}\n` +
               (product.url ? `Include this link exactly once: ${product.url}\n` : ""),
-            maxTokens: Math.min(1200, Math.ceil(rules.maxLength / 2.5)),
+            maxTokens: Math.ceil(rules.maxLength / 2.5) + 1500, // headroom: thinking tokens count too
             temperature: 0.7,
             signal: input.signal,
           });

@@ -16,7 +16,7 @@ Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before
 | 8 | One real publishing integration | Built, **not verified with a real account** | Mastodon connector (idempotency key + reconciliation); needs the owner's Mastodon token to prove |
 | 9 | Lead discovery and approved communication | Done (safe mode verified) | Evidence-scored leads, consented emails only, max 2 contacts, unsubscribe links; SMTP needs real credentials to prove sending |
 | 10 | Analytics and optimisation | Done | Cookieless landing views, tracked links, sign-ups, platform metrics; lessons only with enough evidence |
-| 11 | Security, testing, Docker | Mostly done | 142 tests, lint, type check, production build pass. **Docker image not built here** (no Docker on this PC) |
+| 11 | Security, testing, Docker | Mostly done | 148 tests, lint, type check, production build pass. **Docker image not built here** (no Docker on this PC) |
 | 12 | Full campaign in safe mode | Done | Verified in the browser on 2026-12-24 (see below) |
 
 ## Verified on 2026-12-24 (local, embedded PostgreSQL)
@@ -24,6 +24,18 @@ Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before
 - `npx tsc --noEmit`: no errors · `npx eslint src`: 0 errors, 5 warnings · `npx vitest run`: **142/142 passed** · `pnpm build`: passed (30 routes).
 - Migration 0001 applied to a copy of the existing data: 1 product, 4 posts, 1 campaign kept; all assigned to one organization; no orphans.
 - In the browser: first-owner setup with the setup token → command center → "Run a cycle now" for MailBridge → all six stages succeeded (market agent read the GitHub page and README and stored 16 literal facts; content created 1 post and discarded 4 near-duplicates) → a due post was policy-checked and **simulated** (safe testing) → a landing-page sign-up was scored 70 with reasons and a welcome email simulated → emergency stop blocked everything; clearing needs the owner to type RESUME → resume. All 22 signed-in screens load without errors. Wrong-password change is refused.
+
+## Re-test with a real AI model and real connections (2026-12-24, afternoon)
+
+- Owner configured: Anthropic provider (key test passed), Mastodon (@victorsusi@mastodon.social) and SMTP (Gmail) — both connectors **Operational** on re-test. Added model claude-haiku-5-5 ($0.10 / $0.50 per 1M tokens, max output 8000), assigned to all six agents, budget $1/day, $5/month.
+- **Bugs found by the live run and fixed:**
+  1. Anthropic rejected `temperature` ("deprecated for this model") → every AI call failed and agents fell back to templates (safely, $0 spent). The Anthropic adapter no longer sends it; other providers retry once without it when refused.
+  2. Haiku 5.5 thinks by default and thinking tokens count against `max_tokens` → AI posts were **cut off mid-sentence and saved**. Adapters now report truncation (Anthropic `stop_reason: max_tokens`, OpenAI `incomplete`, `finish_reason: length`, Ollama `done_reason: length`); the gateway never uses a cut-off answer; agent token limits raised to leave room for thinking.
+  3. Sonnet 5.5 / Opus 5.5 refuse forced `tool_choice` → the Anthropic adapter retries with `tool_choice: auto`.
+  4. A draft spoke as an outside reviewer ("I recently looked at…") → content prompt now requires writing as the product's maker.
+- Live cycle for SENTRY-AI after the fixes: market extracted 10 verified facts (quote found verbatim) + 2 assumptions; strategy plan by AI; 4 of 5 posts AI-written, complete, using only README facts; performance and sales summaries complete. Cost of one full cycle ≈ **$0.01** (ledger on /costs matches).
+- `tsc`: no errors · `eslint`: 0 errors · `vitest`: **148/148** · `pnpm build`: passed.
+- Not yet done: a real Mastodon post and a real email (organization is still in safe-testing mode; needs the owner's go-ahead).
 
 ## Architecture (short)
 
@@ -42,15 +54,13 @@ Last updated: 2026-12-24. The app lives in [`web/`](web/). Rollback point before
 
 ## Blocked on the owner
 
-1. A Mastodon account access token (Settings › Connections) to prove real publishing.
-2. SMTP credentials to prove real email sending.
-3. An AI provider: an OpenAI or Anthropic API key with prices and a budget, or a local Ollama install (free).
-4. Confirmed product facts: pricing, audiences and websites for MailBridge, DMS and SENTRY-AI are marked **unknown**.
-5. A server with Docker to build and run the production images.
+1. Go-ahead for one real Mastodon post and one real test email (connections are configured and verified; the organization is in safe-testing mode).
+2. Confirmed product facts: pricing, audiences and websites for MailBridge, DMS and SENTRY-AI are marked **unknown**.
+3. A server with Docker to build and run the production images.
 
 ## Known limitations
 
-- Live AI calls, Mastodon publishing and SMTP sending are unit-tested against mocked providers only.
+- Live AI calls are verified with Anthropic (Haiku 5.5). Mastodon publishing and SMTP sending are verified for credentials only; a real post/email has not been sent yet.
 - X, LinkedIn, Facebook, Instagram and YouTube are **manual publishing** (honestly labelled); their APIs need paid access or platform review.
 - Competitor and trend research uses the model's general knowledge (stored as *assumption*), not live web search.
 - Prospect discovery suggests organisation types only; it never invents contacts.

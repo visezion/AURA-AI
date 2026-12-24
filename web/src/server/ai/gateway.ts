@@ -225,6 +225,11 @@ export async function runAI<T = string>(db: Db, call: AiCall<T>): Promise<AiOutc
         inTok += result.inputTokens;
         outTok += result.outputTokens;
         text = result.text;
+        if (result.truncated) {
+          // Never use a cut-off answer, and do not pay for a repair that would hit the same limit.
+          lastError = `The answer was cut off at the ${maxTokens}-token output limit; raise "Max output tokens" for this model in Settings › AI.`;
+          break;
+        }
         if (!call.schema) {
           data = text as unknown as T;
           break;

@@ -141,7 +141,7 @@ export async function runMarketResearch(db: Db, input: AgentInput) {
             `Reply with JSON: { "facts":[{"statement","quote"}], "audiences":[{"segment","problem"}], "competitors":[{"name","positioning"}], "trends":[{"trend"}], "opportunities":[{"idea"}] }. ` +
             `Each fact's "quote" must be copied exactly from a source above. Use empty arrays when unsure.`,
           schema: MarketSchema,
-          maxTokens: 1800,
+          maxTokens: 4000,
           temperature: 0.2,
           signal: input.signal,
         });

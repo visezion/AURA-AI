@@ -14,6 +14,8 @@ export type ChatResult = {
   text: string;
   inputTokens: number;
   outputTokens: number;
+  /** True when the model stopped because it hit the output-token limit (the text is incomplete). */
+  truncated?: boolean;
 };
 
 export type ProviderConfig = {
@@ -97,6 +99,8 @@ async function openaiChat(cfg: ProviderConfig, req: ChatRequest, signal?: AbortS
   )) as {
     output?: { type: string; content?: { type: string; text?: string }[] }[];
     usage?: { input_tokens?: number; output_tokens?: number };
+    status?: string;
+    incomplete_details?: { reason?: string } | null;
   };
   const text = (data.output ?? [])
     .filter((o) => o.type === "message")
@@ -104,7 +108,12 @@ async function openaiChat(cfg: ProviderConfig, req: ChatRequest, signal?: AbortS
     .filter((c) => c.type === "output_text")
     .map((c) => c.text ?? "")
     .join("");
-  return { text, inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 };
+  return {
+    text,
+    inputTokens: data.usage?.input_tokens ?? 0,
+    outputTokens: data.usage?.output_tokens ?? 0,
+    truncated: data.status === "incomplete" && data.incomplete_details?.reason === "max_output_tokens",
+  };
 }
 
 /* ---------------- OpenAI-compatible (Chat Completions) ---------------- */
@@ -128,11 +137,12 @@ async function compatibleChat(cfg: ProviderConfig, req: ChatRequest, signal?: Ab
     `${baseUrlFor(cfg)}/chat/completions`,
     { method: "POST", headers: { "Content-Type": "application/json", ...bearer(cfg) }, body: JSON.stringify(body) },
     signal,
-  )) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+  )) as { choices?: { message?: { content?: string }; finish_reason?: string }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   return {
     text: data.choices?.[0]?.message?.content ?? "",
     inputTokens: data.usage?.prompt_tokens ?? 0,
     outputTokens: data.usage?.completion_tokens ?? 0,
+    truncated: data.choices?.[0]?.finish_reason === "length",
   };
 }
 
@@ -153,25 +163,40 @@ async function anthropicChat(cfg: ProviderConfig, req: ChatRequest, signal?: Abo
     system: req.system,
     messages: [{ role: "user", content: req.prompt }],
   };
-  if (req.temperature != null) body.temperature = req.temperature;
+  // No temperature: current Claude models reject it ("`temperature` is deprecated for this model").
   if (req.jsonSchema) {
     // Forcing a single tool call is the long-standing way to get schema-shaped output.
     body.tools = [{ name: "submit_result", description: "Submit the result.", input_schema: req.jsonSchema }];
     body.tool_choice = { type: "tool", name: "submit_result" };
   }
-  const data = (await http(
-    cfg,
-    `${baseUrlFor(cfg)}/messages`,
-    { method: "POST", headers: anthropicHeaders(cfg), body: JSON.stringify(body) },
-    signal,
-  )) as {
+  type MessagesResponse = {
     content?: { type: string; text?: string; input?: unknown }[];
     usage?: { input_tokens?: number; output_tokens?: number };
+    stop_reason?: string;
   };
+  const send = (b: Record<string, unknown>) =>
+    http(cfg, `${baseUrlFor(cfg)}/messages`, { method: "POST", headers: anthropicHeaders(cfg), body: JSON.stringify(b) }, signal) as Promise<MessagesResponse>;
+  let data: MessagesResponse;
+  try {
+    data = await send(body);
+  } catch (err) {
+    // Newer Claude models refuse forced tool use: let the model choose, and ask for the tool in the prompt.
+    if (!(req.jsonSchema && err instanceof ProviderError && err.status === 400 && /tool_choice/i.test(err.message))) throw err;
+    data = await send({
+      ...body,
+      tool_choice: { type: "auto" },
+      system: `${req.system}\n\nSubmit your answer by calling the submit_result tool.`,
+    });
+  }
   const blocks = data.content ?? [];
   const tool = blocks.find((b) => b.type === "tool_use");
   const text = tool ? JSON.stringify(tool.input) : blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
-  return { text, inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 };
+  return {
+    text,
+    inputTokens: data.usage?.input_tokens ?? 0,
+    outputTokens: data.usage?.output_tokens ?? 0,
+    truncated: data.stop_reason === "max_tokens",
+  };
 }
 
 /* ---------------- Ollama ---------------- */
@@ -192,11 +217,28 @@ async function ollamaChat(cfg: ProviderConfig, req: ChatRequest, signal?: AbortS
     `${baseUrlFor(cfg)}/api/chat`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
     signal,
-  )) as { message?: { content?: string }; prompt_eval_count?: number; eval_count?: number };
-  return { text: data.message?.content ?? "", inputTokens: data.prompt_eval_count ?? 0, outputTokens: data.eval_count ?? 0 };
+  )) as { message?: { content?: string }; prompt_eval_count?: number; eval_count?: number; done_reason?: string };
+  return {
+    text: data.message?.content ?? "",
+    inputTokens: data.prompt_eval_count ?? 0,
+    outputTokens: data.eval_count ?? 0,
+    truncated: data.done_reason === "length",
+  };
 }
 
 export async function chat(cfg: ProviderConfig, req: ChatRequest, signal?: AbortSignal): Promise<ChatResult> {
+  try {
+    return await chatOnce(cfg, req, signal);
+  } catch (err) {
+    // Some models (reasoning models, newer releases) refuse sampling settings: retry once without them.
+    if (req.temperature != null && err instanceof ProviderError && err.status === 400 && /temperature/i.test(err.message)) {
+      return chatOnce(cfg, { ...req, temperature: undefined }, signal);
+    }
+    throw err;
+  }
+}
+
+function chatOnce(cfg: ProviderConfig, req: ChatRequest, signal?: AbortSignal): Promise<ChatResult> {
   switch (cfg.kind) {
     case "openai":
       return openaiChat(cfg, req, signal);

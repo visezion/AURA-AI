@@ -140,7 +140,7 @@ export async function runStrategy(db: Db, input: AgentInput) {
           `Plan exactly ${n} posts (dayOffset 0-13, angle one of ${ANGLES.join(", ")}) on these channels: ${[...new Set(pool)].join(", ")}. ` +
           `Objective metrics must be one of ${OBJECTIVE_METRICS.join(", ")}. List in lessonsApplied which lessons shaped the plan (empty if none).`,
         schema: PlanSchema,
-        maxTokens: 2000,
+        maxTokens: 5000,
         temperature: 0.4,
         signal: input.signal,
       });

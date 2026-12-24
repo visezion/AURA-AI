@@ -36,7 +36,7 @@ describe("OpenAI", () => {
     expect(c.body).toMatchObject({ model: "m", instructions: "SYS", input: "PROMPT", max_output_tokens: 100, temperature: 0.2 });
     expect(c.body.text.format.type).toBe("json_schema");
     expect(c.body.text.format.schema).toEqual(schema);
-    expect(r).toEqual({ text: '{"a":"b"}', inputTokens: 11, outputTokens: 4 });
+    expect(r).toMatchObject({ text: '{"a":"b"}', inputTokens: 11, outputTokens: 4 });
   });
 
   it("omits text.format without a schema and defaults the base URL", async () => {
@@ -44,7 +44,7 @@ describe("OpenAI", () => {
     const r = await chat(cfg("openai"), req);
     expect(lastCall(f).url).toBe("https://api.openai.com/v1/responses");
     expect(lastCall(f).body.text).toBeUndefined();
-    expect(r).toEqual({ text: "hi", inputTokens: 0, outputTokens: 0 });
+    expect(r).toMatchObject({ text: "hi", inputTokens: 0, outputTokens: 0 });
   });
 });
 
@@ -77,6 +77,64 @@ describe("Anthropic", () => {
     expect(lastCall(f).body.tool_choice).toBeUndefined();
     expect(r.text).toBe("ab");
   });
+
+  it("never sends temperature (current Claude models reject it)", async () => {
+    const f = stub(json({ content: [{ type: "text", text: "ok" }] }));
+    await chat(cfg("anthropic"), { ...req, temperature: 0.7 });
+    expect(lastCall(f).body.temperature).toBeUndefined();
+  });
+});
+
+describe("truncation and forced-tool fallback", () => {
+  it("flags answers cut off at the token limit", async () => {
+    stub(json({ content: [{ type: "text", text: "half a sen" }], stop_reason: "max_tokens" }));
+    expect((await chat(cfg("anthropic"), req)).truncated).toBe(true);
+    stub(json({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [] }));
+    expect((await chat(cfg("openai"), req)).truncated).toBe(true);
+    stub(json({ choices: [{ message: { content: "x" }, finish_reason: "length" }] }));
+    expect((await chat(cfg("openai_compatible", { baseUrl: "http://x/v1" }), req)).truncated).toBe(true);
+    stub(json({ message: { content: "x" }, done_reason: "length" }));
+    expect((await chat(cfg("ollama"), req)).truncated).toBe(true);
+    stub(json({ content: [{ type: "text", text: "done" }], stop_reason: "end_turn" }));
+    expect((await chat(cfg("anthropic"), req)).truncated).toBe(false);
+  });
+
+  it("retries with tool_choice auto when the model refuses forced tool use", async () => {
+    let n = 0;
+    const f = stub(() =>
+      n++ === 0
+        ? json({ error: { message: 'tool_choice: type "tool" and "any" are not supported for this model.' } }, 400)
+        : json({ content: [{ type: "tool_use", name: "submit_result", input: { a: "ok" } }], stop_reason: "tool_use" }),
+    );
+    const r = await chat(cfg("anthropic"), { ...req, jsonSchema: schema });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(lastCall(f).body.tool_choice).toEqual({ type: "auto" });
+    expect(lastCall(f).body.system).toContain("submit_result");
+    expect(JSON.parse(r.text)).toEqual({ a: "ok" });
+  });
+});
+
+describe("temperature fallback", () => {
+  it("retries once without temperature when the provider refuses it", async () => {
+    let n = 0;
+    const f = stub(() =>
+      n++ === 0
+        ? json({ error: { message: "Unsupported parameter: 'temperature' is not supported with this model." } }, 400)
+        : json({ output: [{ type: "message", content: [{ type: "output_text", text: "ok" }] }] }),
+    );
+    const r = await chat(cfg("openai"), { ...req, temperature: 0.4 });
+    expect(f).toHaveBeenCalledTimes(2);
+    const first = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(first[1].body as string).temperature).toBe(0.4);
+    expect(lastCall(f).body.temperature).toBeUndefined();
+    expect(r.text).toBe("ok");
+  });
+
+  it("does not retry other 400 errors", async () => {
+    const f = stub(() => json({ error: { message: "max_output_tokens too large" } }, 400));
+    await expect(chat(cfg("openai"), { ...req, temperature: 0.4 })).rejects.toBeInstanceOf(ProviderError);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("Ollama and OpenAI-compatible", () => {
@@ -89,7 +147,7 @@ describe("Ollama and OpenAI-compatible", () => {
     expect(c.body.format).toEqual(schema);
     expect(c.body.options.num_predict).toBe(100);
     expect(c.body.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user"]);
-    expect(r).toEqual({ text: "out", inputTokens: 3, outputTokens: 2 });
+    expect(r).toMatchObject({ text: "out", inputTokens: 3, outputTokens: 2 });
   });
 
   it("compatible posts to /chat/completions and requires an explicit base URL", async () => {
@@ -99,7 +157,7 @@ describe("Ollama and OpenAI-compatible", () => {
     expect(c.url).toBe("http://llm.local:8000/v1/chat/completions");
     expect(c.body.response_format).toEqual({ type: "json_object" });
     expect(c.body.messages[0].content).toContain("JSON");
-    expect(r).toEqual({ text: "c", inputTokens: 1, outputTokens: 2 });
+    expect(r).toMatchObject({ text: "c", inputTokens: 1, outputTokens: 2 });
     expect(() => baseUrlFor(cfg("openai_compatible"))).toThrow(ProviderError);
   });
 });
