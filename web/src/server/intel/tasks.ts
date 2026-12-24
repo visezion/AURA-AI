@@ -15,6 +15,14 @@ export const INTEL_TASKS = [
   "community",
   "product_intel",
   "experiments",
+  "content",
+  "landing",
+  "site_maintenance",
+  "business_discovery",
+  "outreach",
+  "inbox",
+  "assets",
+  "campaign_review",
 ] as const;
 export type IntelTask = (typeof INTEL_TASKS)[number];
 
@@ -30,6 +38,14 @@ export const INTEL_TASK_INFO: Record<IntelTask, { label: string; agent: AgentKin
   community: { label: "Find community questions", agent: "community", minAutonomy: 1 },
   product_intel: { label: "Product suggestions from evidence", agent: "product_intel", minAutonomy: 1 },
   experiments: { label: "Design and review experiments", agent: "experiment", minAutonomy: 1 },
+  content: { label: "Write SEO content", agent: "seo", minAutonomy: 2 },
+  landing: { label: "Create landing pages", agent: "content", minAutonomy: 2 },
+  site_maintenance: { label: "Check freshness and broken links", agent: "seo", minAutonomy: 1 },
+  business_discovery: { label: "Discover qualified businesses", agent: "sales", minAutonomy: 1 },
+  outreach: { label: "Prepare business outreach", agent: "outreach", minAutonomy: 2 },
+  inbox: { label: "Read and classify replies", agent: "outreach", minAutonomy: 1 },
+  assets: { label: "Create marketing assets", agent: "creative", minAutonomy: 2 },
+  campaign_review: { label: "Review campaigns and pause ineffective ones", agent: "orchestrator", minAutonomy: 1 },
 };
 
 /** Common result of every intelligence task. */

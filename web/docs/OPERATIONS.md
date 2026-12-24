@@ -2,6 +2,9 @@
 
 ## Deployment (Ubuntu + Docker Compose)
 
+Full guide (first install script, secrets files, image tags, upgrade and rollback, monitoring, recovery behaviour): [`DEPLOY.md`](DEPLOY.md).
+Short version:
+
 1. `cp .env.example .env`, then set `AURA_SECRET_KEY` (`openssl rand -base64 48`), `POSTGRES_PASSWORD`
    (letters and digits, `openssl rand -hex 24`), `AURA_DOMAIN` and `AURA_PUBLIC_URL` (https).
    Optional research-source variables are passed to web and worker; leave blank to disable.
@@ -10,7 +13,7 @@
 4. `docker compose logs web | grep -A2 "first-time setup"` for the one-time token (or set `AURA_SETUP_TOKEN`), then open `/setup`.
 5. Check `docker compose ps` (web and worker should be `healthy`).
 
-Services: `db` (PostgreSQL 18), `web` (Next.js standalone), `worker` (background jobs via tsx), `caddy` (HTTPS).
+Services: `db` (PostgreSQL 18), `web` (Next.js standalone), `worker` (background jobs via tsx), `caddy` (HTTPS), `backup` (daily dumps). `web` and `worker` share the `/data` volume (generated assets).
 Both web and worker images are built from `Dockerfile` (targets `runtime` and `worker`).
 
 ## Upgrades and migrations
@@ -27,6 +30,7 @@ Migrations (`drizzle/`) run once, when `web` starts (`DB_AUTO_MIGRATE=true`). Th
 
 ## Backups
 
+- The compose `backup` service already dumps daily (database + assets) into the `backups` volume (`docker compose exec backup /scripts/backup-run.sh` for one now).
 - `scripts/backup.sh`: `pg_dump` custom format through the db container to `./backups/aura-<UTC>.dump`, keeps the newest
   `BACKUP_KEEP` (14). Schedule it: `0 3 * * * cd /opt/aura/web && ./scripts/backup.sh >> backups/backup.log 2>&1`.
 - Off-site copy: set `BACKUP_UPLOAD_CMD` to any command taking the file path as its argument (rclone, scp, aws s3 cp wrapper).
@@ -38,7 +42,7 @@ Migrations (`drizzle/`) run once, when `web` starts (`DB_AUTO_MIGRATE=true`). Th
 
 1. `./scripts/backup.sh` on production, copy the dump to a scratch machine with the same compose setup and the same `.env`.
 2. `docker compose up -d db`, then `./scripts/restore.sh backups/aura-<stamp>.dump` (type `RESTORE`, or pass `--yes`).
-3. `docker compose up -d`, open the site, sign in, confirm products, approvals and the audit log are present and `/api/health` returns `{"ok":true}`.
+3. `docker compose up -d`, open the site, sign in, confirm products, approvals and the audit log are present and `/api/health` returns 200.
 4. Record the time it took. Delete the scratch copy.
 
 ## Secrets rotation
@@ -52,7 +56,7 @@ Migrations (`drizzle/`) run once, when `web` starts (`DB_AUTO_MIGRATE=true`). Th
 
 ## Monitoring
 
-- `GET /api/health` returns 200 `{"ok":true}` when the database answers, 503 otherwise. Point an external uptime monitor at `https://<domain>/api/health`.
+- `GET /api/health` returns 200 when the database answers, migrations are applied, the worker heartbeat is under 2 minutes old and the queue is moving; 503 otherwise (`?live=1` checks only the database and migrations). `GET /api/metrics` (Prometheus, bearer `METRICS_TOKEN`) is described in DEPLOY.md. Point an external uptime monitor at `https://<domain>/api/health`.
 - The Docker healthchecks cover web (HTTP) and worker (process). In-app: `/health`, `/agents` (runs), `/costs`, `/audit`.
 - Watch disk space (`dbdata`, `backups`) and the age of the newest dump.
 

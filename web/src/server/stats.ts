@@ -151,3 +151,56 @@ export function compareVariants(input: { a: number[]; b: number[]; minSample: nu
       : `No significant difference: A averaged ${fmt(meanA)} (n=${a.length}) and B ${fmt(meanB)} (n=${b.length}); Welch t-test p=${p.toFixed(4)} (needs < ${SIGNIFICANCE}). The gap may be chance.`,
   };
 }
+
+/** Wilson score interval for a proportion (95% by default). Null when there are no trials. */
+export function wilsonInterval(successes: number, n: number, z = 1.96): { rate: number; low: number; high: number } | null {
+  if (!(n > 0) || successes < 0 || successes > n) return null;
+  const p = successes / n;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const centre = (p + z2 / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
+  return { rate: p, low: Math.max(0, centre - half), high: Math.min(1, centre + half) };
+}
+
+/**
+ * Compares two conversion rates (successes out of trials). Both variants need `minSample` trials and the
+ * pair needs `minSuccesses` successes in total; significance is p < 0.05 (two-proportion z-test).
+ * meanA / meanB are the rates (0..1); nA / nB are the trials.
+ */
+export function compareProportions(input: {
+  successA: number;
+  nA: number;
+  successB: number;
+  nB: number;
+  minSample: number;
+  minSuccesses?: number;
+}): VariantComparison {
+  const { successA, nA, successB, nB } = input;
+  const min = Math.max(2, Math.floor(input.minSample));
+  const minSuccesses = input.minSuccesses ?? 5;
+  const meanA = nA > 0 ? successA / nA : 0;
+  const meanB = nB > 0 ? successB / nB : 0;
+  const base = { meanA, meanB, nA, nB };
+  const pct = (x: number) => `${(x * 100).toFixed(2)}%`;
+  if (nA < min || nB < min || successA + successB < minSuccesses) {
+    return {
+      ...base,
+      status: "insufficient_data",
+      explanation: `Insufficient data: ${nA} and ${nB} visits (each variant needs ${min}) and ${successA + successB} conversions (needs ${minSuccesses} in total). No conclusion can be drawn yet.`,
+    };
+  }
+  const test = twoProportionZTest(successA, nA, successB, nB);
+  if (!test) return { ...base, status: "insufficient_data", explanation: "Insufficient data to run a significance test." };
+  const lift = meanB === 0 ? undefined : ((meanA - meanB) / meanB) * 100;
+  const sig = test.pValue < SIGNIFICANCE;
+  return {
+    ...base,
+    status: sig ? "significant" : "no_significant_difference",
+    pValue: test.pValue,
+    liftPct: lift,
+    explanation: sig
+      ? `Variant A converted ${pct(meanA)} (${successA}/${nA}) and B ${pct(meanB)} (${successB}/${nB}); two-proportion z-test p=${test.pValue.toFixed(4)} (< ${SIGNIFICANCE}).`
+      : `No significant difference: A ${pct(meanA)} (${successA}/${nA}) vs B ${pct(meanB)} (${successB}/${nB}); two-proportion z-test p=${test.pValue.toFixed(4)} (needs < ${SIGNIFICANCE}). The gap may be chance.`,
+  };
+}

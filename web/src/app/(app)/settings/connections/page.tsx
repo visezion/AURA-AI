@@ -8,6 +8,8 @@ import { connectors } from "@/db/schema";
 import { requireSession } from "@/server/auth";
 import { CONNECTOR_SPECS, FORM_KINDS } from "@/lib/connector-specs";
 import { CONNECTOR_CATALOG } from "@/server/connectors/registry";
+import { STATE_TONE, accountState, connectorMatrix, lastRealSuccessByChannel } from "@/server/autonomy/connector-status";
+import { Pill } from "@/components/cc";
 import { redirectUriFor } from "@/server/oauth";
 import { MastodonForm, SmtpForm, SpecForm } from "./ConnectForms";
 import { connectSpec, deleteConnector, reconnectOAuth, retestConnector } from "./actions";
@@ -27,6 +29,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const db = await getDb();
   const rows = await db.select().from(connectors).where(eq(connectors.organizationId, s.organization.id)).orderBy(asc(connectors.id));
+  const [matrix, real] = await Promise.all([connectorMatrix(db, s.organization.id), lastRealSuccessByChannel(db, s.organization.id)]);
+  const matrixOf = new Map(matrix.map((m) => [m.channel, m]));
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
@@ -35,7 +39,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const origin127 = local ? `http://127.0.0.1${port ? `:${port}` : ""}` : origin;
   const stepsFor = (kind: (typeof FORM_KINDS)[number]) =>
     (CONNECTOR_SPECS[kind]?.steps ?? []).map((t) =>
-      t.replace("{redirect}", redirectUriFor("linkedin", origin)).replace("{redirect127}", redirectUriFor("x", origin127)),
+      t.replace("{redirect}", redirectUriFor("linkedin", origin)).replace("{redirect127}", redirectUriFor("x", origin127))
+        .replace("{redirectTiktok}", redirectUriFor("tiktok", origin)),
     );
   const oauthMsg = typeof sp.message === "string" ? sp.message : null;
 
@@ -59,6 +64,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                 <li key={c.channel} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
                   <span className="w-32 font-medium">{c.label}</span>
                   <span className="min-w-0 flex-1 text-stone-600 dark:text-stone-300">{c.note}</span>
+                  {matrixOf.get(c.channel) && <Pill tone={STATE_TONE[matrixOf.get(c.channel)!.state]}>{matrixOf.get(c.channel)!.state}</Pill>}
                   {c.support === "manual" ? (
                     <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">Manual publishing</span>
                   ) : (
@@ -86,7 +92,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 font-medium">
-                        {r.name} <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${st.className}`}>{st.label}</span>
+                        {r.name} <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${st.className}`}>{st.label}</span>{" "}
+                        <Pill tone={STATE_TONE[accountState(r, real).state]}>{accountState(r, real).state}</Pill>
                       </p>
                       <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
                         {r.accountLabel && <>Account {r.accountLabel} · </>}
@@ -94,7 +101,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                       </p>
                       {r.lastError && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{r.lastError}</p>}
                     </div>
-                    {(r.kind === "linkedin" || r.kind === "x") && (
+                    {(r.kind === "linkedin" || r.kind === "x" || r.kind === "tiktok") && (
                       <form action={reconnectOAuth.bind(null, r.id)}>
                         <SubmitButton className={btnGhost} pendingText="Opening…">
                           Reconnect

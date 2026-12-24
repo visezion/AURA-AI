@@ -14,7 +14,7 @@ let close: () => Promise<void>;
 
 vi.mock("@/db", async (orig) => {
   const actual = await orig<typeof import("@/db")>();
-  return { ...actual, getDb: async () => db };
+  return { ...actual, getDb: async () => db, getSystemDb: async () => db };
 });
 
 beforeAll(async () => {

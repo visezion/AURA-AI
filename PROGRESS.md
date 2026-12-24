@@ -1,6 +1,6 @@
 # AURA AI — progress
 
-Last updated: 2026-12-24 (all seven growth-platform phases). The app lives in [`web/`](web/). Rollback point before this work: tag `checkpoint-simple-app`.
+Last updated: 2026-12-24 (Phase 8: customer acquisition and production deployment). The app lives in [`web/`](web/). Rollback point before this work: tag `checkpoint-simple-app`.
 
 ## Status by roadmap phase
 
@@ -74,6 +74,24 @@ Five more parallel agents; details in [`web/docs/GROWTH_PLATFORM.md`](web/docs/G
 - **Live:** product intelligence produced 3 evidence-linked suggestions ($0.0015); experiment review ran (no design at autonomy level 3, as intended); conversions API rejects calls without a key (401); all new pages render with the CSP active.
 - **Not done:** Docker images not built (no Docker here); PostgreSQL row-level security not enabled (app-level isolation, tested).
 
+## Phase 8: customer acquisition and production deployment (2026-12-24, night)
+
+Eight parallel agents plus a TikTok agent on a shared foundation (migration 0005, decision log, policy authorization engine). Details: [`web/docs/MAILBRIDGE_VALIDATION.md`](web/docs/MAILBRIDGE_VALIDATION.md), [`web/docs/PRODUCTION_READINESS.md`](web/docs/PRODUCTION_READINESS.md), [`web/docs/DEPLOY.md`](web/docs/DEPLOY.md), [`web/docs/TENANCY.md`](web/docs/TENANCY.md), [`web/docs/SDK.md`](web/docs/SDK.md), [`web/docs/CREATIVE.md`](web/docs/CREATIVE.md).
+
+- **New pages:** Publishing Studio, SEO Intelligence Center, Customer Acquisition Center, Customer Journey, Creative Studio, Decision Timeline, Policies, System Health Center (extended), active sessions (Settings › Account).
+- **Content/SEO engine:** articles, tutorials, FAQs, comparison/alternative pages (only with quoted competitor facts), landing pages; every page passes fact, originality (8-word shingles ≤ 15%), quality and compliance checks before it can be approved; JSON-LD without ratings; internal links; freshness and broken-link maintenance; publishing to the AURA-hosted site, WordPress, GitHub (contents API), signed webhook or static HTML/tar; Google Search Console connector (OAuth).
+- **Public site** `/p/<product>/<page>`: safe Markdown, canonical/OG tags, sitemaps, robots.txt, cookieless visit counting, landing-page A/B variants, sign-ups linked to the page.
+- **Acquisition:** business discovery from Wikidata, GitHub, collected evidence and robots-aware company sites (role addresses only); 9-criterion qualification; outreach readiness gate (sender, postal address, legal checklist, SPF/DKIM/DMARC, public unsubscribe URL); suppression lists, daily limits, max 2 steps, one-click unsubscribe; IMAP inbox classification. **Outreach is off** until the owner completes the gate.
+- **Journey/revenue:** `/api/v1/events` (batches, HMAC-signed webhooks), `/api/v1/collect` (publishable keys), browser snippet and Node SDK, verified vs attributed revenue, funnel with "not enough data" rules, CAC labelled "operating cost only", data retention per org; experiments with baseline, success criteria, budget (0 in zero-budget mode) and continue/modify/stop recommendations.
+- **Autonomy:** policy engine with owner overrides and locked hard rules; level 5 creates campaigns, publishes verified pages, pauses ineffective campaigns (only with enough data); every decision recorded; emergency stop cancels queued and running jobs. Organization stays at **level 3**.
+- **Creative Studio:** brand settings; OG/square/story/banner images; SVG infographics; FFmpeg explainer videos with SRT/VTT subtitles; public `/media` route.
+- **Connectors:** GitHub, webhook, IMAP, Search Console, **TikTok** (official Content Posting API: inbox upload by default; direct post private until TikTok's audit); honest status matrix (live / tested / awaiting configuration / draft only / credentials expired / unsupported).
+- **Security:** PostgreSQL row-level security (migration 0006, role `aura_app`, fail-closed tenant setting) enabled with `AURA_RLS=on`; tenant context per request and per job; session rotation, idle timeout, session list/revoke; tests can no longer open the real database.
+- **Ops:** production compose (db, web, worker, Caddy, backup service, resource limits, FFmpeg, shared data volume, Docker secrets), `/api/health` with worker/queue checks, token-protected `/api/metrics`, deploy script, rollback by image tag, `pnpm audit` (no known vulnerabilities) in CI, Dependabot.
+- **Checks:** `tsc` clean · `vitest` **541 passed, 1 skipped** (35 files) · `eslint` 0 errors · `pnpm build` passed · e2e **18/18**.
+- **Live (local):** 5 MailBridge pages written; 2 passed every check and were published on the AURA-hosted site (render verified, JSON-LD, sitemap); 3 held as drafts by the strict fact check; creative kit generated (4 images, 2 infographics, 1 video with subtitles); business discovery returned low-scored universities with "no evidence of need" stated. AI cost ≈ $0.08.
+- **Incident:** a unit-test run opened the real dev database while the dev server had it open and corrupted its checkpoint. Recovered by pointing the control file at the last valid checkpoint (all 41 tables read back intact; at most ~1 hour of autopilot activity lost). Guard added: tests now refuse to open the real database.
+
 ## Architecture (short)
 
 - `src/app` UI and server actions · `src/server/auth*` identity · `src/server/ai` providers + budget gateway · `src/server/jobs` durable queue + worker · `src/server/agents` the five agents, orchestrator, publishing executor · `src/server/policy.ts` deterministic rules · `src/server/connectors` Mastodon, SMTP · `src/db` schema, migrations, seed.
@@ -84,7 +102,7 @@ Five more parallel agents; details in [`web/docs/GROWTH_PLATFORM.md`](web/docs/G
 
 - **Custom PostgreSQL queue instead of pg-boss**: works identically on embedded PGlite (dev/tests) and PostgreSQL, keeps one dependency fewer, gives full control over leases and reconciliation.
 - **Direct HTTPS calls to providers instead of SDKs**: one adapter interface, consistent timeouts/retries/usage accounting.
-- **App-level tenant isolation** (every query filtered by organization, tested) rather than PostgreSQL row-level security for now. RLS is a planned hardening step.
+- **Tenant isolation in two layers:** every query is filtered by organization (tested), and PostgreSQL row-level security (Phase 8, `AURA_RLS=on`) enforces it in the database. Dev (PGlite) uses the app layer only.
 - **Default mode is safe testing** and the default AI budget is $0 (only free providers are used).
 - **Paid models without configured prices are never called** — cost must be controllable.
 - Mastodon chosen as the first live connector: official API, free, no app review.
@@ -93,14 +111,15 @@ Five more parallel agents; details in [`web/docs/GROWTH_PLATFORM.md`](web/docs/G
 
 1. A public address for AURA (server + `AURA_PUBLIC_URL`) so click tracking, the landing page, sign-ups and real emails (unsubscribe link) can work. Until then AURA must run on this PC for scheduled posts to go out.
 2. Confirmed product facts: pricing, audiences and websites for MailBridge, DMS and SENTRY-AI are marked **unknown**.
-3. A server with Docker to build and run the production images.
+3. A server with Docker to build and run the production images (Docker is not installed on this PC).
+4. Decisions: autonomy level 5, outreach readiness (sender identity, postal address, legal checklist), and the MailBridge naming question (see MAILBRIDGE_VALIDATION.md).
+5. Optional research keys in `web/.env.local`: Bluesky app password, Reddit app, Product Hunt token (Reddit and Product Hunt restrict commercial use).
 
 ## Known limitations
 
 - Live AI calls are verified with Anthropic (Haiku 5.5). Mastodon publishing is verified live. SMTP is verified for credentials only; real emails are blocked until AURA has a public address.
 - X, LinkedIn, Facebook, Instagram and YouTube are **manual publishing** (honestly labelled); their APIs need paid access or platform review.
 - Live research uses Hacker News, Stack Exchange, GitHub and Mastodon without keys. Bluesky search needs credentials; Product Hunt and Reddit need tokens and permission under their API terms; unauthenticated GitHub search is rate limited (set `GITHUB_TOKEN`).
-- Experiments lab, product intelligence and revenue attribution are planned (Phases 5–6), not built.
 - Prospect discovery suggests organisation types only; it never invents contacts.
 - No two-factor sign-in yet; no billing (intentionally).
 - Template-only mode produces few distinct posts (duplicates are discarded); an AI model gives full variety.
@@ -111,4 +130,4 @@ Five more parallel agents; details in [`web/docs/GROWTH_PLATFORM.md`](web/docs/G
 1. Connect a free local Ollama model or an API key; run a cycle with AI and review quality.
 2. Connect Mastodon; switch one product to assisted mode; approve the first real post.
 3. Build and run the Docker deployment on the Ubuntu server; restore drill for backups.
-4. Add PostgreSQL row-level security (two-factor sign-in and the Playwright e2e suite are done).
+4. Run `scripts/verify-rls.sql` against the production PostgreSQL after the first deploy.

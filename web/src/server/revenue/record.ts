@@ -18,6 +18,10 @@ export type RecordInput = {
   utm?: { source?: string; medium?: string; campaign?: string; content?: string };
   note?: string;
   createdBy?: string;
+  /** AURA-hosted page the conversion came from (landing/article). */
+  pageId?: number | null;
+  /** True only when AURA verified an HMAC signature on the event. */
+  signed?: boolean;
 };
 
 const CODE_RE = /^[0-9A-Za-z]{4,32}$/;
@@ -92,6 +96,8 @@ export async function recordConversion(db: Db, input: RecordInput): Promise<{ id
       utmContent: stored(input.utm?.content, "utm_content"),
       note: clip(input.note, 500),
       createdBy: clip(input.createdBy, 254),
+      pageId: input.pageId ?? null,
+      signed: input.signed ?? false,
     })
     .onConflictDoNothing()
     .returning({ id: conversions.id });

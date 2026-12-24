@@ -284,6 +284,7 @@ export const CHANNEL_RULES: Record<string, { maxLength: number; dailyLimit: numb
   facebook: { maxLength: 5000, dailyLimit: 3 },
   mastodon: { maxLength: 500, dailyLimit: 6 },
   bluesky: { maxLength: 300, dailyLimit: 6 },
+  tiktok: { maxLength: 2200, dailyLimit: 3 },
   email: { maxLength: 20000, dailyLimit: 1 },
   blog: { maxLength: 40000, dailyLimit: 2 },
 };

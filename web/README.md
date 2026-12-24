@@ -33,12 +33,11 @@ pnpm e2e            # Playwright end-to-end suite (own server on port 3100, inst
 ## Deploy on Ubuntu with Docker Compose
 
 ```bash
-cp .env.example .env     # set POSTGRES_PASSWORD, AURA_SECRET_KEY, AURA_DOMAIN, AURA_PUBLIC_URL
-docker compose up -d --build
-docker compose logs web | grep -A2 "first-time setup"
+./scripts/deploy.sh --domain aura.example.com   # generates secrets, builds, starts, waits for health, prints the setup token
+# or by hand: cp .env.example .env; docker compose up -d --build; docker compose logs web | grep -A2 "first-time setup"
 ```
 
-This starts PostgreSQL, the web app, a separate worker and Caddy (automatic HTTPS). Optional free local AI: `docker compose --profile local-ai up -d`, then add an Ollama provider at `http://ollama:11434`.
+This starts PostgreSQL, the web app, a separate worker, Caddy (automatic HTTPS) and a daily backup service. Upgrades, rollback, secrets files, monitoring (`/api/health`, `/api/metrics`) and recovery behaviour: [`docs/DEPLOY.md`](docs/DEPLOY.md). Optional free local AI: `docker compose --profile local-ai up -d`, then add an Ollama provider at `http://ollama:11434`.
 
 Configuration: every environment variable is listed in `.env.example`. Backups, restore drill, upgrades, secret rotation, monitoring and incident steps: [`docs/OPERATIONS.md`](docs/OPERATIONS.md) (`scripts/backup.sh`, `scripts/restore.sh`).
 

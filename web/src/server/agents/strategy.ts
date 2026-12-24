@@ -49,9 +49,9 @@ export async function usableChannels(db: Db, organizationId: number): Promise<Us
   return out;
 }
 
-/** Channels used for social posts: connected automated ones first (weighted), then manual defaults. */
+/** Channels used for social posts (TikTok is video-only, so it never gets automatic text posts): connected automated ones first (weighted), then manual defaults. */
 export function postChannelPool(usable: UsableChannel[]): Channel[] {
-  const automated = usable.filter((u) => u.automated && u.channel !== "email").map((u) => u.channel);
+  const automated = usable.filter((u) => u.automated && u.channel !== "email" && u.channel !== "tiktok").map((u) => u.channel);
   if (automated.length) return [...automated, ...automated, "linkedin", "x"];
   return ["x", "linkedin"];
 }

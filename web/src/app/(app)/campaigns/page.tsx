@@ -28,10 +28,11 @@ export const dynamic = "force-dynamic";
 const GROUPS: { status: CampaignStatus; title: string; empty: string }[] = [
   { status: "active", title: "Active", empty: "No campaigns running right now." },
   { status: "planned", title: "Planned", empty: "Nothing planned yet." },
+  { status: "paused", title: "Paused", empty: "No paused campaigns." },
   { status: "done", title: "Done", empty: "No finished campaigns yet." },
 ];
 
-const STATUS_LABEL: Record<CampaignStatus, string> = { planned: "Planned", active: "Active", done: "Done" };
+const STATUS_LABEL: Record<CampaignStatus, string> = { planned: "Planned", active: "Active", paused: "Paused", done: "Done" };
 
 export default async function CampaignsPage() {
   const s = await requireSession();

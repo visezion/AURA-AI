@@ -4,11 +4,12 @@ import Link from "next/link";
 import { Pill, rowCls, tableCls, tableWrap, td, th } from "@/components/cc";
 import { Card, CardTitle, Empty, PageHeader, btnSecondary, formatDateTime, input } from "@/components/ui";
 import { getDb } from "@/db";
-import { conversions, products } from "@/db/schema";
+import { conversions, organizations, products } from "@/db/schema";
 import { requireSession } from "@/server/auth";
 import { hasRole } from "@/server/auth-core";
 import { revenueReport, type AttributionRow } from "@/server/revenue/attribution";
 import { ManualForm } from "./ManualForm";
+import { RetentionForm } from "./RetentionForm";
 
 export const metadata: Metadata = { title: "Revenue Intelligence" };
 export const dynamic = "force-dynamic";
@@ -84,15 +85,20 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   const recent = await db.select().from(conversions).where(and(...where)).orderBy(desc(conversions.occurredAt)).limit(25);
   const nameOf = new Map(productList.map((p) => [p.id, p.name]));
   const isAdmin = hasRole(s.role, "admin");
+  const isOwner = hasRole(s.role, "owner");
+  const [orgRow] = await db.select({ retentionDays: organizations.retentionDays }).from(organizations).where(eq(organizations.id, o));
+  const retentionDays = orgRow?.retentionDays ?? 400;
+  const countOf = (kind: string) => report.totals.filter((t) => t.kind === kind).reduce((a, t) => a + t.count, 0);
   const currencies = [...new Set(report.totals.map((t) => t.currency))];
 
   return (
     <>
       <PageHeader
         title="Revenue Intelligence"
-        subtitle="Real recorded conversions and revenue only. Nothing here is estimated. Attribution is last-touch: each conversion is credited to the tracked link or UTM it carried."
+        subtitle="Real recorded conversions and revenue only; nothing is generated. Verified revenue comes from your own server. Attribution to AURA activity is last-touch and an estimate."
         action={
           <div className="flex gap-2">
+            <Link href="/journey" className={btnSecondary}>Customer journey</Link>
             {isAdmin && <Link href="/settings/api-keys" className={btnSecondary}>API keys</Link>}
           </div>
         }
@@ -128,6 +134,38 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
               purchases and other events, create an API key (Settings, API keys) and POST to /api/v1/conversions from your
               product (see docs/REVENUE_API.md), or add one by hand below.
             </Empty>
+          </Card>
+        )}
+
+        {report.verification.length > 0 && (
+          <Card>
+            <CardTitle>Verified revenue versus attributed (estimated)</CardTitle>
+            <div className={tableWrap}>
+              <table className={tableCls}>
+                <thead>
+                  <tr>
+                    {["Currency", "Verified revenue (your server, API key)", "of which signed (HMAC verified)", "Manual entries (not verified)", "Attributed to AURA activity (last-touch, estimated)"].map((h) => (
+                      <th key={h} className={th}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className={rowCls}>
+                  {report.verification.map((v) => (
+                    <tr key={v.currency}>
+                      <td className={td}>{v.currency}</td>
+                      <td className={td}><Pill tone="green">Verified</Pill> {money(v.verifiedMicros, v.currency)}</td>
+                      <td className={td}>{money(v.signedMicros, v.currency)}</td>
+                      <td className={td}>{money(v.manualMicros, v.currency)}</td>
+                      <td className={td}><Pill tone="amber">Estimated</Pill> {money(v.attributedMicros, v.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
+              Verified means your product reported it with an API key (signed events were also checked against your signing secret). Attribution credits the last tracked link or UTM an event carried; it shows what
+              AURA activity was present, not that it caused the sale. Downloads: {countOf("download")} · Trials: {countOf("trial")} · Activations: {countOf("activation")} · Cancellations: {countOf("cancellation")} · Renewals: {countOf("renewal")}.
+            </p>
           </Card>
         )}
 
@@ -236,8 +274,15 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
             <ManualForm products={productList} />
           </Card>
         )}
+        <Card>
+          <CardTitle>Data retention</CardTitle>
+          <p className="mb-3 text-sm text-stone-600 dark:text-stone-300">
+            Data kept for <strong>{retentionDays} days</strong>: conversions, traffic counters, research evidence and inbound mail older than that are deleted by the daily maintenance run.
+          </p>
+          {isOwner ? <RetentionForm days={retentionDays} /> : <p className="text-xs text-stone-500">Only an owner can change this.</p>}
+        </Card>
         <p className="text-xs text-stone-500 dark:text-stone-400">
-          Send events from your product with POST /api/v1/conversions. Request format: docs/REVENUE_API.md.
+          Send events from your product with POST /api/v1/events (or /api/v1/conversions). Request format: docs/REVENUE_API.md and docs/SDK.md.
         </p>
       </div>
     </>

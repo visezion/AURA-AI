@@ -20,9 +20,10 @@ export default defineConfig({
   },
   webServer: {
     command: "node scripts/e2e-server.mjs",
-    url: `http://localhost:${port}/api/health`,
+    // Waiting on /login (not /api/health) makes the cold dev server compile the page bundle before the first test.
+    url: `http://localhost:${port}/login`,
     reuseExistingServer: false,
-    timeout: 240_000,
+    timeout: 600_000,
     stdout: "pipe",
     stderr: "pipe",
     env: { E2E_PORT: String(port) },

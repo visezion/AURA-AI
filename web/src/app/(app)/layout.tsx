@@ -30,6 +30,13 @@ import {
   KeyRound,
   Lightbulb,
   Wallet,
+  SearchCheck,
+  Globe,
+  Palette,
+  Handshake,
+  Route,
+  History,
+  ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -59,6 +66,7 @@ const NAV: NavGroup[] = [
       { href: "/competitors", label: "Competitors", icon: Swords },
       { href: "/opportunities", label: "Opportunities", icon: Target },
       { href: "/product-intel", label: "Product Intelligence", icon: Lightbulb },
+      { href: "/seo", label: "SEO Intelligence", icon: SearchCheck },
       { href: "/knowledge", label: "Knowledge", icon: BookOpen },
     ],
   },
@@ -70,6 +78,8 @@ const NAV: NavGroup[] = [
       { href: "/experiments", label: "Experiments", icon: FlaskConical },
       { href: "/campaigns", label: "Campaigns", icon: Megaphone },
       { href: "/content", label: "Content", icon: PenLine },
+      { href: "/publishing", label: "Publishing Studio", icon: Globe },
+      { href: "/creative", label: "Creative Studio", icon: Palette },
       { href: "/calendar", label: "Calendar", icon: CalendarDays },
     ],
   },
@@ -78,10 +88,13 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/department", label: "AI Department", icon: Network },
       { href: "/agents", label: "Agent runs", icon: Bot },
+      { href: "/acquisition", label: "Customer Acquisition", icon: Handshake },
       { href: "/pipeline", label: "Pipeline", icon: Kanban },
       { href: "/leads", label: "Leads", icon: Users },
       { href: "/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/journey", label: "Customer Journey", icon: Route },
       { href: "/revenue", label: "Revenue", icon: Wallet },
+      { href: "/decisions", label: "Decision Timeline", icon: History },
     ],
   },
   {
@@ -92,9 +105,10 @@ const NAV: NavGroup[] = [
       { href: "/settings/research", label: "Research sources", icon: Search },
       { href: "/settings/api-keys", label: "API keys", icon: KeyRound },
       { href: "/settings/organization", label: "Organization", icon: Building2 },
+      { href: "/settings/policies", label: "Policies", icon: ShieldCheck },
       { href: "/costs", label: "Costs", icon: Coins },
       { href: "/audit", label: "Audit", icon: ScrollText },
-      { href: "/health", label: "Health", icon: HeartPulse },
+      { href: "/health", label: "System Health", icon: HeartPulse },
     ],
   },
 ];

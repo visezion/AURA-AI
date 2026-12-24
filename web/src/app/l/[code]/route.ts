@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { getDb, query } from "@/db";
+import { getSystemDb, query } from "@/db";
 import { applyUtm, buildUtm } from "@/server/revenue/utm";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: Request, ctx: { params: Promise<{ code: string }> }): Promise<Response> {
   const { code } = await ctx.params;
   if (!/^[0-9A-Za-z]{4,32}$/.test(code)) return new Response("Link not found.", { status: 404 });
-  const db = await getDb();
+  const db = await getSystemDb();
   const rows = await query<{
     target_url: string;
     organization_id: number;

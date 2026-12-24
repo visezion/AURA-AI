@@ -4,11 +4,12 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { CONVERSION_KINDS, products } from "@/db/schema";
+import { CONVERSION_KINDS, organizations, products } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { requireSession } from "@/server/auth";
 import { randomToken } from "@/server/crypto";
 import { recordConversion } from "@/server/revenue/record";
+import { RETENTION_MAX_DAYS, RETENTION_MIN_DAYS } from "@/server/revenue/retention";
 
 export type ManualState = { ok: boolean; message: string } | null;
 
@@ -64,4 +65,21 @@ export async function recordManualConversion(_prev: ManualState, formData: FormD
   });
   revalidatePath("/revenue");
   return { ok: true, message: "Recorded." };
+}
+
+export async function setRetentionAction(_prev: ManualState, formData: FormData): Promise<ManualState> {
+  const s = await requireSession("owner");
+  const days = Number(formData.get("days"));
+  if (!Number.isInteger(days) || days < RETENTION_MIN_DAYS || days > RETENTION_MAX_DAYS) {
+    return { ok: false, message: `Choose a whole number of days from ${RETENTION_MIN_DAYS} to ${RETENTION_MAX_DAYS}.` };
+  }
+  const db = await getDb();
+  const [before] = await db.select({ d: organizations.retentionDays }).from(organizations).where(eq(organizations.id, s.organization.id));
+  await db.update(organizations).set({ retentionDays: days }).where(eq(organizations.id, s.organization.id));
+  await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "retention.updated", `organization:${s.organization.id}`, {
+    from: before?.d,
+    to: days,
+  });
+  revalidatePath("/revenue");
+  return { ok: true, message: `Saved. Data older than ${days} days is deleted by the daily maintenance run.` };
 }

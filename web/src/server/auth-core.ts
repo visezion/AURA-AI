@@ -1,12 +1,17 @@
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, ne, sql } from "drizzle-orm";
 import { query, type Db } from "@/db";
+import { runAsSystem } from "@/db/tenant";
 import { appSettings, memberships, organizations, sessions, users, type Role } from "@/db/schema";
 import { audit } from "./audit";
 import { decryptSecret, encryptSecret, hashPassword, randomToken, sha256, verifyPassword } from "./crypto";
 import { rateLimit } from "./rate-limit";
 import { generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, otpauthUri, verifyTotpOnce } from "./totp";
 
+/** Absolute lifetime of a session, from sign-in. */
 export const SESSION_DAYS = 14;
+/** A session unused for this long is dead (sliding window, capped by the absolute lifetime). */
+export const SESSION_IDLE_DAYS = 7;
+const TOUCH_AFTER_MS = 60 * 60_000;
 export const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 const LOCK_AFTER = 8;
 const LOCK_MINUTES = 15;
@@ -25,7 +30,7 @@ export function validatePasswordStrength(password: string): string | null {
   return null;
 }
 
-export async function userCount(db: Db): Promise<number> {
+async function userCountImpl(db: Db): Promise<number> {
   const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(users);
   return row.n;
 }
@@ -34,7 +39,7 @@ export async function userCount(db: Db): Promise<number> {
  * One-time setup token that must be presented to create the first owner. It is printed to the
  * server log on start-up (or taken from AURA_SETUP_TOKEN) so a stranger cannot claim a fresh install.
  */
-export async function ensureSetupToken(db: Db): Promise<string | null> {
+async function ensureSetupTokenImpl(db: Db): Promise<string | null> {
   if ((await userCount(db)) > 0) return null;
   const token = process.env.AURA_SETUP_TOKEN || randomToken(18);
   await db
@@ -44,13 +49,13 @@ export async function ensureSetupToken(db: Db): Promise<string | null> {
   return token;
 }
 
-export async function checkSetupToken(db: Db, token: string): Promise<boolean> {
+async function checkSetupTokenImpl(db: Db, token: string): Promise<boolean> {
   const [row] = await db.select().from(appSettings).where(eq(appSettings.key, "setup_token_hash"));
   return Boolean(row && token && row.value === sha256(token.trim()));
 }
 
 /** Creates the first owner. Existing (pre-login) data belongs to the default organization, which they own. */
-export async function createFirstOwner(
+async function createFirstOwnerImpl(
   db: Db,
   input: { email: string; name: string; password: string; organizationName: string },
 ): Promise<{ userId: number; organizationId: number }> {
@@ -77,7 +82,7 @@ export async function createFirstOwner(
 /** `mfaUserId` is set when the password was right but a second factor is still required (no session exists yet). */
 export type LoginResult = { ok: true; token: string } | { ok: false; error: string; mfaUserId?: number };
 
-export async function login(
+async function loginImpl(
   db: Db,
   emailRaw: string,
   password: string,
@@ -126,7 +131,7 @@ async function createSessionFor(
     id: sha256(token),
     userId: user.id,
     organizationId: membership.organizationId,
-    expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000),
+    expiresAt: new Date(Date.now() + SESSION_IDLE_DAYS * 86_400_000),
     userAgent: meta.userAgent.slice(0, 300),
   });
   await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, user.id));
@@ -171,7 +176,7 @@ async function checkSecondFactor(db: Db, user: typeof users.$inferSelect, code: 
  * Second step of sign-in. Attempts are rate limited per account and per address, and wrong codes count
  * toward the same lockout as wrong passwords. Creates the session only when the code is valid.
  */
-export async function verifySecondFactor(
+async function verifySecondFactorImpl(
   db: Db,
   userId: number,
   codeRaw: string,
@@ -251,9 +256,10 @@ export async function disableTotp(
   return { ok: true };
 }
 
-export async function validateSession(db: Db, token: string | undefined): Promise<SessionContext | null> {
+async function validateSessionImpl(db: Db, token: string | undefined): Promise<SessionContext | null> {
   if (!token || token.length > 200) return null;
   const id = sha256(token);
+  const now = new Date();
   const [row] = await db
     .select({ session: sessions, user: users, organization: organizations, role: memberships.role })
     .from(sessions)
@@ -263,8 +269,22 @@ export async function validateSession(db: Db, token: string | undefined): Promis
       memberships,
       and(eq(memberships.userId, sessions.userId), eq(memberships.organizationId, sessions.organizationId)),
     )
-    .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())));
+    // expiresAt is the idle deadline (slides on use); createdAt + SESSION_DAYS is the absolute limit.
+    .where(and(eq(sessions.id, id), gt(sessions.expiresAt, now)));
   if (!row) return null;
+  const absoluteEnd = row.session.createdAt.getTime() + SESSION_DAYS * 86_400_000;
+  if (absoluteEnd <= now.getTime()) {
+    await db.delete(sessions).where(eq(sessions.id, id));
+    return null;
+  }
+  const idleMs = SESSION_IDLE_DAYS * 86_400_000;
+  // Refresh the idle window at most hourly to avoid a write on every request.
+  if (row.session.expiresAt.getTime() - now.getTime() < idleMs - TOUCH_AFTER_MS) {
+    await db
+      .update(sessions)
+      .set({ expiresAt: new Date(Math.min(now.getTime() + idleMs, absoluteEnd)) })
+      .where(eq(sessions.id, id));
+  }
   return {
     user: { id: row.user.id, email: row.user.email, name: row.user.name },
     organization: row.organization,
@@ -273,12 +293,12 @@ export async function validateSession(db: Db, token: string | undefined): Promis
   };
 }
 
-export async function destroySession(db: Db, token: string | undefined): Promise<void> {
+async function destroySessionImpl(db: Db, token: string | undefined): Promise<void> {
   if (!token) return;
   await db.delete(sessions).where(eq(sessions.id, sha256(token)));
 }
 
-export async function purgeExpiredSessions(db: Db): Promise<number> {
+async function purgeExpiredSessionsImpl(db: Db): Promise<number> {
   const rows = await query<{ id: string }>(db, sql`delete from sessions where expires_at < now() returning id`);
   return rows.length;
 }
@@ -286,3 +306,57 @@ export async function purgeExpiredSessions(db: Db): Promise<number> {
 export function hasRole(role: Role, minimum: Role): boolean {
   return ROLE_RANK[role] >= ROLE_RANK[minimum];
 }
+
+export type SessionInfo = { id: string; userAgent: string; createdAt: Date; lastSeenAt: Date; expiresAt: Date; current: boolean };
+
+/** The user's active sessions across organizations (system context: a user may be signed in to several). */
+export async function listSessions(db: Db, userId: number, currentSessionId: string): Promise<SessionInfo[]> {
+  return runAsSystem(async () => {
+    const rows = await db
+      .select()
+      .from(sessions)
+      .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date())))
+      .orderBy(sql`${sessions.createdAt} desc`);
+    const idleMs = SESSION_IDLE_DAYS * 86_400_000;
+    return rows.map((r) => ({
+      id: r.id,
+      userAgent: r.userAgent,
+      createdAt: r.createdAt,
+      // The idle deadline slides with use, so last seen = deadline - idle window (never before creation).
+      lastSeenAt: new Date(Math.max(r.createdAt.getTime(), r.expiresAt.getTime() - idleMs)),
+      expiresAt: r.expiresAt,
+      current: r.id === currentSessionId,
+    }));
+  });
+}
+
+/** Revokes one of the user's own sessions (never someone else's). Returns whether one was removed. */
+export async function revokeSession(db: Db, userId: number, sessionId: string): Promise<boolean> {
+  return runAsSystem(async () => {
+    const rows = await db.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.id, sessionId))).returning({ id: sessions.id });
+    return rows.length > 0;
+  });
+}
+
+/** Signs the user out everywhere except the current session. Returns how many were revoked. */
+export async function revokeOtherSessions(db: Db, userId: number, keepSessionId: string): Promise<number> {
+  return runAsSystem(async () => {
+    const rows = await db
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId)))
+      .returning({ id: sessions.id });
+    return rows.length;
+  });
+}
+
+// Entry points that run before a tenant is known (sign-in, setup, session lookup) or across organizations
+// execute in system context, so they work with row-level security on.
+export const userCount = (db: Db) => runAsSystem(() => userCountImpl(db));
+export const ensureSetupToken = (db: Db) => runAsSystem(() => ensureSetupTokenImpl(db));
+export const checkSetupToken = (db: Db, token: string) => runAsSystem(() => checkSetupTokenImpl(db, token));
+export const createFirstOwner = (...a: Parameters<typeof createFirstOwnerImpl>) => runAsSystem(() => createFirstOwnerImpl(...a));
+export const login = (...a: Parameters<typeof loginImpl>) => runAsSystem(() => loginImpl(...a));
+export const verifySecondFactor = (...a: Parameters<typeof verifySecondFactorImpl>) => runAsSystem(() => verifySecondFactorImpl(...a));
+export const validateSession = (db: Db, token: string | undefined) => runAsSystem(() => validateSessionImpl(db, token));
+export const destroySession = (db: Db, token: string | undefined) => runAsSystem(() => destroySessionImpl(db, token));
+export const purgeExpiredSessions = (db: Db) => runAsSystem(() => purgeExpiredSessionsImpl(db));

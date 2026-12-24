@@ -1,9 +1,21 @@
+/** A video file for video-only channels (TikTok). Read in byte ranges so large files are never held whole in memory. */
+export type PublishMedia = {
+  assetId: number;
+  mime: string;
+  size: number;
+  durationMs?: number | null;
+  /** Bytes [start, end) of the file. */
+  read(start: number, end: number): Promise<Uint8Array>;
+};
+
 export type PublishInput = {
   text: string;
   idempotencyKey: string;
   visibility?: "public" | "unlisted";
   /** Title for long-form channels (blogs); taken from a leading "# heading" when missing. */
   title?: string;
+  /** Video to upload (video-only channels). */
+  media?: PublishMedia;
 };
 export type PublishResult = { externalId: string; url: string };
 export type ConnectorCapabilities = { publish: boolean; metrics: boolean; email: boolean };

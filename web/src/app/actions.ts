@@ -4,8 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getDb } from "@/db";
-import { CHANNELS, OBJECTIVE_METRICS, campaigns, leads, objectives, posts, products } from "@/db/schema";
+import { getDb, getSystemDb } from "@/db";
+import { CHANNELS, OBJECTIVE_METRICS, campaigns, conversions, leads, objectives, pages, posts, products } from "@/db/schema";
 import { ANGLES, generatePost } from "@/lib/generate";
 import { recordDaily } from "@/server/analytics";
 import { audit } from "@/server/audit";
@@ -340,6 +340,8 @@ export async function signup(slug: string, _prev: SignupState, formData: FormDat
       name: str(120).default(""),
       consent: z.literal("on", { error: "Please tick the box to agree to be contacted" }),
       website: z.string().max(0).optional(), // honeypot: real people leave it empty
+      // Hosted page the form was on (re-validated against the database below; the variant is read from the page row).
+      page_id: z.coerce.number().int().positive().optional().catch(undefined),
       // Attribution carried from the landing URL (tracked-link code and UTM labels only).
       aura_ref: z.string().trim().regex(/^[0-9A-Za-z]{4,32}$/).optional().catch(undefined),
       utm_source: z.string().trim().max(120).optional().catch(undefined),
@@ -357,7 +359,7 @@ export async function signup(slug: string, _prev: SignupState, formData: FormDat
     };
   }
 
-  const db = await getDb();
+  const db = await getSystemDb();
   const meta = await requestMeta();
   if (!(await rateLimit(db, `signup:ip:${meta.ip}`, 10, 10 * 60))) {
     return { ok: false, message: "Too many sign-ups from your network. Please try again in a few minutes." };
@@ -367,6 +369,15 @@ export async function signup(slug: string, _prev: SignupState, formData: FormDat
     .from(products)
     .where(eq(products.slug, slug));
   if (!product) return { ok: false, message: "This page no longer exists." };
+  let pageRef: { id: number; variantKey: string } | null = null;
+  if (parsed.data.page_id) {
+    const [pg] = await db
+      .select({ id: pages.id, variantKey: pages.variantKey })
+      .from(pages)
+      .where(and(eq(pages.id, parsed.data.page_id), eq(pages.productId, product.id), eq(pages.status, "published")));
+    if (!pg) return { ok: false, message: "This page is no longer available." };
+    pageRef = pg;
+  }
   const inserted = await db
     .insert(leads)
     .values({
@@ -395,7 +406,16 @@ export async function signup(slug: string, _prev: SignupState, formData: FormDat
         utmCampaign: parsed.data.utm_campaign,
         utmContent: parsed.data.utm_content,
       },
-    }).catch(() => {});
+    })
+      .then(async (conv) => {
+        // Link the conversion to the hosted page (and variant, via the note: conversions has no variant column).
+        if (!pageRef || conv.duplicate) return;
+        await db
+          .update(conversions)
+          .set({ pageId: pageRef.id, note: pageRef.variantKey ? `variant:${pageRef.variantKey}` : "" })
+          .where(eq(conversions.id, conv.id));
+      })
+      .catch(() => {});
   }
   revalidatePath("/leads");
   revalidatePath("/");

@@ -36,6 +36,20 @@
       "when": 1798112465319,
       "tag": "0004_revenue_product_security",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798116826899,
+      "tag": "0005_phase8_acquisition",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798117324847,
+      "tag": "0006_rls",
+      "breakpoints": true
     }
   ]
 }

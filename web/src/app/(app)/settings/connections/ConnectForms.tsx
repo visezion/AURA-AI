@@ -69,6 +69,15 @@ export function SpecForm({ spec, steps, action }: { spec: ConnectorSpec; steps: 
             <label htmlFor={id(f.name)} className={label}>
               {f.label}
             </label>
+            {f.type === "select" ? (
+              <select id={id(f.name)} name={f.name} defaultValue={f.defaultValue} className={input}>
+                {f.options?.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
             <input
               id={id(f.name)}
               name={f.name}
@@ -80,6 +89,8 @@ export function SpecForm({ spec, steps, action }: { spec: ConnectorSpec; steps: 
               min={f.type === "number" ? 0 : undefined}
               className={input}
             />
+            )}
+            {f.help && <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">{f.help}</p>}
           </div>
         ),
       )}

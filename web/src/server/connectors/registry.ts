@@ -10,14 +10,22 @@ import { createBlueskyConnector } from "./bluesky";
 import { createLinkedInConnector } from "./linkedin";
 import { createFacebookConnector } from "./facebook";
 import { createXConnector } from "./x";
+import { createTikTokConnector } from "./tiktok";
 import { createDevtoConnector } from "./devto";
 import { createWordPressConnector } from "./wordpress";
+import { createGithubConnector, type GithubConnector } from "./github";
+import { createWebhookConnector, type WebhookConnector } from "./webhook";
+import { createSearchConsoleConnector, type SearchConsoleConnector } from "./search-console";
 import type { HealthResult, PersistSecrets, PublishingConnector } from "./types";
 
 export type LoadedConnector = {
   row: Connector;
   publishing?: PublishingConnector;
   smtp?: ReturnType<typeof createSmtpConnector>;
+  /** Website publishing and search-performance clients. */
+  github?: GithubConnector;
+  webhook?: WebhookConnector;
+  searchConsole?: SearchConsoleConnector;
 };
 
 type Settings = { config: Record<string, unknown>; secrets: Record<string, string>; persist: PersistSecrets };
@@ -50,6 +58,16 @@ const FACTORIES: Partial<Record<ConnectorKind, (x: Settings) => PublishingConnec
           persist,
         })
       : undefined,
+  tiktok: ({ config, secrets, persist }) =>
+    secrets.accessToken && secrets.clientSecret && config.clientId
+      ? createTikTokConnector({
+          clientKey: s(config.clientId),
+          secrets: { clientSecret: secrets.clientSecret, accessToken: secrets.accessToken, refreshToken: secrets.refreshToken, expiresAt: secrets.expiresAt, refreshExpiresAt: secrets.refreshExpiresAt },
+          mode: config.postingMode === "direct" ? "direct" : "inbox",
+          audited: config.audited === true,
+          persist,
+        })
+      : undefined,
   devto: ({ config, secrets }) =>
     secrets.apiKey ? createDevtoConnector({ apiKey: secrets.apiKey, tags: s(config.tags), canonicalBase: s(config.canonicalBase) }) : undefined,
   wordpress: ({ config, secrets }) =>
@@ -65,6 +83,7 @@ export const CHANNEL_KINDS: Record<Channel, ConnectorKind[]> = {
   linkedin: ["linkedin"],
   facebook: ["facebook"],
   x: ["x"],
+  tiktok: ["tiktok"],
   blog: ["devto", "wordpress"],
   email: ["smtp"],
   instagram: [],
@@ -73,7 +92,7 @@ export const CHANNEL_KINDS: Record<Channel, ConnectorKind[]> = {
 /** Channels that AURA can publish to by itself once a connector is operational. */
 export const API_CHANNELS: Channel[] = (Object.keys(CHANNEL_KINDS) as Channel[]).filter((c) => c !== "email" && CHANNEL_KINDS[c].length > 0);
 
-function readSecrets(row: Connector): Record<string, string> {
+export function readSecrets(row: Connector): Record<string, string> {
   if (!row.encryptedSecret) return {};
   try {
     const parsed: unknown = JSON.parse(decryptSecret(row.encryptedSecret));
@@ -107,14 +126,42 @@ export async function loadConnector(db: Db, organizationId: number, connectorId:
       }),
     };
   }
-  const factory = FACTORIES[row.kind];
-  if (!factory) return { row };
   const persist: PersistSecrets = async (next) => {
     await db
       .update(connectors)
       .set({ encryptedSecret: encryptSecret(JSON.stringify({ ...secrets, ...next })) })
       .where(and(eq(connectors.id, row.id), eq(connectors.organizationId, organizationId)));
   };
+  // Kinds that have their own client instead of a social-publishing one. Bad settings leave the row unconfigured, never throw.
+  try {
+    if (row.kind === "github") {
+      if (!cfg.repo || !secrets.token) return { row };
+      return { row, github: createGithubConnector({ token: secrets.token, repo: s(cfg.repo), branch: s(cfg.branch), pathPrefix: s(cfg.pathPrefix) }) };
+    }
+    if (row.kind === "webhook") {
+      if (!cfg.url || !secrets.secret) return { row };
+      return { row, webhook: createWebhookConnector({ url: s(cfg.url), secret: secrets.secret }) };
+    }
+    if (row.kind === "search_console") {
+      if (!cfg.siteUrl || !cfg.clientId || !secrets.clientSecret || !(secrets.accessToken || secrets.refreshToken)) return { row };
+      return {
+        row,
+        searchConsole: createSearchConsoleConnector({
+          clientId: s(cfg.clientId),
+          clientSecret: secrets.clientSecret,
+          accessToken: secrets.accessToken,
+          refreshToken: secrets.refreshToken,
+          expiresAt: secrets.expiresAt,
+          siteUrl: s(cfg.siteUrl),
+          persist,
+        }),
+      };
+    }
+  } catch {
+    return { row };
+  }
+  const factory = FACTORIES[row.kind];
+  if (!factory) return { row };
   try {
     return { row, publishing: factory({ config: cfg, secrets, persist }) };
   } catch {
@@ -129,7 +176,17 @@ export async function checkConnector(db: Db, organizationId: number, connectorId
   try {
     if (loaded.publishing) result = await loaded.publishing.check();
     else if (loaded.smtp) result = await loaded.smtp.check();
-    else result = { ok: false, status: "not_configured", error: "Connector is not fully configured." };
+    else if (loaded.github) result = await loaded.github.check();
+    else if (loaded.webhook) result = await loaded.webhook.check();
+    else if (loaded.searchConsole) result = await loaded.searchConsole.check();
+    else if (loaded.row.kind === "imap") {
+      // The IMAP client lives in the inbox sync, which tests the login when it runs.
+      const c = loaded.row.config;
+      result =
+        c.host && readSecrets(loaded.row).password
+          ? { ok: true, status: "operational", accountLabel: `${s(c.user)}@${s(c.host)} (configured; tested by the inbox sync)` }
+          : { ok: false, status: "not_configured", error: "Enter the server, user name and password." };
+    } else result = { ok: false, status: "not_configured", error: "Connector is not fully configured." };
   } catch (err) {
     result = { ok: false, status: "error", error: err instanceof Error ? err.message : "Check failed" };
   }
@@ -177,6 +234,7 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
   supported("linkedin", "LinkedIn"),
   supported("facebook", "Facebook"),
   supported("x", "X"),
+  supported("tiktok", "TikTok"),
   supported("blog", "Blog"),
   supported("email", "Email (SMTP)"),
   {
@@ -186,5 +244,5 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     kinds: [],
     note: "Manual publishing — Instagram only accepts posts with an image or video at a public address; AURA writes text and has no public address yet",
   },
-  { channel: "youtube", label: "YouTube", support: "manual", kinds: [], note: "Manual publishing — YouTube only accepts video uploads; AURA does not make videos" },
+  { channel: "youtube", label: "YouTube", support: "manual", kinds: [], note: "Manual publishing — YouTube is not connected; AURA drafts the text and a person uploads the videos made in Creative Studio" },
 ];

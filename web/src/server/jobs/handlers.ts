@@ -7,6 +7,7 @@ import { executeAction, publishDue } from "../agents/publishing";
 import { runFollowUps } from "../agents/sales";
 import { runIntelTask } from "../intel/run";
 import { growthAutopilot } from "../agents/autopilot";
+import { sendDueOutreach } from "../acquisition/send";
 import { INTEL_TASKS } from "../intel/tasks";
 import { PermanentError, type JobHandler } from "./worker";
 
@@ -34,6 +35,8 @@ export const handlers: Record<string, JobHandler> = {
   "performance.collect": ({ db }) => collectMetrics(db),
   maintenance: ({ db }) => maintenance(db),
   "growth.autopilot": ({ db }) => growthAutopilot(db),
+  // Compliant B2B outreach: sends only approved/allowed messages for orgs whose readiness gate passes (no-op otherwise).
+  "outreach.send": ({ db }) => sendDueOutreach(db),
   "cycle.start": ({ db, job }) => startCycle(db, parse(StartPayload, job.payload, job.kind)),
   "cycle.stage": ({ db, job, signal }) => {
     const p = parse(StagePayload, job.payload, job.kind);

@@ -5,6 +5,7 @@ node_modules
 *.log
 .env*
 !.env.example
+secrets
 .aura-e2e-run
 e2e
 test-results

@@ -165,3 +165,11 @@ Remaining limits (honest):
 - Bluesky search needs credentials; Product Hunt and Reddit need tokens and permission under their terms;
   unauthenticated GitHub search is rate limited.
 - Strategy-level revenue attribution only works for posts inside experiments (posts carry no strategy link).
+
+## 7. Phase 8: acquisition, publishing and production (2026-12-24)
+
+- Tasks added to `intel.run`: `content`, `landing`, `site_maintenance` (seo/content agents), `business_discovery`, `outreach`, `inbox` (sales/outreach), `assets` (creative), `campaign_review` (orchestrator). Autopilot cadences: site maintenance and campaign review daily, inbox hourly, outreach daily, content/assets/discovery weekly, landing every 14 days. Recurring job `outreach.send` every 15 minutes (no-op until readiness passes).
+- Every autonomous action goes through `authorize(db, org, category)` (`src/server/autonomy/authorize.ts`) and is written to `decisions` (`recordDecision`); see /decisions and /settings/policies.
+- Pages are published only after `verifyPage` passes (facts, originality, quality, compliance) and policy allows or a person approves (`publishPage`).
+- Public routes use `getSystemDb()` so PostgreSQL row-level security (`AURA_RLS=on`) keeps working for unauthenticated pages; signed-in requests run in their organization's context.
+- Reports: `MAILBRIDGE_VALIDATION.md`, `PRODUCTION_READINESS.md`.

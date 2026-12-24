@@ -1,12 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Callout, Pill, parseId, pillLink, type Tone } from "@/components/cc";
+import { Callout, Pill, parseId, pillLink, usd, type Tone } from "@/components/cc";
 import { SubmitButton } from "@/components/client";
 import { Card, CardTitle, Empty, PageHeader, btnDanger, btnPrimary, btnSecondary, formatDate, input, label } from "@/components/ui";
 import { getDb } from "@/db";
 import { CHANNELS, experiments, organizations, products, type Experiment } from "@/db/schema";
-import { EXPERIMENT_METRICS, planOf, variantsOf, DEFAULT_DURATION_DAYS, type VariantDef } from "@/server/agents/experiments";
+import { EXPERIMENT_KINDS, POST_METRICS, planOf, variantsOf, DEFAULT_DURATION_DAYS, isPageKind, type VariantDef } from "@/server/agents/experiments";
 import { requireSession } from "@/server/auth";
 import { hasRole } from "@/server/auth-core";
 import { autonomyLabel, autonomyOf, canRunExperiments } from "@/server/policy";
@@ -36,13 +36,22 @@ function describeFilter(f: VariantDef["filter"]): string {
   return parts.join(", ") || "no filter";
 }
 
+function BaselineLine({ e }: { e: Experiment }) {
+  const b = e.baseline as { available?: boolean; value?: number; unit?: string; n?: number; reason?: string; windowDays?: number };
+  if (b.available === undefined) return null;
+  if (!b.available) return <p className="text-xs text-stone-500">Baseline: {b.reason ?? "no baseline: not enough data"} (have {b.n ?? 0}, need {(b as { needed?: number }).needed ?? "more"}).</p>;
+  const v = typeof b.value === "number" ? (String(b.unit).includes("per visit") || String(b.unit).includes("per sent") ? `${(b.value * 100).toFixed(2)}%` : b.value.toFixed(2)) : "n/a";
+  return <p className="text-xs text-stone-500">Baseline (last {b.windowDays ?? 28} days, measured before start): {v} {b.unit}, n={b.n}.</p>;
+}
+
 function ResultBlock({ e }: { e: Experiment }) {
   const r = e.result as Record<string, unknown>;
   if (r.status === undefined) return <p className="text-sm text-stone-500">No measurement yet. Reviews run with each cycle or via &ldquo;Review now&rdquo;.</p>;
   const st = String(r.status);
   const statusLabel = st === "insufficient_data" ? "Insufficient data" : st === "no_significant_difference" ? "No significant difference" : "Significant difference";
   const tone: Tone = st === "significant" ? "green" : "amber";
-  const num = (v: unknown) => (typeof v === "number" ? v.toFixed(2) : "n/a");
+  const isRate = r.unit === "rate";
+  const num = (v: unknown) => (typeof v === "number" ? (isRate ? `${(v * 100).toFixed(2)}%` : v.toFixed(2)) : "n/a");
   return (
     <div className="space-y-1 text-sm">
       <p className="flex flex-wrap items-center gap-2">
@@ -53,6 +62,11 @@ function ResultBlock({ e }: { e: Experiment }) {
         Mean A {num(r.meanA)} (n={String(r.nA)}) · Mean B {num(r.meanB)} (n={String(r.nB)}) · p-value {typeof r.pValue === "number" ? r.pValue.toFixed(4) : "not computed"}
       </p>
       {typeof r.explanation === "string" && <p className="text-stone-600 dark:text-stone-400">{r.explanation}</p>}
+      {typeof r.recommendationEvidence === "string" && r.recommendationEvidence && (
+        <p className="text-stone-700 dark:text-stone-300">
+          Recommendation: <strong>{e.recommendation || "none yet"}</strong>. {r.recommendationEvidence}
+        </p>
+      )}
       {Number(r.ambiguousPosts) > 0 && <p className="text-xs text-stone-500">{String(r.ambiguousPosts)} post(s) matched both variants and were left out.</p>}
     </div>
   );
@@ -139,11 +153,16 @@ export default async function ExperimentsPage({ searchParams }: { searchParams: 
                   <div>
                     <h2 className="text-base font-semibold">{e.hypothesis}</h2>
                     <p className="mt-1 text-xs text-stone-500">
-                      Metric: {e.metric} · at least {e.minSamplePerVariant} measured posts per variant ·{" "}
+                      {e.kind} experiment · metric: {e.metric} · at least {e.minSamplePerVariant} {isPageKind(e.kind) ? "visits" : e.kind === "outreach" ? "sent messages" : "measured posts"} per variant ·{" "}
                       {e.startAt ? `${formatDate(e.startAt)} to ${formatDate(e.endAt)}` : `${days} days once started`}
                     </p>
                   </div>
                   <Pill tone={STATUS_TONE[e.status]}>{e.status}</Pill>
+                </div>
+                <div className="mt-2 space-y-1">
+                  {e.successCriteria && <p className="text-xs text-stone-500">Success criteria: {e.successCriteria}</p>}
+                  <p className="text-xs text-stone-500">Budget: {e.budgetMicros > 0 ? usd(e.budgetMicros) : "$0 (zero-budget)"}</p>
+                  <BaselineLine e={e} />
                 </div>
                 <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                   {vs.map((v) => (
@@ -151,7 +170,11 @@ export default async function ExperimentsPage({ searchParams }: { searchParams: 
                       <p className="font-medium">{v.key}</p>
                       {v.description && <p className="text-stone-600 dark:text-stone-400">{v.description}</p>}
                       <p className="mt-1 text-xs text-stone-500">
-                        Filter: {describeFilter(v.filter)} · {v.postIds?.length ?? 0} assigned post(s)
+                        {v.pageId
+                          ? `Landing page #${v.pageId}`
+                          : v.subject !== undefined || v.messageIds
+                            ? `Outreach subject starts with: ${v.subject || "(ids)"}`
+                            : `Filter: ${describeFilter(v.filter)} · ${v.postIds?.length ?? 0} assigned post(s)`}
                       </p>
                     </li>
                   ))}
@@ -187,20 +210,38 @@ export default async function ExperimentsPage({ searchParams }: { searchParams: 
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="ex-m" className={label}>Metric</label>
+                  <label htmlFor="ex-k" className={label}>Kind</label>
+                  <select id="ex-k" name="kind" className={input} defaultValue="post">
+                    {EXPERIMENT_KINDS.map((k) => (
+                      <option key={k} value={k}>{k}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-stone-500">landing, cta and positioning copy the published landing page into an unpublished variant that must pass verification. Outreach is measured by replies only. Metric and variant filters below apply to post, channel, schedule and segment.</p>
+                </div>
+                <div>
+                  <label htmlFor="ex-m" className={label}>Metric (post-based kinds)</label>
                   <select id="ex-m" name="metric" className={input} defaultValue="engagement">
-                    {EXPERIMENT_METRICS.map((m) => (
+                    {POST_METRICS.map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="ex-s" className={label}>Min. posts per variant</label>
-                  <input id="ex-s" name="minSample" type="number" min={3} max={100} defaultValue={5} className={input} />
+                  <label htmlFor="ex-s" className={label}>Min. per variant (posts, visits or messages)</label>
+                  <input id="ex-s" name="minSample" type="number" min={3} max={5000} placeholder="Default by kind" className={input} />
                 </div>
                 <div>
                   <label htmlFor="ex-d" className={label}>Duration (days)</label>
                   <input id="ex-d" name="durationDays" type="number" min={7} max={60} defaultValue={DEFAULT_DURATION_DAYS} className={input} />
+                </div>
+                <div>
+                  <label htmlFor="ex-sc" className={label}>Success criteria (optional)</label>
+                  <input id="ex-sc" name="successCriteria" maxLength={500} className={input} placeholder="Default: B higher than A with p < 0.05" />
+                </div>
+                <div>
+                  <label htmlFor="ex-b" className={label}>Budget (USD)</label>
+                  <input id="ex-b" name="budgetUsd" type="number" min={0} step="0.01" defaultValue={0} disabled={org.zeroBudget} className={input} />
+                  {org.zeroBudget && <p className="mt-1 text-xs text-stone-500">Zero-budget mode: experiments cost $0.</p>}
                 </div>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
@@ -214,6 +255,10 @@ export default async function ExperimentsPage({ searchParams }: { searchParams: 
                     <div>
                       <label htmlFor={`ex-${p}-desc`} className={label}>Description</label>
                       <input id={`ex-${p}-desc`} name={`${p}_description`} maxLength={200} className={input} />
+                    </div>
+                    <div>
+                      <label htmlFor={`ex-${p}-subject`} className={label}>Outreach: subject starts with</label>
+                      <input id={`ex-${p}-subject`} name={`${p}_subject`} maxLength={200} className={input} placeholder="Only for outreach experiments" />
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <div>

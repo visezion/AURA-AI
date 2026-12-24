@@ -20,6 +20,7 @@ import {
 import { requireSession } from "@/server/auth";
 import { audit } from "@/server/audit";
 import { decideAction } from "@/server/agents/framework";
+import { clearEmergencyStop, engageEmergencyStop } from "@/server/autonomy/emergency";
 import { cancelJob, cancelOrganizationJobs, enqueue, retryDeadJob } from "@/server/jobs/queue";
 
 function refresh() {
@@ -67,10 +68,7 @@ export async function stopAura(): Promise<void> {
 export async function emergencyStop(): Promise<void> {
   const { user, organization } = await requireSession("editor");
   const db = await getDb();
-  await db.update(organizations).set({ emergencyStop: true, paused: true }).where(eq(organizations.id, organization.id));
-  const cancelled = await cancelOrganizationJobs(db, organization.id);
-  await cancelRunningCycles(db, organization.id);
-  await audit(db, organization.id, who(user.id), "control.emergency_stop", `org:${organization.id}`, { cancelledJobs: cancelled });
+  await engageEmergencyStop(db, organization.id, { userId: user.id });
   refresh();
 }
 
@@ -78,10 +76,7 @@ export async function clearEmergency(formData: FormData): Promise<void> {
   const { user, organization } = await requireSession("owner");
   if (String(formData.get("confirm") ?? "").trim() !== "RESUME") throw new Error('Type RESUME to clear the emergency stop.');
   const db = await getDb();
-  await db.update(organizations).set({ emergencyStop: false }).where(eq(organizations.id, organization.id));
-  await audit(db, organization.id, who(user.id), "control.emergency_cleared", `org:${organization.id}`, {
-    note: "Agents stay paused until someone resumes them.",
-  });
+  await clearEmergencyStop(db, organization.id, user.id);
   refresh();
 }
 

@@ -5,7 +5,7 @@ import { getDb } from "@/db";
 import { sessions, users } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { revalidatePath } from "next/cache";
-import { beginTotpSetup, confirmTotpSetup, disableTotp, validatePasswordStrength } from "@/server/auth-core";
+import { beginTotpSetup, confirmTotpSetup, disableTotp, revokeOtherSessions, revokeSession, validatePasswordStrength } from "@/server/auth-core";
 import { requireSession } from "@/server/auth";
 import { hashPassword, verifyPassword } from "@/server/crypto";
 import { rateLimit } from "@/server/rate-limit";
@@ -70,4 +70,23 @@ export async function disableTwoFactor(_prev: TwoFactorState, formData: FormData
   if (!r.ok) return { ok: false, message: r.error };
   revalidatePath("/settings/account");
   return { ok: true, message: "Two-factor sign-in is off." };
+}
+
+/** Signs out every other device or browser; this session stays. */
+export async function signOutOtherSessions(): Promise<void> {
+  const s = await requireSession();
+  const db = await getDb();
+  const n = await revokeOtherSessions(db, s.user.id, s.sessionId);
+  await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "sessions.revoked_others", s.user.email, { count: n });
+  revalidatePath("/settings/account");
+}
+
+/** Revokes one of the user's own other sessions by id. */
+export async function revokeOneSession(sessionId: string): Promise<void> {
+  const s = await requireSession();
+  if (sessionId === s.sessionId) return;
+  const db = await getDb();
+  const ok = await revokeSession(db, s.user.id, sessionId);
+  if (ok) await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "session.revoked", s.user.email);
+  revalidatePath("/settings/account");
 }

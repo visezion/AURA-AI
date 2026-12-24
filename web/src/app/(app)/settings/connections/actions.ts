@@ -6,6 +6,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CONNECTOR_SPECS, FORM_KINDS } from "@/lib/connector-specs";
 import { exchangeForPageToken } from "@/server/connectors/facebook";
+import { tiktokScopes } from "@/server/connectors/tiktok";
 import { OAUTH_COOKIE, authorizeUrl, newPending, redirectUriFor, type OAuthKind } from "@/server/oauth";
 
 type FormKind = (typeof FORM_KINDS)[number];
@@ -109,6 +110,7 @@ function parseSpec(kind: FormKind, formData: FormData): { ok: true; value: Parse
     }
     const raw = String(formData.get(f.name) ?? "").trim() || f.defaultValue || "";
     if (f.required && !raw) return { ok: false, message: `Enter ${f.label.toLowerCase()}.` };
+    if (f.type === "select" && !f.options?.some((o) => o.value === raw)) return { ok: false, message: `Choose a value for ${f.label.toLowerCase()}.` };
     if (raw.length > (f.max ?? 500) && f.type !== "number") return { ok: false, message: `${f.label} is too long.` };
     if (f.type === "url" && raw && !/^https:\/\/[^\s]+$/i.test(raw)) return { ok: false, message: `${f.label} must start with https://` };
     if (f.type === "number") {
@@ -155,6 +157,7 @@ export async function connectSpec(kind: FormKind, _prev: ConnectState, formData:
   } else if (kind === "bluesky") name = `Bluesky (@${String(config.handle).replace(/^@/, "")})`;
   else if (kind === "wordpress") name = `WordPress (${new URL(String(config.siteUrl)).host})`;
   else if (kind === "devto") name = "DEV (dev.to)";
+  else if (kind === "tiktok" && config.postingMode !== "direct") config.postingMode = "inbox";
 
   const [row] = await db
     .insert(connectors)
@@ -163,15 +166,16 @@ export async function connectSpec(kind: FormKind, _prev: ConnectState, formData:
   await audit(db, s.organization.id, who(s), "connector.created", `connector:${row.id}`, { kind });
 
   if (spec.oauth) {
-    await beginOAuth(kind as OAuthKind, row.id, s.organization.id, String(config.clientId));
+    await beginOAuth(kind as OAuthKind, row.id, s.organization.id, String(config.clientId), config);
   }
   const result = await describe(s.organization.id, row.id);
   refresh();
   return result;
 }
 
-async function beginOAuth(kind: OAuthKind, connectorId: number, organizationId: number, clientId: string): Promise<never> {
-  const pending = newPending(kind, connectorId, organizationId, redirectUriFor(kind, await currentOrigin()));
+async function beginOAuth(kind: OAuthKind, connectorId: number, organizationId: number, clientId: string, config: Record<string, unknown> = {}): Promise<never> {
+  const scopes = kind === "tiktok" ? tiktokScopes(config.postingMode === "direct" ? "direct" : "inbox") : undefined;
+  const pending = newPending(kind, connectorId, organizationId, redirectUriFor(kind, await currentOrigin()), scopes);
   const store = await cookies();
   store.set(OAUTH_COOKIE, encryptSecret(JSON.stringify(pending)), {
     httpOnly: true,
@@ -188,8 +192,8 @@ export async function reconnectOAuth(id: number) {
   const s = await requireSession("admin");
   const db = await getDb();
   const [row] = await db.select().from(connectors).where(and(eq(connectors.id, id), eq(connectors.organizationId, s.organization.id)));
-  if (!row || (row.kind !== "linkedin" && row.kind !== "x")) return;
-  await beginOAuth(row.kind, row.id, s.organization.id, String(row.config.clientId ?? ""));
+  if (!row || (row.kind !== "linkedin" && row.kind !== "x" && row.kind !== "tiktok")) return;
+  await beginOAuth(row.kind, row.id, s.organization.id, String(row.config.clientId ?? ""), row.config);
 }
 
 export async function retestConnector(id: number) {

@@ -9,9 +9,23 @@ import path from "node:path";
  */
 let cachedKey: Buffer | null = null;
 
+/** Reads NAME, or the file named by NAME_FILE (Docker/Kubernetes secrets); the file wins. Trims whitespace. */
+export function readSecretEnv(name: string): string | undefined {
+  const file = process.env[`${name}_FILE`];
+  if (file) {
+    try {
+      const value = fs.readFileSync(file, "utf8").trim();
+      if (value) return value;
+    } catch (err) {
+      throw new Error(`${name}_FILE is set but ${file} cannot be read: ${(err as Error).message}`);
+    }
+  }
+  return process.env[name] || undefined;
+}
+
 function loadKey(): Buffer {
   if (cachedKey) return cachedKey;
-  let secret = process.env.AURA_SECRET_KEY;
+  let secret = readSecretEnv("AURA_SECRET_KEY");
   if (!secret) {
     if (process.env.NODE_ENV === "production" && process.env.AURA_ALLOW_DEV_SECRET !== "true") {
       throw new Error("AURA_SECRET_KEY is not set. Refusing to store or read credentials without it.");

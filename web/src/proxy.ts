@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PREFIXES = ["/login", "/setup", "/p/", "/l/", "/u/", "/api/health", "/api/v1/", "/api/unsubscribe/", "/_next/", "/favicon.ico"];
+const PUBLIC_PREFIXES = ["/login", "/setup", "/p/", "/l/", "/u/", "/api/health", "/api/v1/", "/api/unsubscribe/", "/_next/", "/favicon.ico",
+  // Phase 8 public surfaces: SEO files, generated media, business unsubscribe, token-protected metrics.
+  "/robots.txt", "/sitemap.xml", "/media/", "/b/", "/api/b/", "/api/metrics"];
 
 /** /api/v1/ authenticates with an API key inside the route, so it must not be redirected to the login page.
  * Fast redirect only. Real session validation happens server-side via requireSession(). */

@@ -16,6 +16,7 @@ const CHANNEL_NAMES: Record<string, string> = {
   instagram: "Instagram",
   facebook: "Facebook",
   mastodon: "Mastodon",
+  tiktok: "TikTok",
   email: "Email",
   blog: "Blog",
 };

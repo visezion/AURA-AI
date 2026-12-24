@@ -1,52 +1,45 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
-import { getDb } from "@/db";
-import { products } from "@/db/schema";
-import { headers } from "next/headers";
+import { getSystemDb } from "@/db";
 import { recordDaily } from "@/server/analytics";
+import { loadProduct, loadRelated, resolveHomeForRequest } from "@/server/site/pages";
+import { resolveTheme } from "@/server/site/theme";
+import PageView from "../_components/PageView";
+import { pageMetadata, pickAttribution, trackView, type SearchParams } from "../_components/site";
 import SignupForm from "./SignupForm";
 
+// Rendered per request so each visit is counted and landing-page variants can be chosen (no cookies, no ISR).
 export const dynamic = "force-dynamic";
-
-async function load(slug: string) {
-  const db = await getDb();
-  const [product] = await db.select().from(products).where(eq(products.slug, slug));
-  return product;
-}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const product = await load(slug);
+  const db = await getSystemDb();
+  const product = await loadProduct(db, slug);
   if (!product) return { title: "Not found" };
-  return { title: product.name, description: product.tagline || undefined };
+  const home = await resolveHomeForRequest(db, product, () => 0); // control copy for metadata
+  return pageMetadata(product, home?.page ?? null, `/p/${product.slug}`);
 }
 
-const ATTR_KEYS = ["aura_ref", "utm_source", "utm_medium", "utm_campaign", "utm_content"] as const;
-
-export default async function LandingPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function LandingPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<SearchParams> }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const attribution: Record<string, string> = {};
-  for (const k of ATTR_KEYS) {
-    const v = Array.isArray(sp[k]) ? sp[k][0] : sp[k];
-    if (v) attribution[k] = v.slice(0, 120);
-  }
-  const product = await load(slug);
+  const db = await getSystemDb();
+  const product = await loadProduct(db, slug);
   if (!product) notFound();
+  const attribution = pickAttribution(sp);
 
-  // Cookieless first-party count: one daily counter per product, no identifiers stored.
-  const purpose = (await headers()).get("purpose") ?? (await headers()).get("sec-purpose") ?? "";
-  if (!/prefetch/i.test(purpose)) {
-    await recordDaily(await getDb(), product.organizationId, product.id, "landing_views").catch(() => {});
+  const home = await resolveHomeForRequest(db, product);
+  if (home) {
+    const counted = await trackView(db, product, home.page, sp);
+    if (counted) await recordDaily(db, product.organizationId, product.id, "landing_views").catch(() => {});
+    const related = await loadRelated(db, home.page, product);
+    return <PageView product={product} page={home.page} theme={resolveTheme(product.brand)} related={related} attribution={attribution} />;
   }
+
+  // No published landing page: the original AURA landing page.
+  const counted = await trackView(db, product, null, sp);
+  if (counted) await recordDaily(db, product.organizationId, product.id, "landing_views").catch(() => {});
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">

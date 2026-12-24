@@ -30,6 +30,8 @@ const AGENT_HELP: Record<AgentKind, string> = {
   experiment: "Designs growth experiments and judges results.",
   product_intel: "Turns market evidence into product suggestions.",
   compliance: "Checks drafts for unsupported claims and policy risks.",
+  creative: "Writes captions, subtitles and copy for banners, diagrams and videos.",
+  outreach: "Qualifies businesses and writes personal, compliant business messages and replies.",
 };
 
 const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(micros % 10_000 === 0 ? 2 : 4)}`;

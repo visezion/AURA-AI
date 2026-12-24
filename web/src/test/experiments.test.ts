@@ -2,12 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { and, eq } from "drizzle-orm";
 import { createTestDb, makeOrg, makeProduct } from "./db";
 import type { Db } from "@/db";
-import { conversions, experiments, knowledge, organizations, posts, strategies, trackedLinks } from "@/db/schema";
+import { conversions, experiments, knowledge, organizations, pages, posts, strategies, trackedLinks, trafficDaily } from "@/db/schema";
 
 const m = vi.hoisted(() => ({ runAI: vi.fn() }));
 vi.mock("@/server/ai/gateway", async (orig) => ({ ...(await orig<typeof import("@/server/ai/gateway")>()), runAI: (...a: unknown[]) => m.runAI(...a) }));
 
-import { assignAndMeasure, runExperimentReview } from "@/server/agents/experiments";
+import { assignAndMeasure, computeBaseline, createExperimentRecord, recommendExperiment, reviewExperiment, runExperimentReview } from "@/server/agents/experiments";
 import { growthContext } from "@/server/intel/context";
 import { strategyProgress } from "@/server/kpi";
 import { compareVariants, normalCdf, regIncBeta, tTwoSidedP, twoProportionZTest, welchTTest } from "@/server/stats";
@@ -355,5 +355,153 @@ describe("strategyProgress", () => {
     const [k] = await strategyProgress(db, orgId, st!.id);
     expect(k!.actual).toBeNull();
     expect(k!.note).toMatch(/not started/i);
+  });
+});
+
+
+describe("experiment kinds, baseline and recommendation", () => {
+  const landingBlocks = [
+    { type: "hero", headline: "Old headline", subheadline: "Old sub" },
+    { type: "features", items: ["a"] },
+    { type: "cta", label: "Sign up" },
+  ];
+  async function publishedLanding(orgId: number, productId: number) {
+    const [pg] = await db
+      .insert(pages)
+      .values({ organizationId: orgId, productId, kind: "landing", slug: "home", title: "Home", blocks: landingBlocks, status: "published", publishedAt: ago(30), publishedUrl: "https://x/p/home" })
+      .returning();
+    return pg!;
+  }
+
+  it("creates an unpublished, unverified landing variant and a measured baseline", async () => {
+    const { orgId, productId } = await setup(4);
+    const control = await publishedLanding(orgId, productId);
+    await db.insert(trafficDaily).values({ organizationId: orgId, productId, day: ago(3).toISOString().slice(0, 10), path: "/home", pageId: control.id, visits: 100 });
+    for (let i = 0; i < 10; i++) await db.insert(conversions).values({ organizationId: orgId, productId, kind: "signup", source: "api", externalId: `s${i}`, pageId: control.id, occurredAt: ago(3) });
+    m.runAI.mockResolvedValue(aiOk({ blocks: [{ index: 0, fields: { headline: "New headline", bogus: "ignored" } }, { index: 2, fields: { label: "Start free" } }] }));
+    const res = await createExperimentRecord(db, { organizationId: orgId, productId, kind: "landing", hypothesis: "A clearer headline lifts sign-ups" });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const [exp] = await db.select().from(experiments).where(eq(experiments.id, res.id));
+    expect(exp!.status).toBe("planned");
+    expect(exp!.kind).toBe("landing");
+    expect(exp!.metric).toBe("signup_rate");
+    expect(exp!.budgetMicros).toBe(0);
+    expect(exp!.successCriteria).toContain("p < 0.05");
+    expect(exp!.baseline).toMatchObject({ available: true, value: 0.1, n: 100 });
+    const [variant] = await db.select().from(pages).where(eq(pages.id, res.variantPageId!));
+    expect(variant!.status).toBe("review");
+    expect(variant!.verification).toBeNull();
+    expect(variant!.publishedAt).toBeNull();
+    expect(variant!.publishedUrl).toBe("");
+    expect(variant!.experimentId).toBe(exp!.id);
+    expect(variant!.variantKey).not.toBe("");
+    expect(variant!.slug).toBe(control.slug);
+    expect(variant!.blocks[0]).toMatchObject({ type: "hero", headline: "New headline", subheadline: "Old sub" });
+    expect(variant!.blocks[0]).not.toHaveProperty("bogus");
+    expect(variant!.blocks[1]).toEqual(landingBlocks[1]);
+    expect(variant!.blocks[2]).toMatchObject({ label: "Start free" });
+    const [ctrl] = await db.select().from(pages).where(eq(pages.id, control.id));
+    expect(ctrl!.status).toBe("published");
+  });
+
+  it("creates nothing when no landing page is published or the AI fails", async () => {
+    const { orgId, productId } = await setup(4);
+    expect((await createExperimentRecord(db, { organizationId: orgId, productId, kind: "cta", hypothesis: "A bolder call to action" })).ok).toBe(false);
+    await publishedLanding(orgId, productId);
+    m.runAI.mockResolvedValue(aiOff);
+    const r = await createExperimentRecord(db, { organizationId: orgId, productId, kind: "cta", hypothesis: "A bolder call to action" });
+    expect(r.ok).toBe(false);
+    expect(await db.select().from(experiments).where(eq(experiments.productId, productId))).toHaveLength(0);
+    expect(await db.select().from(pages).where(eq(pages.productId, productId))).toHaveLength(1);
+  });
+
+  it("refuses budgets in zero-budget mode and reports missing baselines honestly", async () => {
+    const { orgId, productId } = await setup(4);
+    const bad = await createExperimentRecord(db, {
+      organizationId: orgId,
+      productId,
+      kind: "channel",
+      hypothesis: "Mastodon beats X for clicks",
+      budgetMicros: 5_000_000,
+      variants: [{ key: "A", description: "", filter: { channel: "x" } }, { key: "B", description: "", filter: { channel: "mastodon" } }],
+    });
+    expect(bad.ok).toBe(false);
+    const good = await createExperimentRecord(db, {
+      organizationId: orgId,
+      productId,
+      kind: "channel",
+      hypothesis: "Mastodon beats X for clicks",
+      metric: "clicks",
+      variants: [{ key: "A", description: "", filter: { channel: "x" } }, { key: "B", description: "", filter: { channel: "mastodon" } }],
+    });
+    expect(good.ok).toBe(true);
+    if (!good.ok) return;
+    const [exp] = await db.select().from(experiments).where(eq(experiments.id, good.id));
+    expect(exp!.baseline).toMatchObject({ available: false, reason: "no baseline: not enough data" });
+    await db.update(organizations).set({ zeroBudget: false }).where(eq(organizations.id, orgId));
+    const paid = await createExperimentRecord(db, { organizationId: orgId, productId, kind: "outreach", hypothesis: "Short subject lines get replies", budgetMicros: 1_000_000, variants: [{ key: "A", description: "", subject: "Quick" }, { key: "B", description: "", subject: "Hello" }] });
+    expect(paid.ok).toBe(true);
+    expect((await computeBaseline(db, { organizationId: orgId, productId, kind: "outreach", metric: "reply_rate" })).available).toBe(false);
+  });
+
+  it("recommends stop, continue or modify and never calls success without significance", () => {
+    const base = { meanA: 0.1, meanB: 0.1, nA: 200, nB: 200, over: false, elapsedFraction: 0.3, rate: true };
+    expect(recommendExperiment({ ...base, status: "insufficient_data", nA: 0, nB: 0, elapsedFraction: 0.6 }).recommendation).toBe("stop");
+    expect(recommendExperiment({ ...base, status: "insufficient_data", nA: 0, nB: 0, elapsedFraction: 0.2 }).recommendation).toBe("continue");
+    expect(recommendExperiment({ ...base, status: "insufficient_data", nA: 10, nB: 12 }).recommendation).toBe("continue");
+    expect(recommendExperiment({ ...base, status: "no_significant_difference" }).recommendation).toBe("continue");
+    expect(recommendExperiment({ ...base, status: "no_significant_difference", over: true, elapsedFraction: 1 }).recommendation).toBe("modify");
+    const loser = recommendExperiment({ ...base, status: "significant", meanB: 0.05 });
+    expect(loser.recommendation).toBe("stop");
+    expect(loser.evidence).toContain("significantly worse");
+    expect(recommendExperiment({ ...base, status: "significant", meanB: 0.2 }).evidence).toContain("significantly better");
+  });
+
+  it("measures landing variants by page and concludes only with significance after the period", async () => {
+    const { orgId, productId } = await setup(4);
+    const control = await publishedLanding(orgId, productId);
+    const [variant] = await db.insert(pages).values({ organizationId: orgId, productId, kind: "landing", slug: "home", title: "Home", variantKey: "exp9-b", blocks: [], status: "published" }).returning();
+    const [exp] = await db
+      .insert(experiments)
+      .values({
+        organizationId: orgId,
+        productId,
+        hypothesis: "Variant B converts better",
+        metric: "signup_rate",
+        kind: "landing",
+        minSamplePerVariant: 100,
+        variants: [{ key: "A", description: "", pageId: control.id }, { key: "B", description: "", pageId: variant!.id }] as never,
+        status: "running",
+        startAt: ago(10),
+        endAt: ago(1),
+      })
+      .returning();
+    const day = ago(5).toISOString().slice(0, 10);
+    await db.insert(trafficDaily).values([
+      { organizationId: orgId, productId, day, path: "/home", pageId: control.id, visits: 500 },
+      { organizationId: orgId, productId, day, path: "/home", pageId: variant!.id, variantKey: "exp9-b", visits: 500 },
+    ]);
+    const sign = async (pageId: number, n: number, tag: string) => {
+      for (let i = 0; i < n; i++) await db.insert(conversions).values({ organizationId: orgId, productId, kind: "signup", source: "api", externalId: `${tag}${i}`, pageId, note: `variant:${tag}`, occurredAt: ago(5) });
+    };
+    await sign(control.id, 20, "A");
+    await sign(variant!.id, 45, "B");
+    const out = await reviewExperiment(db, exp!, null);
+    expect(out!.status).toBe("concluded");
+    expect(out!.comparison.status).toBe("significant");
+    expect(out!.recommendation.recommendation).toBe("stop");
+    const [row] = await db.select().from(experiments).where(eq(experiments.id, exp!.id));
+    expect(row!.recommendation).toBe("stop");
+    expect((row!.result as { recommendationEvidence: string }).recommendationEvidence).toContain("significantly better");
+
+    // same experiment with near-identical rates stays inconclusive
+    const [exp2] = await db.insert(experiments).values({ organizationId: orgId, productId, hypothesis: "Variant B converts better again", metric: "signup_rate", kind: "landing", minSamplePerVariant: 100, variants: exp!.variants, status: "running", startAt: ago(10), endAt: ago(1) }).returning();
+    await db.delete(conversions).where(eq(conversions.organizationId, orgId));
+    await sign(control.id, 30, "A");
+    await sign(variant!.id, 31, "B");
+    const out2 = await reviewExperiment(db, exp2!, null);
+    expect(out2!.status).toBe("inconclusive");
+    expect(out2!.recommendation.recommendation).toBe("modify");
   });
 });

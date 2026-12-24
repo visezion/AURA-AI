@@ -3,7 +3,8 @@ import type { Db } from "@/db";
 import { actions, emailMessages, leads, organizations, posts, products } from "@/db/schema";
 import { audit } from "../audit";
 import { API_CHANNELS, channelConnector, loadConnector } from "../connectors/registry";
-import { ConnectorError } from "../connectors/types";
+import { loadVideoMedia, parsePostMedia } from "../connectors/media";
+import { ConnectorError, type PublishMedia } from "../connectors/types";
 import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, evaluatePublish, extractNumericClaims } from "../policy";
 import { proposeAction, verifiedFactText } from "./framework";
@@ -265,7 +266,17 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
     .set({ status: "publishing", publishAttempts: sql`${posts.publishAttempts} + 1` })
     .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
   try {
-    const result = await connector.publish({ text: post.body, idempotencyKey: `aura-post-${post.id}` }, signal);
+    // TikTok is video-only: the video comes from Creative Studio storage, referenced by [[video:<id>]] in the text or payload.assetId.
+    let text = post.body;
+    let media: PublishMedia | undefined;
+    if (post.channel === "tiktok") {
+      const parsed = parsePostMedia(post.body);
+      text = parsed.text;
+      const payloadAsset = Number((action.payload as { assetId?: unknown }).assetId);
+      const assetId = Number.isInteger(payloadAsset) && payloadAsset > 0 ? payloadAsset : parsed.assetId;
+      if (assetId) media = await loadVideoMedia(db, post.organizationId, assetId);
+    }
+    const result = await connector.publish({ text, idempotencyKey: `aura-post-${post.id}`, media }, signal);
     return await record(result, false);
   } catch (err) {
     const message = errMessage(err);

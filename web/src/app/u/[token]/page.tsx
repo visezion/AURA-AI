@@ -1,4 +1,4 @@
-import { getDb } from "@/db";
+import { getSystemDb } from "@/db";
 import { findLeadByToken } from "@/server/unsubscribe";
 import { unsubscribeAction } from "./actions";
 
@@ -21,7 +21,7 @@ export default async function UnsubscribePage({
 }) {
   const { token } = await params;
   const { done } = await searchParams;
-  const db = await getDb();
+  const db = await getSystemDb();
   const lead = await findLeadByToken(db, token);
 
   if (!lead) {

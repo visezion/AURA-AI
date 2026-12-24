@@ -19,7 +19,7 @@ import {
 /* Constants shared by the schema, services and UI                      */
 /* ------------------------------------------------------------------ */
 
-export const CHANNELS = ["x", "linkedin", "instagram", "facebook", "mastodon", "bluesky", "email", "blog"] as const;
+export const CHANNELS = ["x", "linkedin", "instagram", "facebook", "mastodon", "bluesky", "tiktok", "email", "blog"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 export const POST_STATUSES = [
@@ -33,7 +33,7 @@ export const POST_STATUSES = [
 ] as const;
 export type PostStatus = (typeof POST_STATUSES)[number];
 
-export const CAMPAIGN_STATUSES = ["planned", "active", "done"] as const;
+export const CAMPAIGN_STATUSES = ["planned", "active", "paused", "done"] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 
 /** manual: AI drafts, people act. assisted: AI prepares, people approve. autonomous: AI acts within policy.
@@ -61,6 +61,8 @@ export const AGENTS = [
   "experiment",
   "product_intel",
   "compliance",
+  "creative",
+  "outreach",
 ] as const;
 export type AgentKind = (typeof AGENTS)[number];
 
@@ -96,7 +98,7 @@ export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number];
 export const KNOWLEDGE_STATUSES = ["verified", "assumption", "recommendation", "unknown"] as const;
 export type KnowledgeStatus = (typeof KNOWLEDGE_STATUSES)[number];
 
-export const CONNECTOR_KINDS = ["mastodon", "smtp", "bluesky", "linkedin", "facebook", "x", "devto", "wordpress", "manual"] as const;
+export const CONNECTOR_KINDS = ["mastodon", "smtp", "bluesky", "linkedin", "facebook", "x", "tiktok", "devto", "wordpress", "github", "webhook", "imap", "search_console", "manual"] as const;
 export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -125,6 +127,13 @@ export const organizations = pgTable("organizations", {
   autonomyLevel: integer("autonomy_level").notNull().default(2),
   /** Zero-budget growth mode: no paid channels, paid tools or paid AI beyond the AI budget; free/organic first. */
   zeroBudget: boolean("zero_budget").notNull().default(true),
+  /** Days to keep conversions, traffic counters, evidence and inbound mail (maintenance purges older rows). */
+  retentionDays: integer("retention_days").notNull().default(400),
+  /** Outreach readiness: sender identity, postal address and the owner's legal confirmations. Disabled until complete. */
+  outreach: jsonb("outreach")
+    .$type<{ enabled?: boolean; senderName?: string; postalAddress?: string; confirmedAt?: string; confirmedBy?: number; dailyLimit?: number; blockedCountries?: string[] }>()
+    .notNull()
+    .default({}),
   /** Opportunity scoring weights (criterion → weight). Empty = defaults. */
   scoringWeights: jsonb("scoring_weights").$type<Record<string, number>>().notNull().default({}),
   createdAt: created(),
@@ -218,6 +227,8 @@ export const products = pgTable(
     postsPerCycle: integer("posts_per_cycle").notNull().default(5),
     /** Add utm_source/utm_medium/utm_campaign/utm_content (and aura_ref) to tracked-link redirects when missing. */
     appendUtm: boolean("append_utm").notNull().default(true),
+    /** Brand template for generated assets and pages. */
+    brand: jsonb("brand").$type<{ primary?: string; accent?: string; background?: string; font?: string; logoAssetId?: number }>().notNull().default({}),
     createdAt: created(),
   },
   (t) => [index("products_org_idx").on(t.organizationId)],
@@ -1017,6 +1028,12 @@ export const experiments = pgTable(
     /** [{ key, description, postIds? }] */
     variants: jsonb("variants").$type<{ key: string; description: string; postIds?: number[] }[]>().notNull().default([]),
     minSamplePerVariant: integer("min_sample_per_variant").notNull().default(3),
+    kind: text("kind").$type<"post" | "landing" | "cta" | "positioning" | "channel" | "schedule" | "outreach" | "segment">().notNull().default("post"),
+    baseline: jsonb("baseline").$type<Record<string, unknown>>().notNull().default({}),
+    successCriteria: text("success_criteria").notNull().default(""),
+    budgetMicros: bigint("budget_micros", { mode: "number" }).notNull().default(0),
+    /** continue | modify | stop — with the evidence behind it. */
+    recommendation: text("recommendation").notNull().default(""),
     startAt: ts("start_at"),
     endAt: ts("end_at"),
     status: text("status").$type<"planned" | "running" | "concluded" | "inconclusive" | "cancelled">().notNull().default("planned"),
@@ -1081,7 +1098,20 @@ export const productSuggestions = pgTable(
   (t) => [uniqueIndex("product_suggestions_dedupe_uq").on(t.organizationId, t.dedupeKey), index("product_suggestions_product_idx").on(t.productId, t.status)],
 );
 
-export const CONVERSION_KINDS = ["signup", "trial", "purchase", "subscription", "renewal", "refund", "custom"] as const;
+export const CONVERSION_KINDS = [
+  "visit",
+  "signup",
+  "download",
+  "trial",
+  "activation",
+  "purchase",
+  "subscription",
+  "payment",
+  "renewal",
+  "cancellation",
+  "refund",
+  "custom",
+] as const;
 export type ConversionKind = (typeof CONVERSION_KINDS)[number];
 
 /**
@@ -1116,6 +1146,9 @@ export const conversions = pgTable(
     utmCampaign: text("utm_campaign").notNull().default(""),
     utmContent: text("utm_content").notNull().default(""),
     strategyId: integer("strategy_id").references(() => strategies.id, { onDelete: "set null" }),
+    pageId: integer("page_id"),
+    /** true when the event came with a valid HMAC signature (verified by AURA), false for key-only or manual. */
+    signed: boolean("signed").notNull().default(false),
     note: text("note").notNull().default(""),
     createdBy: text("created_by").notNull().default(""),
     createdAt: created(),
@@ -1138,6 +1171,8 @@ export const apiKeys = pgTable(
     /** First characters of the key, shown so people can tell keys apart. */
     prefix: text("prefix").notNull(),
     keyHash: text("key_hash").notNull(),
+    /** HMAC-SHA256 signing secret for signed webhooks (encrypted with AURA_SECRET_KEY). */
+    signingSecret: text("signing_secret"),
     scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
     createdBy: integer("created_by"),
     lastUsedAt: ts("last_used_at"),
@@ -1150,6 +1185,337 @@ export const apiKeys = pgTable(
 export type ProductSuggestion = typeof productSuggestions.$inferSelect;
 export type Conversion = typeof conversions.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* Phase 8: publishing, acquisition, outreach, journey, decisions       */
+/* ------------------------------------------------------------------ */
+
+export const PAGE_KINDS = ["landing", "article", "faq", "comparison", "alternative", "tutorial", "docs"] as const;
+export type PageKind = (typeof PAGE_KINDS)[number];
+export const PAGE_STATUSES = ["draft", "review", "approved", "published", "archived", "rejected"] as const;
+export type PageStatus = (typeof PAGE_STATUSES)[number];
+export const PUBLISH_TARGETS = ["aura", "wordpress", "github", "webhook", "static"] as const;
+export type PublishTarget = (typeof PUBLISH_TARGETS)[number];
+
+/** Verification report attached to every generated page before it may be published. */
+export type PageVerification = {
+  passed: boolean;
+  checkedAt: string;
+  facts: { claim: string; status: "supported" | "unsupported" | "removed"; source?: string }[];
+  originality: { maxOverlapPct: number; against: string; passed: boolean };
+  quality: { words: number; headings: number; issues: string[]; passed: boolean };
+  compliance: { issues: string[]; passed: boolean };
+};
+
+/** Website content AURA writes: SEO articles, FAQs, comparisons, alternatives, tutorials, docs and landing pages. */
+export const pages = pgTable(
+  "pages",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<PageKind>().notNull(),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    metaDescription: text("meta_description").notNull().default(""),
+    /** Target search query / keyword. */
+    keyword: text("keyword").notNull().default(""),
+    /** Audience segment, industry or use case the page targets. */
+    segment: text("segment").notNull().default(""),
+    /** Markdown body (articles, docs) — landing pages use `blocks`. */
+    body: text("body").notNull().default(""),
+    /** Landing page sections: [{ type: "hero"|"problem"|"features"|"steps"|"faq"|"cta"|"comparison", ... }]. */
+    blocks: jsonb("blocks").$type<Record<string, unknown>[]>().notNull().default([]),
+    faq: jsonb("faq").$type<{ q: string; a: string }[]>().notNull().default([]),
+    jsonLd: jsonb("json_ld").$type<Record<string, unknown>[]>().notNull().default([]),
+    internalLinks: jsonb("internal_links").$type<{ pageId: number; anchor: string }[]>().notNull().default([]),
+    /** Findings / evidence / keyword ids the page is based on. */
+    sources: jsonb("sources").$type<{ type: string; id: number; url?: string }[]>().notNull().default([]),
+    verification: jsonb("verification").$type<PageVerification | null>(),
+    status: text("status").$type<PageStatus>().notNull().default("draft"),
+    target: text("target").$type<PublishTarget>().notNull().default("aura"),
+    connectorId: integer("connector_id"),
+    publishedUrl: text("published_url").notNull().default(""),
+    externalId: text("external_id").notNull().default(""),
+    publishedAt: ts("published_at"),
+    /** Freshness: re-verify after this date. */
+    freshUntil: ts("fresh_until"),
+    lastCheckedAt: ts("last_checked_at"),
+    /** Landing-page experiments: which experiment/variant this page belongs to. */
+    experimentId: integer("experiment_id"),
+    variantKey: text("variant_key").notNull().default(""),
+    version: integer("version").notNull().default(1),
+    createdBy: text("created_by").notNull().default(""),
+    agentRunId: integer("agent_run_id"),
+    createdAt: created(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("pages_product_slug_uq").on(t.productId, t.slug, t.variantKey), index("pages_org_status_idx").on(t.organizationId, t.status)],
+);
+
+/** Cookieless daily traffic counters (AURA-hosted pages and the tracking SDK). No IPs or visitor identifiers. */
+export const trafficDaily = pgTable(
+  "traffic_daily",
+  {
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    /** Page slug or path (max 200 chars). */
+    path: text("path").notNull().default(""),
+    pageId: integer("page_id").notNull().default(0),
+    variantKey: text("variant_key").notNull().default(""),
+    source: text("source").notNull().default(""),
+    medium: text("medium").notNull().default(""),
+    campaign: text("campaign").notNull().default(""),
+    /** Where the count came from: "aura" (hosted page) or "sdk" (the product's own site). */
+    origin: text("origin").$type<"aura" | "sdk">().notNull().default("aura"),
+    visits: integer("visits").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.productId, t.day, t.path, t.variantKey, t.source, t.medium, t.campaign, t.origin] }),
+    index("traffic_daily_org_idx").on(t.organizationId, t.day),
+  ],
+);
+
+/** Outbound links found in published pages and their last check. */
+export const linkChecks = pgTable(
+  "link_checks",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    status: integer("status").notNull().default(0),
+    ok: boolean("ok").notNull().default(false),
+    error: text("error").notNull().default(""),
+    checkedAt: ts("checked_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("link_checks_page_url_uq").on(t.pageId, t.url)],
+);
+
+/** Organisations discovered from public sources as possible customers or partners. Never personal data. */
+export const businesses = pgTable(
+  "businesses",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    website: text("website").notNull().default(""),
+    industry: text("industry").notNull().default(""),
+    country: text("country").notNull().default(""),
+    kind: text("kind").$type<"customer" | "partner" | "reseller" | "integrator">().notNull().default("customer"),
+    /** Why the product is relevant to them, in evidence terms. */
+    requirements: text("requirements").notNull().default(""),
+    evidence: jsonb("evidence").$type<{ url: string; quote: string; source: string; date?: string }[]>().notNull().default([]),
+    /** A public business contact channel (role address like info@ / sales@, or a contact-form URL) — never a person's address. */
+    contactChannel: text("contact_channel").notNull().default(""),
+    contactType: text("contact_type").$type<"none" | "role_email" | "contact_form" | "partner_program">().notNull().default("none"),
+    /** Qualification criterion → { value 0..100, reason }. */
+    qualification: jsonb("qualification").$type<Record<string, { value: number; reason: string }>>().notNull().default({}),
+    score: integer("score").notNull().default(0),
+    recommendedApproach: text("recommended_approach").notNull().default(""),
+    verification: text("verification").$type<"unverified" | "verified" | "rejected">().notNull().default("unverified"),
+    status: text("status").$type<"new" | "qualified" | "contacted" | "replied" | "customer" | "not_interested" | "dismissed">().notNull().default("new"),
+    discoveredBy: text("discovered_by").notNull().default(""),
+    dedupeKey: text("dedupe_key").notNull(),
+    createdAt: created(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("businesses_dedupe_uq").on(t.organizationId, t.productId, t.dedupeKey), index("businesses_product_idx").on(t.productId, t.score)],
+);
+
+/** One outbound business message (first contact or follow-up). Sent only through policy. */
+export const outreachMessages = pgTable(
+  "outreach_messages",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    businessId: integer("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    step: integer("step").notNull().default(1),
+    toAddress: text("to_address").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    status: text("status")
+      .$type<"draft" | "approved" | "queued" | "sent" | "failed" | "bounced" | "replied" | "cancelled" | "blocked">()
+      .notNull()
+      .default("draft"),
+    policy: jsonb("policy").$type<{ decision: string; reasons: string[] } | null>(),
+    scheduledAt: ts("scheduled_at"),
+    sentAt: ts("sent_at"),
+    messageId: text("message_id").notNull().default(""),
+    error: text("error").notNull().default(""),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("outreach_idem_uq").on(t.idempotencyKey), index("outreach_org_status_idx").on(t.organizationId, t.status)],
+);
+
+/** Addresses and domains that must never be contacted again (opt-outs, bounces, complaints, manual). */
+export const suppressions = pgTable(
+  "suppressions",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** Lower-cased email address or "@domain". */
+    value: text("value").notNull(),
+    reason: text("reason").$type<"unsubscribe" | "bounce" | "complaint" | "manual" | "reply_not_interested">().notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("suppressions_org_value_uq").on(t.organizationId, t.value)],
+);
+
+/** Replies and enquiries read from the connected mailbox (IMAP), classified. */
+export const inboundMessages = pgTable(
+  "inbound_messages",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    connectorId: integer("connector_id"),
+    messageId: text("message_id").notNull(),
+    inReplyTo: text("in_reply_to").notNull().default(""),
+    fromAddress: text("from_address").notNull(),
+    subject: text("subject").notNull().default(""),
+    /** First ~2000 characters of the plain-text body. */
+    snippet: text("snippet").notNull().default(""),
+    receivedAt: ts("received_at").notNull(),
+    classification: text("classification")
+      .$type<"interested" | "question" | "not_interested" | "unsubscribe" | "out_of_office" | "bounce" | "other" | "unclassified">()
+      .notNull()
+      .default("unclassified"),
+    outreachMessageId: integer("outreach_message_id"),
+    businessId: integer("business_id"),
+    leadId: integer("lead_id"),
+    handledAt: ts("handled_at"),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("inbound_org_msgid_uq").on(t.organizationId, t.messageId), index("inbound_org_received_idx").on(t.organizationId, t.receivedAt)],
+);
+
+/** Organisation policy per action category: what AURA may do on its own. */
+export const POLICY_CATEGORIES = [
+  "research",
+  "strategy_activation",
+  "campaign_creation",
+  "experiment_start",
+  "asset_generation",
+  "social_publishing",
+  "website_publishing",
+  "outreach_email",
+  "competitor_confirmation",
+  "campaign_pause",
+  "new_external_permission",
+  "spending",
+] as const;
+export type PolicyCategory = (typeof POLICY_CATEGORIES)[number];
+
+export const orgPolicies = pgTable(
+  "org_policies",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    category: text("category").$type<PolicyCategory>().notNull(),
+    decision: text("decision").$type<"allow" | "approval" | "deny">().notNull(),
+    /** Category-specific limits, e.g. { perDay: 10 } or { maxMicros: 0 }. */
+    limits: jsonb("limits").$type<Record<string, number | string | boolean>>().notNull().default({}),
+    updatedBy: integer("updated_by"),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("org_policies_uq").on(t.organizationId, t.category)],
+);
+
+/** Why AURA did something: every autonomous decision with its inputs, policy result and outcome. */
+export const decisions = pgTable(
+  "decisions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id"),
+    actor: text("actor").notNull(),
+    category: text("category").notNull(),
+    action: text("action").notNull(),
+    subjectType: text("subject_type").notNull().default(""),
+    subjectId: integer("subject_id"),
+    rationale: text("rationale").notNull().default(""),
+    inputs: jsonb("inputs").$type<Record<string, unknown>>().notNull().default({}),
+    policyDecision: text("policy_decision").notNull().default(""),
+    outcome: text("outcome").notNull().default(""),
+    createdAt: created(),
+  },
+  (t) => [index("decisions_org_created_idx").on(t.organizationId, t.createdAt)],
+);
+
+export const ASSET_KINDS = ["banner", "og_image", "infographic", "diagram", "screenshot", "video", "subtitle"] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+/** Generated or uploaded creative files. Files live in tenant-scoped storage: <data>/assets/<orgId>/<sha256>.<ext>. */
+export const assets = pgTable(
+  "assets",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id").references(() => products.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<AssetKind>().notNull(),
+    title: text("title").notNull().default(""),
+    mime: text("mime").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    durationMs: integer("duration_ms"),
+    language: text("language").notNull().default("en"),
+    sizeBytes: integer("size_bytes").notNull().default(0),
+    sha256: text("sha256").notNull(),
+    /** Relative path inside the organisation's storage folder. */
+    path: text("path").notNull(),
+    /** Template and inputs used, so the asset can be regenerated. */
+    spec: jsonb("spec").$type<Record<string, unknown>>().notNull().default({}),
+    /** owned | generated | licensed:<licence> — only authorised assets are stored. */
+    license: text("license").notNull().default("generated"),
+    status: text("status").$type<"ready" | "failed" | "archived">().notNull().default("ready"),
+    createdAt: created(),
+  },
+  (t) => [index("assets_org_idx").on(t.organizationId, t.createdAt)],
+);
+
+export type Page = typeof pages.$inferSelect;
+export type Business = typeof businesses.$inferSelect;
+export type OutreachMessage = typeof outreachMessages.$inferSelect;
+export type InboundMessage = typeof inboundMessages.$inferSelect;
+export type Decision = typeof decisions.$inferSelect;
+export type OrgPolicy = typeof orgPolicies.$inferSelect;
+export type Asset = typeof assets.$inferSelect;
 
 export type Evidence = typeof evidence.$inferSelect;
 export type Finding = typeof findings.$inferSelect;

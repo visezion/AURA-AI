@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
-import { getDb } from "@/db";
+import { getSystemDb } from "@/db";
 import { connectors } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { getSession } from "@/server/auth";
@@ -23,7 +23,7 @@ function back(request: NextRequest, params: Record<string, string>) {
 /** The provider sends the owner back here with ?code&state after they approve AURA. */
 export async function GET(request: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   const { kind } = await ctx.params;
-  if (kind !== "linkedin" && kind !== "x") return back(request, { oauth: "error", message: "Unknown provider." });
+  if (kind !== "linkedin" && kind !== "x" && kind !== "search_console" && kind !== "tiktok") return back(request, { oauth: "error", message: "Unknown provider." });
 
   const session = await getSession();
   if (!session || !hasRole(session.role, "admin")) return back(request, { oauth: "error", message: "Sign in as an admin, then connect again." });
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ kind: s
     return back(request, { oauth: "error", message: "This sign-in link expired or did not start here. Press Connect again." });
   }
 
-  const db = await getDb();
+  const db = await getSystemDb();
   const [row] = await db
     .select()
     .from(connectors)
@@ -70,7 +70,10 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ kind: s
     const nextSecrets: Record<string, string> = { clientSecret: secrets.clientSecret, accessToken: tokens.accessToken };
     if (tokens.refreshToken) nextSecrets.refreshToken = tokens.refreshToken;
     if (tokens.expiresAt) nextSecrets.expiresAt = tokens.expiresAt;
-    const config = { ...row.config, expiresAt: tokens.expiresAt ?? "", connectedAt: new Date().toISOString() };
+    if (tokens.refreshExpiresAt) nextSecrets.refreshExpiresAt = tokens.refreshExpiresAt;
+    // TikTok access tokens last 2 hours but are refreshed silently; the date that matters is when the refresh token (about 180 days) ends.
+    const shownExpiry = kind === "tiktok" ? (tokens.refreshExpiresAt ?? "") : (tokens.expiresAt ?? "");
+    const config = { ...row.config, expiresAt: shownExpiry, connectedAt: new Date().toISOString() };
     await db
       .update(connectors)
       .set({

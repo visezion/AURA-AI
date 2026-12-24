@@ -21,8 +21,23 @@ export type RevenueReport = {
     signups: number;
     byKind: Record<string, number>;
   }[];
+  /** Revenue per currency, split by how trustworthy it is. Money kinds only (refunds subtract). */
+  verification: {
+    currency: string;
+    /** Reported by the product's own server through an API key. */
+    verifiedMicros: number;
+    /** Subset of verified that also carried a valid HMAC signature. */
+    signedMicros: number;
+    /** Entered by a person: not verified. */
+    manualMicros: number;
+    /** Revenue (any source) that carries a tracked link, UTM or channel: credited to marketing by last-touch, an estimate. */
+    attributedMicros: number;
+    total: number;
+  }[];
   total: number;
 };
+
+export const MONEY_KINDS = ["purchase", "subscription", "payment", "renewal", "refund"];
 
 const UNATTRIBUTED = "Unattributed";
 
@@ -78,6 +93,7 @@ export async function revenueReport(
   const totalsMap = new Map<string, { kind: string; currency: string; count: number; valueMicros: number }>();
   const ch = new Grouper(), po = new Grouper(), ca = new Grouper(), st = new Grouper(), us = new Grouper(), um = new Grouper();
   const funnelKinds = new Map<number, Record<string, number>>();
+  const ver = new Map<string, RevenueReport["verification"][number]>();
 
   for (const { c, postBody, postUrl, campaign, strategy } of rows) {
     const k = `${c.kind}|${c.currency}`;
@@ -90,6 +106,15 @@ export async function revenueReport(
     fk[c.kind] = (fk[c.kind] ?? 0) + 1;
     funnelKinds.set(c.productId, fk);
 
+    if (MONEY_KINDS.includes(c.kind)) {
+      const v = ver.get(c.currency) ?? { currency: c.currency, verifiedMicros: 0, signedMicros: 0, manualMicros: 0, attributedMicros: 0, total: 0 };
+      v.total += c.valueMicros;
+      if (c.source === "api") v.verifiedMicros += c.valueMicros;
+      if (c.source === "api" && c.signed) v.signedMicros += c.valueMicros;
+      if (c.source === "manual") v.manualMicros += c.valueMicros;
+      if (c.trackedLinkCode || c.channel || c.utmSource || c.utmCampaign) v.attributedMicros += c.valueMicros;
+      ver.set(c.currency, v);
+    }
     const refund = c.kind === "refund";
     ch.add(c.channel || UNATTRIBUTED, {}, refund, c.currency, c.valueMicros);
     if (c.postId && postBody !== null) {
@@ -141,6 +166,7 @@ export async function revenueReport(
     byUtmSource: us.list(),
     byUtmMedium: um.list(),
     funnel,
+    verification: [...ver.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
     total: rows.length,
   };
 }

@@ -1,6 +1,7 @@
 import os from "node:os";
 import { eq, sql } from "drizzle-orm";
 import { query, type Db } from "@/db";
+import { runAsSystem, runAsTenant } from "@/db/tenant";
 import { jobs, organizations, workerHeartbeats, type Job } from "@/db/schema";
 import { claimNext, complete, enqueue, fail, heartbeat, recoverExpired } from "./queue";
 
@@ -33,6 +34,7 @@ const RECURRING: { kind: string; everySeconds: number; priority?: number }[] = [
   { kind: "performance.collect", everySeconds: 3600 },
   { kind: "maintenance", everySeconds: 3600 },
   { kind: "growth.autopilot", everySeconds: 3600 },
+  { kind: "outreach.send", everySeconds: 900 },
 ];
 
 export async function scheduleRecurring(db: Db, now = Date.now()): Promise<void> {
@@ -62,7 +64,8 @@ export class Worker {
 
   start(): void {
     if (this.loop) return;
-    this.loop = this.run();
+    // The loop claims jobs across organizations; each job then runs in its own tenant context.
+    this.loop = runAsSystem(() => this.run());
   }
 
   /** Graceful stop: no new jobs; waits for running jobs up to `graceMs`, then aborts them. */
@@ -74,7 +77,7 @@ export class Worker {
     for (const r of this.running.values()) r.controller.abort(new Error("Worker shutting down"));
     await Promise.allSettled([...this.running.values()].map((r) => r.promise));
     await this.loop;
-    await this.db.delete(workerHeartbeats).where(eq(workerHeartbeats.workerId, this.id)).catch(() => {});
+    await runAsSystem(() => this.db.delete(workerHeartbeats).where(eq(workerHeartbeats.workerId, this.id))).catch(() => {});
   }
 
   /** Runs at most one claim cycle; used by tests. */
@@ -83,10 +86,12 @@ export class Worker {
     const busy = Object.entries(this.opts.kindLimits ?? {})
       .filter(([kind, limit]) => [...this.running.values()].filter((r) => r.kind === kind).length >= limit)
       .map(([kind]) => kind);
-    const job = await claimNext(this.db, this.id, busy);
+    const job = await runAsSystem(() => claimNext(this.db, this.id, busy));
     if (!job) return false;
     const controller = new AbortController();
-    const promise = this.execute(job, controller).finally(() => this.running.delete(job.id));
+    // Jobs of an organization run as that tenant; recurring cross-organization jobs run as system.
+    const scoped = () => this.execute(job, controller);
+    const promise = (job.organizationId != null ? runAsTenant(job.organizationId, scoped) : runAsSystem(scoped)).finally(() => this.running.delete(job.id));
     this.running.set(job.id, { kind: job.kind, controller, promise });
     return true;
   }

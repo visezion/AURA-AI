@@ -132,10 +132,10 @@ describe("queue", () => {
     await scheduleRecurring(db, now + 5_000);
     const rows = await db.select().from(jobs);
     const kinds = rows.map((r) => r.kind).sort();
-    expect(kinds).toEqual(["growth.autopilot", "maintenance", "orchestrator.tick", "performance.collect", "publish.due", "sales.followups"]);
+    expect(kinds).toEqual(["growth.autopilot", "maintenance", "orchestrator.tick", "outreach.send", "performance.collect", "publish.due", "sales.followups"]);
     await scheduleRecurring(db, now + 61_000); // next minute bucket: only publish.due is new
     expect((await db.select().from(jobs)).filter((r) => r.kind === "publish.due")).toHaveLength(2);
-    expect(await db.select().from(jobs)).toHaveLength(7);
+    expect(await db.select().from(jobs)).toHaveLength(8);
   });
 });
 

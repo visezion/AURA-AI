@@ -7,7 +7,7 @@ import type { SessionContext } from "@/server/auth-core";
 
 const h = vi.hoisted(() => ({ db: null as unknown, session: null as unknown, revalidated: [] as string[] }));
 
-vi.mock("@/db", async (orig) => ({ ...(await orig<typeof import("@/db")>()), getDb: async () => h.db }));
+vi.mock("@/db", async (orig) => ({ ...(await orig<typeof import("@/db")>()), getDb: async () => h.db, getSystemDb: async () => h.db }));
 vi.mock("@/server/auth", () => ({
   requireSession: async () => h.session,
   getSession: async () => h.session,

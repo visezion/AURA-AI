@@ -6,7 +6,7 @@ import { Card, CardTitle, Empty, PageHeader, btnDanger, formatDateTime } from "@
 import { getDb } from "@/db";
 import { apiKeys } from "@/db/schema";
 import { requireSession } from "@/server/auth";
-import { CreateKeyForm } from "./CreateKeyForm";
+import { CreateKeyForm, RotateSecretForm } from "./CreateKeyForm";
 import { revokeKeyAction } from "./actions";
 
 export const metadata: Metadata = { title: "API keys" };
@@ -20,13 +20,13 @@ export default async function ApiKeysPage() {
     <>
       <PageHeader
         title="API keys"
-        subtitle="Let your product report conversions and revenue to AURA. Only a hash of each key is stored; the key is shown once when created."
+        subtitle="Let your product report conversions, revenue and visits to AURA. Only a hash of each key is stored; keys and signing secrets are shown once when created."
       />
       <div className="space-y-6">
         <Card>
           <CardTitle>Create a key</CardTitle>
           <CreateKeyForm />
-          <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">See docs/REVENUE_API.md for the request format.</p>
+          <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">See docs/REVENUE_API.md and docs/SDK.md for the request format, signing and the browser snippet.</p>
         </Card>
         <Card>
           <CardTitle>Keys</CardTitle>
@@ -37,7 +37,7 @@ export default async function ApiKeysPage() {
               <table className={tableCls}>
                 <thead>
                   <tr>
-                    {["Name", "Prefix", "Scopes", "Created", "Last used", "Status", ""].map((h) => (
+                    {["Name", "Prefix", "Scopes", "Signing", "Created", "Last used", "Status", ""].map((h) => (
                       <th key={h} className={th}>
                         {h}
                       </th>
@@ -49,11 +49,13 @@ export default async function ApiKeysPage() {
                     <tr key={k.id}>
                       <td className={td}>{k.name}</td>
                       <td className={`${td} font-mono`}>{k.prefix}…</td>
-                      <td className={td}>{k.scopes.join(", ")}</td>
+                      <td className={td}>{k.scopes.join(", ")}{k.prefix.startsWith("aura_pk_") && <span className="block text-xs text-stone-500">publishable</span>}</td>
+                      <td className={td}>{k.signingSecret ? <Pill tone="green">Required</Pill> : <Pill tone="grey">Off</Pill>}</td>
                       <td className={td}>{formatDateTime(k.createdAt)}</td>
                       <td className={td}>{k.lastUsedAt ? formatDateTime(k.lastUsedAt) : "Never"}</td>
                       <td className={td}>{k.revokedAt ? <Pill tone="red">Revoked {formatDateTime(k.revokedAt)}</Pill> : <Pill tone="green">Active</Pill>}</td>
                       <td className={td}>
+                        {!k.revokedAt && !k.prefix.startsWith("aura_pk_") && <RotateSecretForm keyId={k.id} />}
                         {!k.revokedAt && (
                           <form action={revokeKeyAction.bind(null, k.id)}>
                             <ConfirmButton className={btnDanger} message="Revoke this key? Anything using it will stop working.">

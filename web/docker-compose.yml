@@ -1,59 +1,105 @@
-# AURA on one Ubuntu server: PostgreSQL + web + background worker + Caddy (automatic HTTPS).
-#   cp .env.example .env   # then fill in POSTGRES_PASSWORD, AURA_SECRET_KEY, AURA_DOMAIN, AURA_PUBLIC_URL
+# AURA on one Ubuntu server: PostgreSQL + web + background worker + Caddy (automatic HTTPS) + daily backups.
+#   ./scripts/deploy.sh                       # guided, idempotent first install (see docs/DEPLOY.md)
+# or by hand:
+#   cp .env.example .env                      # fill in POSTGRES_PASSWORD, AURA_SECRET_KEY, AURA_DOMAIN, AURA_PUBLIC_URL
 #   docker compose up -d --build
 #   docker compose logs web | grep -A2 "first-time setup"   # one-time setup token
+# Docker secrets instead of .env values:  docker compose -f docker-compose.yml -f docker-compose.secrets.yml up -d
+name: aura
+
+x-app-env: &app_env
+  DATABASE_URL: postgres://aura:${POSTGRES_PASSWORD:-}@db:5432/aura
+  POSTGRES_PASSWORD_FILE: ${POSTGRES_PASSWORD_FILE:-}
+  AURA_SECRET_KEY: ${AURA_SECRET_KEY:-}
+  AURA_SECRET_KEY_FILE: ${AURA_SECRET_KEY_FILE:-}
+  AURA_PUBLIC_URL: ${AURA_PUBLIC_URL:-http://localhost:3000}
+  AURA_SETUP_TOKEN: ${AURA_SETUP_TOKEN:-}
+  AURA_DATA_DIR: /data
+  # Row-level security: the app switches to role aura_app per connection, so DATABASE_URL may use the
+  # bundled superuser "aura" (see docs/DEPLOY.md).
+  AURA_RLS: ${AURA_RLS:-on}
+  AURA_VERSION: ${AURA_VERSION:-${AURA_IMAGE_TAG:-local}}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+  SEED_DEMO: ${SEED_DEMO:-true}
+  DB_POOL_MAX: ${DB_POOL_MAX:-10}
+  AURA_INPROCESS_WORKER: "false"
+  AURA_POLITE_DELAY_MS: ${AURA_POLITE_DELAY_MS:-750}
+  GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+  STACKEXCHANGE_KEY: ${STACKEXCHANGE_KEY:-}
+  STACKEXCHANGE_SITE: ${STACKEXCHANGE_SITE:-}
+  PRODUCT_HUNT_TOKEN: ${PRODUCT_HUNT_TOKEN:-}
+  REDDIT_CLIENT_ID: ${REDDIT_CLIENT_ID:-}
+  REDDIT_CLIENT_SECRET: ${REDDIT_CLIENT_SECRET:-}
+  REDDIT_USER_AGENT: ${REDDIT_USER_AGENT:-}
+  BLUESKY_IDENTIFIER: ${BLUESKY_IDENTIFIER:-}
+  BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: aura
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_PASSWORD_FILE: ${POSTGRES_PASSWORD_FILE:-}
       POSTGRES_DB: aura
     volumes:
       - dbdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U aura -d aura"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+    stop_grace_period: 30s
+    logging: *logging
 
-  # Stateless: can be scaled horizontally. With several replicas set DB_AUTO_MIGRATE=false on all
-  # but one, or run migrations once before starting them.
+  # Next.js standalone. Runs migrations on start (DB_AUTO_MIGRATE) and serves the app and /p/* public site.
+  # Stateless apart from /data (generated assets), which it shares with the worker.
   web:
+    image: aura-web:${AURA_IMAGE_TAG:-local}
     build:
       context: .
       target: runtime
+      args:
+        AURA_VERSION: ${AURA_VERSION:-${AURA_IMAGE_TAG:-local}}
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-    environment: &app_env
-      DATABASE_URL: postgres://aura:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (letters and digits only, e.g. openssl rand -hex 24)}@db:5432/aura
-      AURA_SECRET_KEY: ${AURA_SECRET_KEY:?set AURA_SECRET_KEY (32+ random characters)}
-      AURA_PUBLIC_URL: ${AURA_PUBLIC_URL:-http://localhost:3000}
-      AURA_SETUP_TOKEN: ${AURA_SETUP_TOKEN:-}
-      SEED_DEMO: ${SEED_DEMO:-true}
-      DB_POOL_MAX: ${DB_POOL_MAX:-10}
-      AURA_INPROCESS_WORKER: "false"
-      AURA_POLITE_DELAY_MS: ${AURA_POLITE_DELAY_MS:-750}
-      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
-      STACKEXCHANGE_KEY: ${STACKEXCHANGE_KEY:-}
-      STACKEXCHANGE_SITE: ${STACKEXCHANGE_SITE:-}
-      PRODUCT_HUNT_TOKEN: ${PRODUCT_HUNT_TOKEN:-}
-      REDDIT_CLIENT_ID: ${REDDIT_CLIENT_ID:-}
-      REDDIT_CLIENT_SECRET: ${REDDIT_CLIENT_SECRET:-}
-      REDDIT_USER_AGENT: ${REDDIT_USER_AGENT:-}
-      BLUESKY_IDENTIFIER: ${BLUESKY_IDENTIFIER:-}
-      BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
+    environment:
+      <<: *app_env
+      DB_AUTO_MIGRATE: ${DB_AUTO_MIGRATE:-true}
+    volumes:
+      - appdata:/data
     expose:
       - "3000"
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    stop_grace_period: 20s
+    logging: *logging
 
-  # Runs agents, schedules, publishing and follow-ups even when no one is signed in.
+  # Runs agents, autopilot, queue, scheduler, publishing and follow-ups even when no one is signed in.
   worker:
+    image: aura-worker:${AURA_IMAGE_TAG:-local}
     build:
       context: .
       target: worker
+      args:
+        AURA_VERSION: ${AURA_VERSION:-${AURA_IMAGE_TAG:-local}}
     restart: unless-stopped
     depends_on:
       web:
@@ -63,30 +109,74 @@ services:
       DB_AUTO_MIGRATE: "false"
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
       WORKER_GRACE_MS: ${WORKER_GRACE_MS:-25000}
+    volumes:
+      - appdata:/data
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1536m }
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD-SHELL", "pgrep -f src/worker/main.ts >/dev/null || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
+    logging: *logging
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
-      - web
+      web:
+        condition: service_healthy
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"
     environment:
       AURA_DOMAIN: ${AURA_DOMAIN:-localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
       - caddyconfig:/config
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+    logging: *logging
+
+  # Daily pg_dump (+ generated assets) into the backups volume; keeps BACKUP_KEEP copies; optional upload hook.
+  # Manual run: docker compose exec backup /scripts/backup-run.sh
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/scripts/backup-loop.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: aura
+      PGDATABASE: aura
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_PASSWORD_FILE: ${POSTGRES_PASSWORD_FILE:-}
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-3}
+      BACKUP_UPLOAD_CMD: ${BACKUP_UPLOAD_CMD:-}
+    volumes:
+      - ./scripts/backup-loop.sh:/scripts/backup-loop.sh:ro
+      - ./scripts/backup-run.sh:/scripts/backup-run.sh:ro
+      - backups:/backups
+      - appdata:/data:ro
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+    logging: *logging
 
   # Optional free local AI: docker compose --profile local-ai up -d, then add an Ollama
-  # provider at http://ollama:11434 in Settings › AI and pull a model inside the container.
+  # provider at http://ollama:11434 in Settings > AI and pull a model inside the container.
   ollama:
     image: ollama/ollama:latest
     profiles: ["local-ai"]
@@ -96,6 +186,8 @@ services:
 
 volumes:
   dbdata:
+  appdata:
+  backups:
   caddydata:
   caddyconfig:
   ollama:

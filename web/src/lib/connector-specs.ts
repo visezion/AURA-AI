@@ -4,7 +4,9 @@ import type { Channel, ConnectorKind } from "@/db/schema";
 export type FieldSpec = {
   name: string;
   label: string;
-  type?: "text" | "url" | "password" | "number" | "checkbox";
+  type?: "text" | "url" | "password" | "number" | "checkbox" | "select";
+  /** Choices for type "select". */
+  options?: { value: string; label: string }[];
   /** Stored encrypted and never shown again. */
   secret?: boolean;
   /** Used once while connecting, never stored (e.g. a short-lived token that is exchanged). */
@@ -96,6 +98,34 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
       { name: "acceptCost", label: "I understand X charges my developer account for each post", type: "checkbox", required: true },
     ],
   },
+  tiktok: {
+    kind: "tiktok",
+    channel: "tiktok",
+    title: "TikTok",
+    oauth: true,
+    steps: [
+      "TikTok is video-only: AURA uploads an MP4 made in the Creative Studio. A post needs a video attached (put [[video:ASSET_ID]] in the post text, using the video's number from Creative Studio); text-only posts are refused.",
+      "At developers.tiktok.com create an app, add the products “Login Kit” and “Content Posting API”, and add the scopes user.info.basic and video.upload (plus video.publish if you will use direct posting).",
+      "Under Login Kit add this redirect URI exactly: {redirectTiktok}  — TikTok requires https, so local http addresses will not work until AURA has a public https address.",
+      "Paste the Client key and Client secret below and press Continue. TikTok asks you to approve; access renews itself for about 180 days, then press Reconnect.",
+    ],
+    fields: [
+      { name: "clientId", label: "Client key", required: true, max: 200 },
+      { name: "clientSecret", label: "Client secret", type: "password", secret: true, required: true, max: 200 },
+      {
+        name: "postingMode",
+        label: "Posting mode",
+        type: "select",
+        defaultValue: "inbox",
+        options: [
+          { value: "inbox", label: "Inbox (recommended): the video lands in your TikTok inbox as a draft and you finish posting in the TikTok app" },
+          { value: "direct", label: "Direct post: AURA posts without opening TikTok (needs the video.publish scope)" },
+        ],
+        help: "Direct posting only works publicly after TikTok audits your app. Until then TikTok forces every direct post to private (only you can see it).",
+      },
+      { name: "audited", label: "My TikTok app has passed TikTok's Content Posting API audit (leave unticked if unsure: posts then stay private)", type: "checkbox" },
+    ],
+  },
   devto: {
     kind: "devto",
     channel: "blog",
@@ -121,6 +151,68 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
       { name: "appPassword", label: "Application password", type: "password", secret: true, required: true, max: 200 },
     ],
   },
+  github: {
+    kind: "github",
+    channel: "blog",
+    title: "GitHub repository (website content)",
+    steps: [
+      "On GitHub open Settings › Developer settings › Personal access tokens › Fine-grained tokens and generate a token for ONE repository only.",
+      "Give it the single permission “Contents: Read and write”. Nothing else is needed.",
+      "Enter the repository as owner/name, the branch and the folder AURA may write into (for example docs/ or content/blog/). AURA writes Markdown files with front matter and commits “AURA: publish <slug>”.",
+    ],
+    fields: [
+      { name: "token", label: "Fine-grained access token", type: "password", secret: true, required: true, max: 300 },
+      { name: "repo", label: "Repository (owner/name)", required: true, placeholder: "acme/website", max: 200 },
+      { name: "branch", label: "Branch", defaultValue: "main", max: 100 },
+      { name: "pathPrefix", label: "Folder", placeholder: "content/blog/", defaultValue: "content/blog/", max: 200 },
+    ],
+  },
+  webhook: {
+    kind: "webhook",
+    channel: "blog",
+    title: "Webhook (your own website or CMS)",
+    steps: [
+      "Create an https endpoint on your site that accepts POST requests with a JSON body.",
+      "AURA signs every request: header X-Aura-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of \"t.body\" with your secret>. Check it and answer with a 2xx status.",
+      "Enter the endpoint address and a long random secret that you also store on your site.",
+    ],
+    fields: [
+      { name: "url", label: "Endpoint address (https)", type: "url", required: true, placeholder: "https://example.com/api/aura-publish", max: 500 },
+      { name: "secret", label: "Signing secret", type: "password", secret: true, required: true, max: 200 },
+    ],
+  },
+  search_console: {
+    kind: "search_console",
+    channel: "blog",
+    title: "Google Search Console",
+    oauth: true,
+    steps: [
+      "In Google Cloud Console create an OAuth client (type Web application) and enable the Search Console API.",
+      "Add this redirect URL exactly: {redirect}",
+      "Enter the Client ID, Client secret and your Search Console property (https://example.com/ or sc-domain:example.com), then press Connect. AURA only asks for read-only access.",
+    ],
+    fields: [
+      { name: "clientId", label: "Client ID", required: true, max: 200 },
+      { name: "clientSecret", label: "Client secret", type: "password", secret: true, required: true, max: 200 },
+      { name: "siteUrl", label: "Search Console property", required: true, placeholder: "https://example.com/", max: 300 },
+    ],
+  },
+  imap: {
+    kind: "imap",
+    channel: "email",
+    title: "Inbox (IMAP, read replies)",
+    steps: [
+      "Use a mailbox that receives replies to AURA's outreach. Create an app password if your provider offers one.",
+      "AURA only reads and classifies replies. The connection is tested by the inbox sync, not when you save it.",
+    ],
+    fields: [
+      { name: "host", label: "IMAP server", required: true, placeholder: "imap.example.com", max: 253 },
+      { name: "port", label: "Port", type: "number", defaultValue: "993", max: 5 },
+      { name: "user", label: "User name", required: true, max: 200 },
+      { name: "password", label: "Password", type: "password", secret: true, required: true, max: 300 },
+      { name: "mailbox", label: "Mailbox", defaultValue: "INBOX", max: 100 },
+    ],
+  },
 };
 
-export const FORM_KINDS = ["bluesky", "linkedin", "facebook", "x", "devto", "wordpress"] as const satisfies readonly ConnectorKind[];
+export const FORM_KINDS = ["bluesky", "linkedin", "facebook", "x", "tiktok", "devto", "wordpress", "github", "webhook", "search_console", "imap"] as const satisfies readonly ConnectorKind[];

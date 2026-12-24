@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * 1" # weekly: new advisories appear even when nobody pushes
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -66,3 +68,50 @@ jobs:
           name: playwright-traces
           path: web/test-results
           retention-days: 7
+
+  # Known-vulnerability scan of production dependencies. Blocks on HIGH/CRITICAL only (moderate and low are
+  # reviewed through Dependabot PRs), and runs in parallel with `check`, so an advisory published today
+  # does not hide whether the code itself is healthy. Needs the registry: a registry outage fails this job only.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm audit --prod --audit-level high
+
+  # The production images must keep building and the compose file must stay valid.
+  docker:
+    runs-on: ubuntu-latest
+    needs: check
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose (base and secrets overlay)
+        run: |
+          export POSTGRES_PASSWORD=ci AURA_SECRET_KEY=ci-dummy-secret-key-not-a-real-secret-0123456789
+          docker compose config -q
+          mkdir -p secrets && echo ci > secrets/postgres_password && echo ci-dummy-secret-key-not-a-real-secret-0123456789 > secrets/aura_secret_key
+          docker compose -f docker-compose.yml -f docker-compose.secrets.yml config -q
+      - name: Shell scripts
+        run: |
+          for f in scripts/*.sh; do bash -n "$f"; done
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: web
+          target: runtime
+          push: false
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,scope=runtime,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: web
+          target: worker
+          push: false
+          cache-from: type=gha,scope=runtime

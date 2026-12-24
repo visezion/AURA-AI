@@ -237,7 +237,7 @@ describe("OAuth callback rejects a mismatched state", () => {
     vi.doMock("server-only", () => ({}));
     vi.doMock("next/headers", () => ({ cookies: async () => ({ get: () => (h.cookie ? { value: h.cookie } : undefined) }) }));
     vi.doMock("@/server/auth", () => ({ getSession: async () => h.session }));
-    vi.doMock("@/db", async (orig) => ({ ...(await orig<typeof import("@/db")>()), getDb: async () => h.db }));
+    vi.doMock("@/db", async (orig) => ({ ...(await orig<typeof import("@/db")>()), getDb: async () => h.db, getSystemDb: async () => h.db }));
     const exchange = vi.fn();
     vi.doMock("@/server/oauth", async (orig) => ({ ...(await orig<typeof import("@/server/oauth")>()), exchangeCode: exchange }));
     const { NextRequest } = await import("next/server");
