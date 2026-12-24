@@ -1,6 +1,9 @@
-import { ConnectorError, type HealthResult, type PublishInput, type PublishResult, type PublishingConnector } from "./types";
+import { mediaFailureNote, toBlob } from "./http";
+import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector } from "./types";
 
 const TIMEOUT_MS = 15_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+const MAX_MEDIA_BYTES = 99 * 1024 * 1024;
 
 function normaliseInstance(instanceUrl: string): URL {
   let url: URL;
@@ -43,16 +46,22 @@ type Status = {
   replies_count?: number;
 };
 
-export function createMastodonConnector(opts: { instanceUrl: string; accessToken: string }): PublishingConnector {
+export function createMastodonConnector(opts: {
+  instanceUrl: string;
+  accessToken: string;
+  /** How long to wait for a 202 (still processing) upload; tests shorten it. */
+  poll?: { attempts: number; delayMs: number };
+}): PublishingConnector {
+  const poll = opts.poll ?? { attempts: 20, delayMs: 1500 };
   const base = normaliseInstance(opts.instanceUrl);
   const host = base.host;
 
   async function call(
     path: string,
-    init: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {},
+    init: { method?: string; headers?: Record<string, string>; body?: string | FormData; signal?: AbortSignal; timeoutMs?: number } = {},
     sent = false,
   ): Promise<Response> {
-    const signals = [AbortSignal.timeout(TIMEOUT_MS)];
+    const signals = [AbortSignal.timeout(init.timeoutMs ?? TIMEOUT_MS)];
     if (init.signal) signals.push(init.signal);
     try {
       return await fetch(new URL(path, base), {
@@ -85,6 +94,28 @@ export function createMastodonConnector(opts: { instanceUrl: string; accessToken
     throw new ConnectorError(`Mastodon returned HTTP ${res.status}${detail ? `: ${detail}` : ""}.`, false);
   }
 
+  /** Official media upload: POST /api/v2/media (multipart); 202 means still processing, so poll GET /api/v1/media/:id until 200. */
+  async function uploadMedia(media: PublishMedia, signal?: AbortSignal): Promise<string> {
+    const bytes = await readWholeMedia(media, MAX_MEDIA_BYTES);
+    const form = new FormData();
+    form.append("file", toBlob(bytes, media.mime), `${media.assetId}.${media.mime.split("/")[1] ?? "bin"}`);
+    if (media.alt) form.append("description", media.alt.slice(0, 1500));
+    const res = await call("/api/v2/media", { method: "POST", body: form, signal, timeoutMs: UPLOAD_TIMEOUT_MS });
+    if (res.status !== 200 && res.status !== 202) await fail(res);
+    const j = (await res.json()) as { id?: string };
+    if (!j.id) throw new ConnectorError("Mastodon accepted the upload but returned no media id.", false);
+    if (res.status === 202) {
+      for (let i = 0; i < poll.attempts; i++) {
+        await new Promise((r) => setTimeout(r, poll.delayMs));
+        const st = await call(`/api/v1/media/${encodeURIComponent(j.id)}`, { signal });
+        if (st.status === 200) return j.id;
+        if (st.status !== 206) await fail(st);
+      }
+      throw new ConnectorError("Mastodon is still processing the upload.", false);
+    }
+    return j.id;
+  }
+
   return {
     capabilities: { publish: true, metrics: true, email: false },
 
@@ -102,19 +133,30 @@ export function createMastodonConnector(opts: { instanceUrl: string; accessToken
     },
 
     async publish(input: PublishInput, signal?: AbortSignal): Promise<PublishResult> {
+      let mediaId: string | undefined;
+      let mediaNote: string | undefined;
+      if (input.media) {
+        try {
+          mediaId = await uploadMedia(input.media, signal);
+          mediaNote = "attached";
+        } catch (err) {
+          if (signal?.aborted) throw err;
+          mediaNote = mediaFailureNote(mediaKind(input.media), err);
+        }
+      }
       const res = await call(
         "/api/v1/statuses",
         {
           method: "POST",
           headers: { "Content-Type": "application/json", "Idempotency-Key": input.idempotencyKey },
-          body: JSON.stringify({ status: input.text, visibility: input.visibility ?? "public" }),
+          body: JSON.stringify({ status: input.text, visibility: input.visibility ?? "public", ...(mediaId ? { media_ids: [mediaId] } : {}) }),
           signal,
         },
         true,
       );
       if (!res.ok) await fail(res);
       const s = (await res.json()) as Status;
-      return { externalId: s.id, url: s.url ?? s.uri ?? new URL(`/statuses/${s.id}`, base).toString() };
+      return { externalId: s.id, url: s.url ?? s.uri ?? new URL(`/statuses/${s.id}`, base).toString(), ...(mediaNote ? { mediaNote } : {}) };
     },
 
     async getStatus(externalId: string) {

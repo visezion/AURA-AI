@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { createTestDb, makeOrg } from "./db";
 import type { Db } from "@/db";
@@ -150,6 +150,32 @@ describe("Worker", () => {
     expect(row.result).toEqual({ doubled: 4 });
     expect(row.leaseUntil).toBeNull();
     expect(await w.tick()).toBe(false);
+  });
+
+  it("a database error while running a job never becomes an unhandled rejection", async () => {
+    const org = await makeOrg(db);
+    const id = (await enqueue(db, "ok", {}, { organizationId: org.id }))!;
+    const w = worker({ ok: async () => 1 });
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => unhandled.push(e);
+    process.on("unhandledRejection", onUnhandled);
+    const realSelect = db.select.bind(db);
+    let calls = 0;
+    // The first select is the claim; the second is the organisation lookup inside execute().
+    const spy = vi.spyOn(db, "select").mockImplementation(((...a: unknown[]) => {
+      if (++calls === 2) throw new Error("connection reset");
+      return (realSelect as (...x: unknown[]) => unknown)(...a);
+    }) as never);
+    try {
+      await w.tick();
+      await w.drain();
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      spy.mockRestore();
+      process.off("unhandledRejection", onUnhandled);
+    }
+    expect(unhandled).toEqual([]);
+    expect((await get(id)).status).toBe("running"); // lease expiry recovers it later
   });
 
   it("PermanentError dead-letters immediately", async () => {

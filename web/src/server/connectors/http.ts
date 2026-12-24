@@ -5,21 +5,23 @@ export const CONNECTOR_TIMEOUT_MS = 20_000;
 export type CallInit = {
   method?: string;
   headers?: Record<string, string>;
-  body?: string | URLSearchParams;
+  body?: string | URLSearchParams | FormData | Uint8Array;
   signal?: AbortSignal;
+  /** Longer than the default for uploads. */
+  timeoutMs?: number;
   /** True for requests that create something: a lost answer then means "may or may not exist". */
   sends?: boolean;
 };
 
 /** fetch with a timeout, no redirects, and errors that say whether retrying is safe. */
 export async function connectorFetch(service: string, url: string, init: CallInit = {}): Promise<Response> {
-  const signals = [AbortSignal.timeout(CONNECTOR_TIMEOUT_MS)];
+  const signals = [AbortSignal.timeout(init.timeoutMs ?? CONNECTOR_TIMEOUT_MS)];
   if (init.signal) signals.push(init.signal);
   try {
     return await fetch(url, {
       method: init.method ?? "GET",
       headers: { Accept: "application/json", ...init.headers },
-      body: init.body,
+      body: init.body as BodyInit | undefined,
       redirect: "error",
       signal: AbortSignal.any(signals),
     });
@@ -103,3 +105,11 @@ export function splitTitle(markdown: string, fallback: string): { title: string;
 }
 
 export const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** Short text for a failed media upload, to record in the action result. */
+export const mediaFailureNote = (kind: string, err: unknown): string => `Posted without the ${kind}: ${(err instanceof Error ? err.message : "upload failed").slice(0, 300)}`;
+
+/** A fresh ArrayBuffer-backed Blob (fetch/FormData need Blob parts, not Uint8Array views). */
+export function toBlob(bytes: Uint8Array, mime: string): Blob {
+  return new Blob([bytes as BlobPart], { type: mime });
+}

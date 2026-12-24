@@ -1,7 +1,8 @@
-import { connectorFetch, failResponse, healthFromError, linkRanges, norm } from "./http";
-import { ConnectorError, type HealthResult, type PublishInput, type PublishResult, type PublishingConnector } from "./types";
+import { connectorFetch, failResponse, healthFromError, linkRanges, mediaFailureNote, norm, toBlob } from "./http";
+import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector } from "./types";
 
 export const GRAPH = "https://graph.facebook.com/v27.0";
+export const GRAPH_VIDEO = "https://graph-video.facebook.com/v27.0";
 const SERVICE = "Facebook";
 const HINT = "generate a new token in Graph API Explorer and reconnect Facebook";
 
@@ -44,6 +45,39 @@ export function createFacebookConnector(opts: { pageId: string; pageToken: strin
     return connectorFetch(SERVICE, `${GRAPH}/${path}${path.includes("?") ? "&" : "?"}${tok}`);
   }
 
+  /** Photo: POST /{page-id}/photos (multipart source); video: POST /{page-id}/videos on graph-video (single upload, small files). The upload is the post. */
+  async function publishWithMedia(media: PublishMedia, text: string, signal?: AbortSignal): Promise<PublishResult> {
+    const video = mediaKind(media) === "video";
+    if (!/^(image\/(png|jpeg|gif|webp)|video\/mp4)$/.test(media.mime)) throw new ConnectorError(`Facebook does not accept ${media.mime}.`, false);
+    const bytes = await readWholeMedia(media, video ? 100 * 1024 * 1024 : 10 * 1024 * 1024);
+    const form = new FormData();
+    form.append("access_token", opts.pageToken);
+    form.append(video ? "description" : "message", text);
+    if (!video) form.append("published", "true");
+    form.append("source", toBlob(bytes, media.mime), `${media.assetId}.${media.mime.split("/")[1]}`);
+    const res = await connectorFetch(SERVICE, `${video ? GRAPH_VIDEO : GRAPH}/${encodeURIComponent(opts.pageId)}/${video ? "videos" : "photos"}`, {
+      method: "POST",
+      body: form,
+      signal,
+      sends: true,
+      timeoutMs: 120_000,
+    });
+    if (!res.ok) await failResponse(SERVICE, res, HINT);
+    const j = (await res.json()) as { id?: string; post_id?: string };
+    const id = video ? j.id : (j.post_id ?? j.id);
+    if (!id) throw new ConnectorError("Facebook accepted the upload but returned no id.", false, true);
+    let url = video ? `https://www.facebook.com/watch/?v=${id}` : `https://www.facebook.com/${id}`;
+    if (!video) {
+      try {
+        const r = await get(`${encodeURIComponent(id)}?fields=permalink_url`);
+        if (r.ok) url = ((await r.json()) as GraphPost).permalink_url ?? url;
+      } catch {
+        /* cosmetic */
+      }
+    }
+    return { externalId: id, url, mediaNote: "attached" };
+  }
+
   return {
     capabilities: { publish: true, metrics: true, email: false },
 
@@ -59,6 +93,16 @@ export function createFacebookConnector(opts: { pageId: string; pageToken: strin
     },
 
     async publish(input: PublishInput, signal?: AbortSignal): Promise<PublishResult> {
+      let mediaNote: string | undefined;
+      if (input.media) {
+        try {
+          return await publishWithMedia(input.media, input.text, signal);
+        } catch (err) {
+          // Only a definite refusal falls back to text; a lost answer may mean the post exists.
+          if (signal?.aborted || (err instanceof ConnectorError && (err.unknownOutcome || err.retryable))) throw err;
+          mediaNote = mediaFailureNote(mediaKind(input.media), err);
+        }
+      }
       const body = new URLSearchParams({ message: input.text, access_token: opts.pageToken });
       const firstLink = linkRanges(input.text)[0]?.uri;
       if (firstLink) body.set("link", firstLink);
@@ -79,7 +123,7 @@ export function createFacebookConnector(opts: { pageId: string; pageToken: strin
       } catch {
         /* the post exists; the link is cosmetic */
       }
-      return { externalId: id, url };
+      return { externalId: id, url, ...(mediaNote ? { mediaNote } : {}) };
     },
 
     async getStatus(externalId: string) {

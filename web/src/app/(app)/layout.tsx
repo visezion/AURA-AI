@@ -35,6 +35,7 @@ import {
   Palette,
   Handshake,
   Route,
+  MessagesSquare,
   History,
   ShieldCheck,
 } from "lucide-react";
@@ -55,6 +56,7 @@ const NAV: NavGroup[] = [
     title: "Overview",
     items: [
       { href: "/", label: "Home", icon: Home },
+      { href: "/assistant", label: "Ask the agents", icon: MessagesSquare },
       { href: "/approvals", label: "Approvals", icon: Inbox },
       { href: "/products", label: "Products", icon: Package },
     ],

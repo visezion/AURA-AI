@@ -4,6 +4,7 @@ import { campaigns, cycles, posts, type Channel } from "@/db/schema";
 import { templatePost, type Angle } from "@/lib/generate";
 import { runAI } from "../ai/gateway";
 import { createTrackedLink } from "../analytics";
+import { VISUAL_CHANNELS, bodyWithImage, pickPostImage } from "../creative/post-media";
 import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, bannedPhrases, extractNumericClaims, similarity } from "../policy";
 import { loadOrgProduct, productBrief, verifiedFactText, withRun } from "./framework";
@@ -39,7 +40,7 @@ function templateFor(product: Parameters<typeof templatePost>[0], channel: Chann
 export async function runContent(db: Db, input: AgentInput) {
   const ctx = await loadOrgProduct(db, input.organizationId, input.productId);
   if (!ctx) throw new PermanentError("Product not found");
-  const { product } = ctx;
+  const { org, product } = ctx;
 
   return withRun(
     db,
@@ -108,6 +109,8 @@ export async function runContent(db: Db, input: AgentInput) {
       };
 
       let created = 0;
+      let withImage = 0;
+      const mediaNotes: string[] = [];
       let byAi = 0;
       let skipped = 0;
       let costMicros = 0;
@@ -220,6 +223,18 @@ export async function runContent(db: Db, input: AgentInput) {
           body = body.split(product.url).join(link.url);
           await db.update(posts).set({ body }).where(and(eq(posts.id, row!.id), eq(posts.organizationId, input.organizationId)));
         }
+        // Visual channels get a picture: a ready Creative Studio image of this product, or a branded one made within policy.
+        if (VISUAL_CHANNELS.includes(p.channel)) {
+          try {
+            const pick = await pickPostImage(db, org, product);
+            if (pick.media) {
+              await db.update(posts).set({ body: bodyWithImage(body, pick.media.assetId) }).where(and(eq(posts.id, row!.id), eq(posts.organizationId, input.organizationId)));
+              withImage++;
+            } else mediaNotes.push(`${label}: ${pick.note}`);
+          } catch (e) {
+            mediaNotes.push(`${label}: no image attached (${e instanceof Error ? e.message : "error"})`);
+          }
+        }
         history.unshift(body);
         created++;
         if (source === "ai") byAi++;
@@ -229,7 +244,7 @@ export async function runContent(db: Db, input: AgentInput) {
         `${planNote}Created ${created} scheduled post(s) (${byAi} written by AI, ${created - byAi} from templates)` +
         `${skipped ? `, ${skipped} already existed` : ""}; discarded ${discarded.length}` +
         `${discarded.length ? ` — ${discarded.join("; ")}` : ""}. ` +
-        `${aiNote ? aiNote : ""}${claimNotes.length ? ` Notes: ${claimNotes.join("; ")}.` : ""} ` +
+        `${withImage ? `${withImage} with an image. ` : ""}${mediaNotes.length ? `${mediaNotes.join("; ")}. ` : ""}${aiNote ? aiNote : ""}${claimNotes.length ? ` Notes: ${claimNotes.join("; ")}.` : ""} ` +
         (isPublicBase() ? `Links to the product were replaced with tracked links.` : `Posts use the product's own link (AURA has no public address, so click tracking is off).`);
       return {
         summary: summary.trim(),

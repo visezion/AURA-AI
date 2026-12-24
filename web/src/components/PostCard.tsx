@@ -1,6 +1,8 @@
 import { CalendarClock, CheckCircle2, ExternalLink, Trash2, Undo2 } from "lucide-react";
-import { deletePost, markPublished, schedulePost, unschedulePost, updatePostBody } from "@/app/actions";
+import { deletePost, markPublished, schedulePost, setPostMedia, unschedulePost, updatePostBody } from "@/app/actions";
 import type { Post } from "@/db/schema";
+import { parsePostMedia } from "@/server/connectors/media";
+import type { MediaChoice, PostMediaView } from "@/server/creative/post-media-view";
 import { ConfirmButton, CopyButton, SubmitButton } from "./client";
 import {
   ChannelBadge,
@@ -19,7 +21,9 @@ const LOCKED = new Set<string>(["published", "simulated", "publishing"]);
 const CAN_SCHEDULE = new Set<string>(["draft", "scheduled", "manual", "failed"]);
 const CAN_MARK = new Set<string>(["draft", "scheduled", "manual"]);
 
-export function PostCard({ post, productName }: { post: Post; productName?: string }) {
+export function PostCard({ post, productName, media, choices = [] }: { post: Post; productName?: string; media?: PostMediaView; choices?: MediaChoice[] }) {
+  const text = parsePostMedia(post.body).text;
+  const options = choices.filter((c) => c.productId === post.productId || c.productId === null);
   const defaultWhen = post.scheduledAt ?? nextMorning();
   return (
     <article className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900">
@@ -58,7 +62,7 @@ export function PostCard({ post, productName }: { post: Post; productName?: stri
       )}
 
       {LOCKED.has(post.status) ? (
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-800 dark:text-stone-200">{post.body}</p>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-800 dark:text-stone-200">{text}</p>
       ) : (
         <form action={updatePostBody.bind(null, post.id)} className="space-y-2">
           <label className="sr-only" htmlFor={`body-${post.id}`}>
@@ -72,7 +76,7 @@ export function PostCard({ post, productName }: { post: Post; productName?: stri
             className={`${input} font-[inherit] leading-relaxed`}
           />
           <div className="flex justify-between text-xs text-stone-400">
-            <span>{post.body.length} characters</span>
+            <span>{text.length} characters</span>
             <SubmitButton className={btnGhost} pendingText="Saving…">
               Save text
             </SubmitButton>
@@ -80,8 +84,42 @@ export function PostCard({ post, productName }: { post: Post; productName?: stri
         </form>
       )}
 
+      {media && (
+        <div className="mt-3 flex items-start gap-3">
+          {media.kind === "video" ? (
+            <video src={media.url} controls preload="metadata" className="max-h-40 rounded-lg border border-stone-200 dark:border-stone-700" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- served by AURA's own tenant-checked /media route
+            <img src={media.url} alt={media.title} className="max-h-40 rounded-lg border border-stone-200 dark:border-stone-700" />
+          )}
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            Attached {media.kind}: {media.title}
+          </p>
+        </div>
+      )}
+      {!LOCKED.has(post.status) && (media || options.length > 0) && (
+        <form action={setPostMedia.bind(null, post.id)} className="mt-2 flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor={`media-${post.id}`}>
+            Image or video
+          </label>
+          <select id={`media-${post.id}`} name="assetId" defaultValue={media?.id ?? ""} className={`${input} w-auto max-w-xs py-1.5`}>
+            <option value="">No image or video</option>
+            {media && !options.some((o) => o.id === media.id) && <option value={media.id}>{media.title}</option>}
+            {options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.kind === "video" ? "Video: " : ""}
+                {o.title}
+              </option>
+            ))}
+          </select>
+          <SubmitButton className={btnGhost} pendingText="Saving…">
+            {media ? "Change or remove" : "Attach"}
+          </SubmitButton>
+        </form>
+      )}
+
       <footer className="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
-        <CopyButton text={post.body} className={btnGhost} />
+        <CopyButton text={text} className={btnGhost} />
         {CAN_SCHEDULE.has(post.status) && (
           <form action={schedulePost.bind(null, post.id)} className="flex items-center gap-2">
             <label className="sr-only" htmlFor={`when-${post.id}`}>

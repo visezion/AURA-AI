@@ -1,8 +1,13 @@
-/** A video file for video-only channels (TikTok). Read in byte ranges so large files are never held whole in memory. */
+/** An image or video from Creative Studio storage. Read in byte ranges so large files are never held whole in memory. */
 export type PublishMedia = {
   assetId: number;
   mime: string;
   size: number;
+  kind?: "image" | "video";
+  /** Alt text (from the asset title); platforms use it for accessibility. */
+  alt?: string;
+  width?: number | null;
+  height?: number | null;
   durationMs?: number | null;
   /** Bytes [start, end) of the file. */
   read(start: number, end: number): Promise<Uint8Array>;
@@ -14,10 +19,23 @@ export type PublishInput = {
   visibility?: "public" | "unlisted";
   /** Title for long-form channels (blogs); taken from a leading "# heading" when missing. */
   title?: string;
-  /** Video to upload (video-only channels). */
+  /** Image or video to attach. Visual channels fall back to text-only when its upload fails (see PublishResult.mediaNote). */
   media?: PublishMedia;
 };
-export type PublishResult = { externalId: string; url: string };
+export type PublishResult = {
+  externalId: string;
+  url: string;
+  /** Set when media was requested: "attached" or why the post went out as text only. */
+  mediaNote?: string;
+};
+
+export const mediaKind = (m: Pick<PublishMedia, "mime" | "kind">): "image" | "video" => m.kind ?? (m.mime.startsWith("video/") ? "video" : "image");
+
+/** Reads the whole file (refuses above maxBytes so a huge file never fills memory). */
+export async function readWholeMedia(media: PublishMedia, maxBytes: number): Promise<Uint8Array> {
+  if (media.size > maxBytes) throw new ConnectorError(`The ${mediaKind(media)} is ${Math.ceil(media.size / 1024)} KB, over this platform's ${Math.floor(maxBytes / 1024)} KB limit.`, false);
+  return media.read(0, media.size);
+}
 export type ConnectorCapabilities = { publish: boolean; metrics: boolean; email: boolean };
 export type HealthResult = {
   ok: boolean;

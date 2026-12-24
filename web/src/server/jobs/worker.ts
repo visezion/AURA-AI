@@ -91,7 +91,11 @@ export class Worker {
     const controller = new AbortController();
     // Jobs of an organization run as that tenant; recurring cross-organization jobs run as system.
     const scoped = () => this.execute(job, controller);
-    const promise = (job.organizationId != null ? runAsTenant(job.organizationId, scoped) : runAsSystem(scoped)).finally(() => this.running.delete(job.id));
+    // A database error while recording a result must never become an unhandled rejection (it would crash
+    // the worker process); the lease expires and recoverExpired() retries the job.
+    const promise = (job.organizationId != null ? runAsTenant(job.organizationId, scoped) : runAsSystem(scoped))
+      .catch((err) => this.log(`${job.kind}#${job.id} could not record its outcome: ${(err as Error)?.message ?? String(err)}`))
+      .finally(() => this.running.delete(job.id));
     this.running.set(job.id, { kind: job.kind, controller, promise });
     return true;
   }

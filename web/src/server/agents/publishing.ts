@@ -2,8 +2,9 @@ import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { actions, emailMessages, leads, organizations, posts, products } from "@/db/schema";
 import { audit } from "../audit";
+import { authorize } from "../autonomy/authorize";
 import { API_CHANNELS, channelConnector, loadConnector } from "../connectors/registry";
-import { loadVideoMedia, parsePostMedia } from "../connectors/media";
+import { loadPostMedia, parsePostMedia } from "../connectors/media";
 import { ConnectorError, type PublishMedia } from "../connectors/types";
 import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, evaluatePublish, extractNumericClaims } from "../policy";
@@ -27,18 +28,39 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
     .from(posts)
     .innerJoin(organizations, eq(organizations.id, posts.organizationId))
     .innerJoin(products, eq(products.id, posts.productId))
-    .where(and(eq(posts.status, "scheduled"), lte(posts.scheduledAt, new Date())))
+    .where(
+      and(
+        eq(posts.status, "scheduled"),
+        lte(posts.scheduledAt, new Date()),
+        // Paused/stopped organisations and posts already waiting on an action keep their status; leaving them out
+        // stops them from filling the batch and starving later due posts.
+        eq(organizations.paused, false),
+        eq(organizations.emergencyStop, false),
+        sql`not exists (select 1 from ${actions} a where a.idempotency_key = 'publish:post:' || ${posts.id} and a.status not in ('rejected', 'blocked', 'failed'))`,
+      ),
+    )
     .orderBy(posts.scheduledAt)
     .limit(50);
 
   const stats = { examined: due.length, proposed: 0, manual: 0, failed: 0, waiting: 0 };
   const verifiedCache = new Map<number, string>();
 
-  for (const { post, org, product } of due) {
+  for (const row of due) {
+    try {
+      await publishOne(row);
+    } catch (err) {
+      // One bad post must not abort the batch: it stays scheduled and is retried on the next tick.
+      stats.failed++;
+      console.error(`[publish.due] post ${row.post.id}: ${errMessage(err)}`);
+    }
+  }
+  return stats;
+
+  async function publishOne({ post, org, product }: (typeof due)[number]): Promise<void> {
     // Paused or stopped organizations keep their posts scheduled.
     if (org.paused || org.emergencyStop) {
       stats.waiting++;
-      continue;
+      return;
     }
     const key = `publish:post:${post.id}`;
     const [prior] = await db.select({ id: actions.id, status: actions.status }).from(actions).where(and(eq(actions.idempotencyKey, key), eq(actions.organizationId, org.id)));
@@ -50,7 +72,7 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
         await db.update(posts).set({ status: "failed", lastError: `Action ${prior.status}.` }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
         stats.failed++;
       } else stats.waiting++;
-      continue;
+      return;
     }
 
     // Without a public address, AURA's tracking links would be dead for readers: use the real target instead.
@@ -109,10 +131,10 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
         );
       capReached = Number(m?.n ?? 0) >= monthlyCap;
     }
-    const policy = evaluatePublish(
+    let policy = evaluatePublish(
       { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop, autonomyLevel: org.autonomyLevel, zeroBudget: org.zeroBudget },
       {
-        text: post.body,
+        text: parsePostMedia(post.body).text,
         channel: post.channel,
         connectorOperational: !!connector,
         channelSupportsApi: API_CHANNELS.includes(post.channel),
@@ -120,22 +142,29 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
         postsToday: Number(todayRows[0]?.n ?? 0),
         monthlyCapReached: capReached,
         dailyLimit: rules.dailyLimit,
-        unverifiedClaims: extractNumericClaims(post.body).filter((c) => !verified!.includes(c.toLowerCase())),
+        unverifiedClaims: extractNumericClaims(parsePostMedia(post.body).text).filter((c) => !verified!.includes(c.toLowerCase())),
         maxLength: rules.maxLength,
         estimatedCostMicros: estimatePostCostMicros(post.channel, post.body, connector?.config),
       },
     );
 
+    // The owner's social_publishing policy (policies page) can hold or forbid automatic publishing.
+    if (policy.decision === "allow") {
+      const auth = await authorize(db, org, "social_publishing");
+      if (auth.decision === "deny") policy = { decision: "deny", reasons: [...policy.reasons, ...auth.reasons] };
+      else if (auth.decision === "approval") policy = { decision: "needs_approval", reasons: [...policy.reasons, ...auth.reasons] };
+    }
+
     if (policy.decision === "manual") {
       await db.update(posts).set({ status: "manual", lastError: policy.reasons.join(" ") }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
       stats.manual++;
-      continue;
+      return;
     }
     if (policy.decision === "deny") {
       await db.update(posts).set({ status: "failed", lastError: policy.reasons.join(" ") }).where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id)));
       await audit(db, org.id, { type: "system", id: "publish.due" }, "post.denied", `post:${post.id}`, { reasons: policy.reasons });
       stats.failed++;
-      continue;
+      return;
     }
 
     const claim =
@@ -146,7 +175,7 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
             .set({ status: "publishing" })
             .where(and(eq(posts.id, post.id), eq(posts.organizationId, org.id), eq(posts.status, "scheduled")))
             .returning({ id: posts.id });
-    if (policy.decision !== "needs_approval" && !claim?.length) continue;
+    if (policy.decision !== "needs_approval" && !claim?.length) return;
     try {
       await proposeAction(db, {
         organizationId: org.id,
@@ -163,7 +192,6 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
       throw err;
     }
   }
-  return stats;
 }
 
 async function setAction(db: Db, id: number, set: Partial<typeof actions.$inferInsert>) {
@@ -240,7 +268,7 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
     return { status: "manual" };
   }
 
-  const record = async (r: { externalId: string; url: string }, reconciled: boolean) => {
+  const record = async (r: { externalId: string; url: string }, reconciled: boolean, mediaNote?: string) => {
     await db
       .update(posts)
       .set({ status: "published", externalId: r.externalId, externalUrl: r.url || null, publishedAt: new Date(), connectorId: row.id, lastError: null })
@@ -251,14 +279,14 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
     } catch {
       /* verification is best-effort; the publish itself already has a provider response */
     }
-    await setAction(db, action.id, { status: "done", result: { externalId: r.externalId, url: r.url, verified, reconciled }, error: null });
-    await audit(db, action.organizationId, { type: "agent", id: "publisher" }, "post.published", `post:${post.id}`, { externalId: r.externalId, reconciled });
+    await setAction(db, action.id, { status: "done", result: { externalId: r.externalId, url: r.url, verified, reconciled, ...(mediaNote ? { media: mediaNote } : {}) }, error: null });
+    await audit(db, action.organizationId, { type: "agent", id: "publisher" }, "post.published", `post:${post.id}`, { externalId: r.externalId, reconciled, ...(mediaNote ? { media: mediaNote } : {}) });
     return { status: "done" };
   };
 
   // A previous attempt may have succeeded without us seeing the answer: look before publishing again.
   if (post.publishAttempts > 0 && connector.findByIdempotency) {
-    const found = await connector.findByIdempotency(post.body);
+    const found = await connector.findByIdempotency(parsePostMedia(post.body).text);
     if (found) return record(found, true);
   }
   await db
@@ -266,18 +294,27 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
     .set({ status: "publishing", publishAttempts: sql`${posts.publishAttempts} + 1` })
     .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
   try {
-    // TikTok is video-only: the video comes from Creative Studio storage, referenced by [[video:<id>]] in the text or payload.assetId.
-    let text = post.body;
+    // Media comes from Creative Studio storage, referenced by [[image:<id>]] / [[video:<id>]] in the text or payload.assetId.
+    // TikTok is video-only and cannot post without it; every other channel posts text-only when the media cannot be used.
+    const parsed = parsePostMedia(post.body);
+    const text = parsed.text;
     let media: PublishMedia | undefined;
-    if (post.channel === "tiktok") {
-      const parsed = parsePostMedia(post.body);
-      text = parsed.text;
-      const payloadAsset = Number((action.payload as { assetId?: unknown }).assetId);
-      const assetId = Number.isInteger(payloadAsset) && payloadAsset > 0 ? payloadAsset : parsed.assetId;
-      if (assetId) media = await loadVideoMedia(db, post.organizationId, assetId);
+    let mediaNote: string | undefined;
+    const payloadAsset = Number((action.payload as { assetId?: unknown }).assetId);
+    const assetId = Number.isInteger(payloadAsset) && payloadAsset > 0 ? payloadAsset : parsed.assetId;
+    if (assetId) {
+      if (post.channel === "tiktok") media = await loadPostMedia(db, post.organizationId, assetId, "video");
+      else {
+        try {
+          media = await loadPostMedia(db, post.organizationId, assetId);
+        } catch (e) {
+          mediaNote = `Posted without media: ${errMessage(e)}`;
+        }
+      }
     }
     const result = await connector.publish({ text, idempotencyKey: `aura-post-${post.id}`, media }, signal);
-    return await record(result, false);
+    const note = result.mediaNote ?? mediaNote;
+    return await record(result, false, note);
   } catch (err) {
     const message = errMessage(err);
     if (err instanceof ConnectorError && err.unknownOutcome && !connector.findByIdempotency) {

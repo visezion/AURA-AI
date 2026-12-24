@@ -1,8 +1,10 @@
-import { connectorFetch, failResponse, healthFromError, linkRanges, norm, safeBaseUrl } from "./http";
-import { ConnectorError, type HealthResult, type PublishInput, type PublishResult, type PublishingConnector } from "./types";
+import { connectorFetch, failResponse, healthFromError, linkRanges, mediaFailureNote, norm, safeBaseUrl } from "./http";
+import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishMedia, type PublishInput, type PublishResult, type PublishingConnector } from "./types";
 
 const PUBLIC_API = "https://public.api.bsky.app";
 const SERVICE = "Bluesky";
+/** app.bsky.embed.images: each image blob must be under 1,000,000 bytes. */
+export const BSKY_MAX_IMAGE_BYTES = 1_000_000;
 const HINT = "create a new app password and reconnect Bluesky";
 
 type Session = { accessJwt: string; did: string; handle: string };
@@ -42,6 +44,26 @@ export function createBlueskyConnector(opts: { service: string; handle: string; 
     return j.posts?.[0] ?? null;
   }
 
+  /** com.atproto.repo.uploadBlob (raw bytes + Content-Type) -> app.bsky.embed.images with alt text. Images only. */
+  async function imageEmbed(s: Session, media: PublishMedia, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    if (mediaKind(media) !== "image") throw new ConnectorError("Bluesky video needs a separate video service, so only images are attached.", false);
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(media.mime)) throw new ConnectorError(`Bluesky does not accept ${media.mime} images.`, false);
+    const bytes = await readWholeMedia(media, BSKY_MAX_IMAGE_BYTES);
+    const res = await connectorFetch(SERVICE, new URL("/xrpc/com.atproto.repo.uploadBlob", base).toString(), {
+      method: "POST",
+      headers: { "Content-Type": media.mime, Authorization: `Bearer ${s.accessJwt}` },
+      body: bytes,
+      signal,
+      timeoutMs: 60_000,
+    });
+    if (!res.ok) await failResponse(SERVICE, res, HINT);
+    const j = (await res.json()) as { blob?: unknown };
+    if (!j.blob) throw new ConnectorError("Bluesky returned no blob for the image.", false);
+    const image: Record<string, unknown> = { alt: (media.alt ?? "").slice(0, 1000), image: j.blob };
+    if (media.width && media.height) image.aspectRatio = { width: media.width, height: media.height };
+    return { $type: "app.bsky.embed.images", images: [image] };
+  }
+
   return {
     capabilities: { publish: true, metrics: true, email: false },
 
@@ -62,6 +84,16 @@ export function createBlueskyConnector(opts: { service: string; handle: string; 
       }));
       const record: Record<string, unknown> = { $type: "app.bsky.feed.post", text: input.text, createdAt: new Date().toISOString(), langs: ["en"] };
       if (facets.length) record.facets = facets;
+      let mediaNote: string | undefined;
+      if (input.media) {
+        try {
+          record.embed = await imageEmbed(s, input.media, signal);
+          mediaNote = "attached";
+        } catch (err) {
+          if (signal?.aborted) throw err;
+          mediaNote = mediaFailureNote(mediaKind(input.media), err);
+        }
+      }
       const res = await connectorFetch(SERVICE, new URL("/xrpc/com.atproto.repo.createRecord", base).toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.accessJwt}` },
@@ -72,7 +104,7 @@ export function createBlueskyConnector(opts: { service: string; handle: string; 
       if (!res.ok) await failResponse(SERVICE, res, HINT);
       const j = (await res.json()) as { uri?: string };
       if (!j.uri) throw new ConnectorError("Bluesky accepted the post but returned no id.", false, true);
-      return { externalId: j.uri, url: bskyWebUrl(j.uri, s.handle) };
+      return { externalId: j.uri, url: bskyWebUrl(j.uri, s.handle), ...(mediaNote ? { mediaNote } : {}) };
     },
 
     async getStatus(externalId: string) {

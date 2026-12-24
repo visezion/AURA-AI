@@ -22,6 +22,13 @@ export async function startRun(
   db: Db,
   input: { organizationId: number; productId?: number | null; cycleId?: number | null; jobId?: number | null; agent: AgentKind; task: string },
 ): Promise<RunHandle> {
+  if (input.jobId) {
+    // A retried job: the earlier attempt's run was cut off (worker restart, lease expiry) and would stay "running".
+    await db
+      .update(agentRuns)
+      .set({ status: "failed", summary: "Interrupted: the job was retried.", error: "Interrupted: the worker stopped before this run finished; the job was retried.", finishedAt: new Date() })
+      .where(and(eq(agentRuns.jobId, input.jobId), eq(agentRuns.agent, input.agent), eq(agentRuns.task, input.task), eq(agentRuns.status, "running")));
+  }
   const [row] = await db
     .insert(agentRuns)
     .values({

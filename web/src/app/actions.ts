@@ -11,6 +11,7 @@ import { recordDaily } from "@/server/analytics";
 import { audit } from "@/server/audit";
 import { requestMeta, requireSession } from "@/server/auth";
 import type { SessionContext } from "@/server/auth-core";
+import { loadPostMedia, parsePostMedia, postMediaRef, withPostMedia } from "@/server/connectors/media";
 import { rateLimit } from "@/server/rate-limit";
 import { recordSignupConversion } from "@/server/revenue/record";
 
@@ -277,10 +278,33 @@ export async function createManualPost(formData: FormData) {
 
 export async function updatePostBody(id: number, formData: FormData) {
   const s = await requireSession("editor");
-  const body = str(20000).min(1).parse(formData.get("body"));
+  const text = str(20000).min(1).parse(formData.get("body"));
   const db = await getDb();
+  // The editor shows the text without its [[image:id]] marker; keep whatever is attached.
+  const [current] = await db.select({ body: posts.body }).from(posts).where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
+  const ref = current ? postMediaRef(current.body) : null;
+  const body = ref && !parsePostMedia(text).assetId ? withPostMedia(text, ref) : text;
   await db.update(posts).set({ body }).where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
   await audit(db, s.organization.id, who(s), "post.updated", `post:${id}`);
+  refresh();
+}
+
+/** Attach (assetId set) or remove (empty) the image or video of a post. The asset must be a ready one of this organization. */
+export async function setPostMedia(id: number, formData: FormData) {
+  const s = await requireSession("editor");
+  const raw = String(formData.get("assetId") ?? "").trim();
+  const db = await getDb();
+  const [post] = await db.select({ body: posts.body }).from(posts).where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
+  if (!post) throw new Error("Post not found");
+  let body: string;
+  if (!raw) body = withPostMedia(post.body, null);
+  else {
+    const assetId = z.coerce.number().int().positive().parse(raw);
+    const m = await loadPostMedia(db, s.organization.id, assetId);
+    body = withPostMedia(post.body, { kind: m.kind ?? "image", assetId });
+  }
+  await db.update(posts).set({ body }).where(and(eq(posts.id, id), eq(posts.organizationId, s.organization.id)));
+  await audit(db, s.organization.id, who(s), raw ? "post.media_set" : "post.media_removed", `post:${id}`, raw ? { assetId: Number(raw) } : undefined);
   refresh();
 }
 

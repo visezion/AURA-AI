@@ -1526,6 +1526,27 @@ export type Keyword = typeof keywords.$inferSelect;
 export type ListingTarget = typeof listingTargets.$inferSelect;
 export type Experiment = typeof experiments.$inferSelect;
 
+/** Per-user chat history of the "Ask the agents" page (read-only assistant). */
+export const assistantMessages = pgTable(
+  "assistant_messages",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").$type<"user" | "assistant">().notNull(),
+    content: text("content").notNull(),
+    /** For assistant answers: "ai" (model answered) or "template" (deterministic fallback); plus scope and notes. */
+    meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: created(),
+  },
+  (t) => [index("assistant_messages_user_idx").on(t.organizationId, t.userId, t.createdAt)],
+);
+export type AssistantMessage = typeof assistantMessages.$inferSelect;
+
 export type Organization = typeof organizations.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Product = typeof products.$inferSelect;

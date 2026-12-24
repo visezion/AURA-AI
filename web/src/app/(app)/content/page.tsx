@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { createManualPost, generateDraft } from "@/app/actions";
 import { SubmitButton } from "@/components/client";
+import { loadPostMediaViews } from "@/server/creative/post-media-view";
 import { PostCard } from "@/components/PostCard";
 import { Card, CardTitle, Empty, PageHeader, btnPrimary, btnSecondary, input, label } from "@/components/ui";
 import { getDb } from "@/db";
@@ -35,6 +36,8 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       .orderBy(desc(posts.createdAt))
       .limit(200),
   ]);
+
+  const mv = await loadPostMediaViews(db, orgId, rows.map((r) => r.post));
 
   return (
     <>
@@ -169,7 +172,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
           {rows.map(({ post, productName }) => (
-            <PostCard key={post.id} post={post} productName={productName} />
+            <PostCard key={post.id} post={post} productName={productName} media={mv.attached.get(post.id)} choices={mv.choices} />
           ))}
         </div>
       )}

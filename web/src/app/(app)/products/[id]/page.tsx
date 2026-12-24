@@ -29,6 +29,7 @@ import {
   label,
 } from "@/components/ui";
 import { getDb } from "@/db";
+import { loadPostMediaViews } from "@/server/creative/post-media-view";
 import { CHANNELS, OBJECTIVE_METRICS, campaigns, leads, objectives, posts, products } from "@/db/schema";
 import { requireSession } from "@/server/auth";
 import { setAppendUtm } from "./utm-actions";
@@ -65,6 +66,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     db.select().from(objectives).where(and(eq(objectives.productId, product.id), eq(objectives.organizationId, orgId))).orderBy(desc(objectives.createdAt)),
   ]);
   const isAdmin = hasRole(s.role, "admin");
+  const mv = await loadPostMediaViews(db, orgId, productPosts);
 
   return (
     <>
@@ -139,7 +141,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             {productPosts.length === 0 ? (
               <Empty>No posts for this product yet. Write your first draft above.</Empty>
             ) : (
-              productPosts.map((p) => <PostCard key={p.id} post={p} />)
+              productPosts.map((p) => <PostCard key={p.id} post={p} media={mv.attached.get(p.id)} choices={mv.choices} />)
             )}
           </section>
         </div>
