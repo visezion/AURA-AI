@@ -15,7 +15,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/server/ai/gateway", async (orig) => ({ ...(await orig<typeof import("@/server/ai/gateway")>()), runAI: (...a: unknown[]) => runAI(...a) }));
 
 import { buildAssistantFacts, contextText, templateUpdate } from "@/server/assistant/context";
-import { askAgents, clearAssistantHistory } from "@/app/(app)/assistant/actions";
+import { askAgents, clearAssistantHistory } from "@/app/(app)/talk/actions";
 
 type Side = { orgId: number; userId: number; productId: number };
 let A: Side;

@@ -117,6 +117,14 @@ export function createBlueskyConnector(opts: { service: string; handle: string; 
       };
     },
 
+    async getAudience() {
+      const res = await connectorFetch(SERVICE, `${PUBLIC_API}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(handle)}`);
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const p = (await res.json()) as { handle?: string; followersCount?: number; followsCount?: number; postsCount?: number };
+      if (typeof p.followersCount !== "number") throw new ConnectorError("Bluesky did not report a follower count.", true);
+      return { followers: p.followersCount, following: p.followsCount, posts: p.postsCount, account: `@${p.handle ?? handle}` };
+    },
+
     async findByIdempotency(text: string): Promise<PublishResult | null> {
       const s = await login();
       const res = await connectorFetch(SERVICE, `${PUBLIC_API}/xrpc/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(s.did)}&limit=20&filter=posts_no_replies`);

@@ -175,6 +175,14 @@ export function createMastodonConnector(opts: {
       };
     },
 
+    async getAudience() {
+      const res = await call("/api/v1/accounts/verify_credentials");
+      if (!res.ok) await fail(res);
+      const me = (await res.json()) as { username?: string; followers_count?: number; following_count?: number; statuses_count?: number };
+      if (typeof me.followers_count !== "number") throw new ConnectorError("Mastodon did not report a follower count.", true);
+      return { followers: me.followers_count, following: me.following_count, posts: me.statuses_count, account: `@${me.username ?? "unknown"}@${host}` };
+    },
+
     async findByIdempotency(text: string): Promise<PublishResult | null> {
       const meRes = await call("/api/v1/accounts/verify_credentials");
       if (!meRes.ok) await fail(meRes);

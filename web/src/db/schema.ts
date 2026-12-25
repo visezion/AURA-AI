@@ -1551,7 +1551,7 @@ export type Keyword = typeof keywords.$inferSelect;
 export type ListingTarget = typeof listingTargets.$inferSelect;
 export type Experiment = typeof experiments.$inferSelect;
 
-/** Per-user chat history of the "Ask the agents" page (read-only assistant). */
+/** Per-user conversation history of the Talk page (the read-only CMO). */
 export const assistantMessages = pgTable(
   "assistant_messages",
   {
@@ -1571,6 +1571,30 @@ export const assistantMessages = pgTable(
   (t) => [index("assistant_messages_user_idx").on(t.organizationId, t.userId, t.createdAt)],
 );
 export type AssistantMessage = typeof assistantMessages.$inferSelect;
+
+/** One snapshot per connected social account per day: follower counts reported by the platform itself. */
+export const socialAudience = pgTable(
+  "social_audience",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    connectorId: integer("connector_id")
+      .notNull()
+      .references(() => connectors.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<Channel>().notNull(),
+    /** Account label at the time, e.g. "@name.bsky.social". */
+    account: text("account").notNull().default(""),
+    day: date("day").notNull(),
+    followers: integer("followers").notNull(),
+    following: integer("following"),
+    posts: integer("posts"),
+    checkedAt: ts("checked_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("social_audience_connector_day_uq").on(t.connectorId, t.day), index("social_audience_org_idx").on(t.organizationId, t.day)],
+);
+export type SocialAudience = typeof socialAudience.$inferSelect;
 
 export type Organization = typeof organizations.$inferSelect;
 export type User = typeof users.$inferSelect;

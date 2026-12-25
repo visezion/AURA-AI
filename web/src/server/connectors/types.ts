@@ -53,7 +53,11 @@ export interface PublishingConnector {
   publish(input: PublishInput, signal?: AbortSignal): Promise<PublishResult>;
   getStatus(externalId: string): Promise<{ exists: boolean; url?: string; metrics?: Record<string, number> }>;
   findByIdempotency?(text: string): Promise<PublishResult | null>;
+  /** Follower counts of the connected account, as the platform reports them. Absent where the platform does not offer them for free. */
+  getAudience?(): Promise<AudienceStats>;
 }
+
+export type AudienceStats = { followers: number; following?: number; posts?: number; account?: string };
 
 export class ConnectorError extends Error {
   constructor(

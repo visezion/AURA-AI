@@ -138,6 +138,15 @@ export function createFacebookConnector(opts: { pageId: string; pageToken: strin
       };
     },
 
+    async getAudience() {
+      const res = await get(`${encodeURIComponent(opts.pageId)}?fields=name,followers_count,fan_count`);
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const p = (await res.json()) as { name?: string; followers_count?: number; fan_count?: number };
+      const followers = p.followers_count ?? p.fan_count;
+      if (typeof followers !== "number") throw new ConnectorError("Facebook did not report a follower count for the Page.", true);
+      return { followers, account: `Page “${p.name ?? opts.pageId}”` };
+    },
+
     async findByIdempotency(text: string): Promise<PublishResult | null> {
       const res = await get(`${encodeURIComponent(opts.pageId)}/posts?fields=id,message,permalink_url&limit=15`);
       if (!res.ok) return null;

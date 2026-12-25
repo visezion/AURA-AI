@@ -24,6 +24,7 @@ import { aiSpend } from "../ai/gateway";
 import { untrustedBlock } from "../ai/untrusted";
 import { computeReadiness } from "../acquisition/readiness";
 import { NEEDS_APPROVAL } from "../autonomy/decisions";
+import { audienceLines, audienceSummary } from "../social/audience";
 
 export type AssistantScope = {
   /** null = all agents */
@@ -57,6 +58,8 @@ export type AssistantFacts = {
     ai: { callsInWindow: number; blockedInWindow: number; errorsInWindow: number };
     connectors: { kind: string; status: string }[];
     decisionsWaiting: number;
+    /** Followers per connected social account, with the change over the window when measurable. */
+    audience: string[];
   };
   /** Each entry becomes one <untrusted> block in the prompt. Lines are plain text. */
   untrusted: { source: string; lines: string[] }[];
@@ -171,6 +174,7 @@ export async function buildAssistantFacts(db: Db, organizationId: number, scope:
     db.select({ at: sql<Date | null>`max(${workerHeartbeats.lastSeenAt})` }).from(workerHeartbeats),
     aiSpend(db, o),
   ]);
+  const audience = audienceLines(await audienceSummary(db, o, now).catch(() => []), Math.max(1, Math.round(scope.days)));
 
   // Outreach readiness does live DNS checks; never let it stall the answer.
   let ready: boolean | null = null;
@@ -209,6 +213,7 @@ export async function buildAssistantFacts(db: Db, organizationId: number, scope:
     ai: { callsInWindow: Object.values(usageBy).reduce((a, b) => a + b, 0), blockedInWindow: usageBy.blocked ?? 0, errorsInWindow: usageBy.error ?? 0 },
     connectors: connectorRows.map((c) => ({ kind: c.kind, status: c.status })),
     decisionsWaiting: Number(waiting?.n ?? 0),
+    audience,
   };
 
   const U: AssistantFacts["untrusted"] = [];
@@ -258,6 +263,7 @@ export function trustedText(f: AssistantFacts): string {
     `Outreach readiness gate: ${t.outreach.ready === null ? "could not be checked" : t.outreach.ready ? "READY" : `BLOCKED (${t.outreach.blockers.length} blocker(s), listed below)`}`,
     `Connectors: ${t.connectors.length ? t.connectors.map((c) => `${c.kind} ${c.status}`).join(", ") : "none connected"}`,
     `Decisions waiting for a person: ${t.decisionsWaiting}`,
+    `Social followers: ${t.audience.length ? t.audience.join("; ") : "not measured yet (no follower snapshots)"}`,
   ].join("\n");
 }
 
@@ -316,6 +322,9 @@ export function templateUpdate(f: AssistantFacts, question = ""): string {
       ...t.outreach.blockers.map((b) => `Blocker: ${b}`),
       ...lineOf("outreach messages").slice(0, 4),
     ]);
+  }
+  if (all || only("follow", "audience", "grow", "social")) {
+    section("Audience", t.audience.length ? t.audience : ["Follower counts are not measured yet."]);
   }
   if (all || only("spend", "cost", "budget", "ai")) {
     section("AI spend", [

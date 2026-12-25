@@ -129,9 +129,9 @@ export const AGENT_ROLES: AgentRole[] = [
   }),
   R({
     id: "social_media", name: "Social Media Agent", group: "Content & channels",
-    purpose: "Schedules and publishes posts to connected social channels through official APIs, within policy.",
-    agents: ["content"], jobKinds: ["publish.due", "action.execute"], stages: ["content", "publishing"],
-    page: { href: "/calendar", label: "Calendar" }, status: "active",
+    purpose: "Publishes to connected social channels through official APIs, tracks followers and follows each platform's growth playbook: posting hour, hashtags, and what got reach before.",
+    agents: ["content"], jobKinds: ["publish.due", "action.execute", "performance.collect"], stages: ["content", "publishing"],
+    page: { href: "/audience", label: "Audience growth" }, status: "active",
   }),
   R({
     id: "community_engagement", name: "Community Engagement Agent", group: "Growth",

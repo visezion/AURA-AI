@@ -11,6 +11,7 @@ import {
   Radar,
   Search,
   Sprout,
+  TrendingUp,
   Swords,
   Target,
   Building2,
@@ -56,7 +57,7 @@ const NAV: NavGroup[] = [
     title: "Overview",
     items: [
       { href: "/", label: "Home", icon: Home },
-      { href: "/assistant", label: "Ask the agents", icon: MessagesSquare },
+      { href: "/talk", label: "Talk to the CMO", icon: MessagesSquare },
       { href: "/approvals", label: "Approvals", icon: Inbox },
       { href: "/products", label: "Products", icon: Package },
     ],
@@ -77,6 +78,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/strategy", label: "Strategy Studio", icon: Compass },
       { href: "/growth", label: "Growth Lab", icon: Sprout },
+      { href: "/audience", label: "Audience growth", icon: TrendingUp },
       { href: "/experiments", label: "Experiments", icon: FlaskConical },
       { href: "/campaigns", label: "Campaigns", icon: Megaphone },
       { href: "/content", label: "Content", icon: PenLine },

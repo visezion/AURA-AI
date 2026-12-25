@@ -71,6 +71,13 @@
       "when": 1798193950572,
       "tag": "0009_prospect_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798237727033,
+      "tag": "0010_social_audience",
+      "breakpoints": true
     }
   ]
 }

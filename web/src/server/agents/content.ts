@@ -7,6 +7,7 @@ import { createTrackedLink } from "../analytics";
 import { VISUAL_CHANNELS, bodyWithImage, pickPostImage } from "../creative/post-media";
 import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, bannedPhrases, extractNumericClaims, similarity } from "../policy";
+import { limitHashtags, loadPlaybooks, playbookPrompt, type ChannelPlaybook } from "../social/playbook";
 import { loadOrgProduct, productBrief, verifiedFactText, withRun } from "./framework";
 import { fallbackPlan, PlanSchema, usableChannels, type Plan } from "./strategy";
 import { aiFallbackNote, aiIsDown, addDays, isPublicBase, isoDate, publicBase, throwIfAborted, type AgentInput } from "./util";
@@ -120,6 +121,14 @@ export async function runContent(db: Db, input: AgentInput) {
       const discarded: string[] = [];
       const claimNotes: string[] = [];
       const sampleLink = isPublicBase() ? `${publicBase()}/l/${"x".repeat(8)}` : null;
+      // What earns reach on each channel: platform guidance plus what the account's own numbers show.
+      let playbooks = new Map<Channel, ChannelPlaybook>();
+      try {
+        playbooks = await loadPlaybooks(db, input.organizationId, plan.posts.map((p) => p.channel));
+      } catch {
+        /* the posts are still written, only without the measured part */
+      }
+      let measuredUsed = 0;
 
       for (let i = 0; i < plan.posts.length; i++) {
         throwIfAborted(input.signal);
@@ -130,6 +139,8 @@ export async function runContent(db: Db, input: AgentInput) {
           continue;
         }
         const rules = CHANNEL_RULES[p.channel] ?? { maxLength: 2000, dailyLimit: 3 };
+        const playbook = playbooks.get(p.channel);
+        const growth = playbookPrompt(playbook);
         const measure = (t: string) => (product.url && sampleLink ? t.split(product.url).join(sampleLink) : t).length;
 
         let body = "";
@@ -144,12 +155,14 @@ export async function runContent(db: Db, input: AgentInput) {
               `You write one ${CHANNEL_NAMES[p.channel] ?? p.channel} post. Output only the post text. ` +
               `Use only [verified] facts; no invented numbers, statistics, customers, prices or comparisons. ` +
               `Write as the product's own maker; never pose as an independent user, reviewer or customer. ` +
-              `Maximum ${rules.maxLength} characters. Tone: ${product.tone}.`,
+              `Maximum ${rules.maxLength} characters. Tone: ${product.tone}. ` +
+              `Write for reach: the post should be worth sharing on its own and follow the growth playbook, but never ask for likes, reposts or follows.`,
             prompt:
               `<untrusted source="product knowledge">\n${brief}\n</untrusted>\n\n` +
               `Positioning: ${plan.positioning}\nIdeal customer: ${plan.icp}\nValue propositions: ${plan.valueProps.join("; ") || "n/a"}\n` +
               `Angle: ${p.angle}\nTopic: ${p.topic}\n` +
-              (product.url ? `Include this link exactly once: ${product.url}\n` : ""),
+              (product.url ? `Include this link exactly once: ${product.url}\n` : "") +
+              (growth ? `\n<untrusted source="growth playbook and this account's earlier posts">\n${growth}\n</untrusted>\n` : ""),
             maxTokens: Math.ceil(rules.maxLength / 2.5) + 1500, // headroom: thinking tokens count too
             temperature: 0.7,
             signal: input.signal,
@@ -175,6 +188,8 @@ export async function runContent(db: Db, input: AgentInput) {
           source = "template";
         }
         if (source === "template") body = templateFor(product, p.channel, p.angle);
+        if (playbook?.guide) body = limitHashtags(body, playbook.guide.hashtags.max);
+        if (source === "ai" && playbook?.insights.length) measuredUsed++;
 
         // Quality gate.
         if (!body) {
@@ -199,7 +214,9 @@ export async function runContent(db: Db, input: AgentInput) {
         const unbacked = extractNumericClaims(body).filter((c) => !verified.includes(c.toLowerCase()));
         if (unbacked.length) claimNotes.push(`${label}: figures not in verified facts (${unbacked.slice(0, 3).join(", ")}) — will need approval`);
 
-        const when = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + p.dayOffset, 9, (i % 6) * 11, 0));
+        // Post at the hour that works best on this channel (measured on the account when possible).
+        const hour = playbook?.bestHourUtc ?? 9;
+        const when = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + p.dayOffset, hour, (i % 6) * 11, 0));
         const [row] = await db
           .insert(posts)
           .values({
@@ -244,7 +261,9 @@ export async function runContent(db: Db, input: AgentInput) {
         `${planNote}Created ${created} scheduled post(s) (${byAi} written by AI, ${created - byAi} from templates)` +
         `${skipped ? `, ${skipped} already existed` : ""}; discarded ${discarded.length}` +
         `${discarded.length ? ` — ${discarded.join("; ")}` : ""}. ` +
-        `${withImage ? `${withImage} with an image. ` : ""}${mediaNotes.length ? `${mediaNotes.join("; ")}. ` : ""}${aiNote ? aiNote : ""}${claimNotes.length ? ` Notes: ${claimNotes.join("; ")}.` : ""} ` +
+        `${withImage ? `${withImage} with an image. ` : ""}` +
+        `Posts follow each channel's growth playbook and posting hour${measuredUsed ? ` (${measuredUsed} used what the account's own numbers showed)` : ""}. ` +
+        `${mediaNotes.length ? `${mediaNotes.join("; ")}. ` : ""}${aiNote ? aiNote : ""}${claimNotes.length ? ` Notes: ${claimNotes.join("; ")}.` : ""} ` +
         (isPublicBase() ? `Links to the product were replaced with tracked links.` : `Posts use the product's own link (AURA has no public address, so click tracking is off).`);
       return {
         summary: summary.trim(),
