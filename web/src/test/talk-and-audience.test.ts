@@ -42,7 +42,7 @@ import { audienceLines, audienceSummary, collectAudience } from "@/server/social
 import { briefWindowDays } from "@/server/assistant/answer";
 import { briefMe } from "@/app/(app)/talk/actions";
 import { runContent } from "@/server/agents/content";
-import { speakable, speechChunks } from "@/app/(app)/talk/chat";
+import { parseRich, speakable, speechChunks } from "@/app/(app)/talk/chat";
 
 beforeAll(async () => {
   ({ db, close } = await createTestDb());
@@ -251,6 +251,20 @@ describe("talk page", () => {
     const r = await briefMe();
     expect(r.ok).toBe(true);
     expect(r.ok && (r.assistant.meta as { note: string }).note).toContain("unable to authenticate");
+  });
+
+  it("splits a brief into labelled sections and lists", () => {
+    const blocks = parseRich(
+      ["**Headline**: All calm.", "What happened: We posted twice.", "- post #1", "- post #2", "", "Waiting or blocked", "- worker down", "Plain closing line."].join("\n"),
+    );
+    expect(blocks.map((b) => b.title)).toEqual(["Headline", "What happened", "Waiting or blocked"]);
+    expect(blocks[1]!.items).toEqual([
+      { li: false, text: "We posted twice." },
+      { li: true, text: "post #1" },
+      { li: true, text: "post #2" },
+    ]);
+    expect(blocks[2]!.items.at(-1)).toEqual({ li: false, text: "Plain closing line." });
+    expect(parseRich("Note: not a section")[0]).toEqual({ title: null, items: [{ li: false, text: "Note: not a section" }] });
   });
 
   it("turns replies into speakable chunks", () => {

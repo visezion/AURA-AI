@@ -1,9 +1,34 @@
 "use client";
 
-import { Headphones, Loader2, Mic, MicOff, Send, SlidersHorizontal, Sparkles, Square, Trash2, Volume2, VolumeX } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import {
+  AlertTriangle,
+  ArrowUp,
+  BellRing,
+  Bot,
+  CalendarClock,
+  Coins,
+  Headphones,
+  History,
+  Kanban,
+  Mail,
+  Mic,
+  MicOff,
+  Play,
+  Send,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  Trash2,
+  Users,
+  Volume2,
+  VolumeX,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import type { AssistantMessage } from "@/db/schema";
 import { askAgents, briefMe, clearAssistantHistory } from "./actions";
+import css from "./talk.module.css";
 
 export type Msg = { id: number | string; role: "user" | "assistant"; content: string; mode: string | null; note: string | null; kind: string | null; at: string };
 
@@ -15,11 +40,155 @@ const QUICK: { label: string; prompt: string }[] = [
   { label: "Spending", prompt: "How much AI have we spent versus the budget, and were any AI calls blocked?" },
 ];
 
+/** Small facts shown beside the conversation, loaded by the page. */
+export type Glance = {
+  followers: number | null;
+  followers7d: number | null;
+  published24h: number;
+  scheduled: number;
+  nextPostAt: string | null;
+  waiting: number;
+  workerAlive: boolean;
+};
+
 const field =
-  "rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100";
-const chip =
-  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm disabled:opacity-50 border-stone-300 bg-white text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 dark:hover:bg-stone-800";
-const chipOn = "border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-500 dark:bg-teal-950 dark:text-teal-200";
+  "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100";
+const iconBtn =
+  "inline-flex size-9 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-40 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100";
+const iconOn = "bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300";
+const card = "rounded-2xl border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900";
+
+/* Brief and report formatting: known section labels become headed blocks, "- " lines become lists. Text only, never HTML. */
+const SECTIONS: Record<string, { icon: LucideIcon; tone: "teal" | "amber" }> = {
+  headline: { icon: Sparkles, tone: "teal" },
+  "what happened": { icon: History, tone: "teal" },
+  audience: { icon: Users, tone: "teal" },
+  "coming up": { icon: CalendarClock, tone: "teal" },
+  "needs you": { icon: BellRing, tone: "amber" },
+  "waiting or blocked": { icon: AlertTriangle, tone: "amber" },
+  "agent activity": { icon: Bot, tone: "teal" },
+  posts: { icon: Send, tone: "teal" },
+  outreach: { icon: Mail, tone: "teal" },
+  "ai spend": { icon: Coins, tone: "teal" },
+  pipeline: { icon: Kanban, tone: "teal" },
+};
+type Block = { title: string | null; items: { li: boolean; text: string }[] };
+
+export function parseRich(text: string): Block[] {
+  const blocks: Block[] = [{ title: null, items: [] }];
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim();
+    if (!line) continue;
+    const labelled = line.match(/^(?:\d+\.\s*)?([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(.*)$/);
+    const exact = SECTIONS[line.replace(/:$/, "").toLowerCase()] ? line.replace(/:$/, "") : null;
+    if (exact || (labelled && SECTIONS[labelled[1]!.toLowerCase()])) {
+      const title = exact ?? labelled![1]!;
+      const rest = exact ? "" : labelled![2]!.trim();
+      blocks.push({ title, items: rest ? [{ li: false, text: rest }] : [] });
+      continue;
+    }
+    const bullet = line.match(/^(?:[-•*]|\d+\.)\s+(.*)$/);
+    blocks[blocks.length - 1]!.items.push(bullet ? { li: true, text: bullet[1]! } : { li: false, text: line });
+  }
+  return blocks.filter((b) => b.title || b.items.length);
+}
+
+function Rich({ text }: { text: string }) {
+  const blocks = parseRich(text);
+  return (
+    <div className="space-y-3">
+      {blocks.map((b, i) => {
+        const sec = b.title ? SECTIONS[b.title.toLowerCase()] : undefined;
+        const Icon = sec?.icon;
+        const amber = sec?.tone === "amber";
+        const items: ReactNode[] = [];
+        let list: string[] = [];
+        const flush = () => {
+          if (list.length)
+            items.push(
+              <ul key={`l${items.length}`} className="ml-1 space-y-1">
+                {list.map((t, k) => (
+                  <li key={k} className="flex gap-2">
+                    <span className={`mt-2 size-1.5 shrink-0 rounded-full ${amber ? "bg-amber-500" : "bg-teal-500"}`} aria-hidden />
+                    <span className="min-w-0 break-words">{t}</span>
+                  </li>
+                ))}
+              </ul>,
+            );
+          list = [];
+        };
+        for (const it of b.items) {
+          if (it.li) list.push(it.text);
+          else {
+            flush();
+            items.push(
+              <p key={`p${items.length}`} className={`break-words ${b.title?.toLowerCase() === "headline" ? "text-base font-medium text-stone-900 dark:text-stone-50" : ""}`}>
+                {it.text}
+              </p>,
+            );
+          }
+        }
+        flush();
+        return (
+          <section key={i} className={amber ? "rounded-xl border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900/60 dark:bg-amber-950/30" : ""}>
+            {b.title && (
+              <h4 className={`mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide ${amber ? "text-amber-800 dark:text-amber-300" : "text-teal-700 dark:text-teal-300"}`}>
+                {Icon && <Icon className="size-3.5" aria-hidden />}
+                {b.title}
+              </h4>
+            )}
+            <div className="space-y-1.5">{items}</div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function Orb({ size, listening, speaking }: { size: "sm" | "lg"; listening: boolean; speaking: boolean }) {
+  const dim = size === "lg" ? "size-24 text-2xl" : "size-10 text-xs";
+  return (
+    <div className={`${css.orb} ${dim} shrink-0 font-semibold tracking-wide ${listening ? css.listening : speaking ? css.speaking : ""}`} aria-hidden>
+      <span className={css.ring} />
+      <span className={css.ring} />
+      <span className={css.ring} />
+      {listening ? <Mic className={size === "lg" ? "size-9" : "size-4"} /> : speaking ? <span className={css.bars}><span /><span /><span /><span /></span> : "CMO"}
+    </div>
+  );
+}
+
+function Switch({ on, onChange, label, hint, icon: Icon }: { on: boolean; onChange: () => void; label: string; hint: string; icon: LucideIcon }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={onChange} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-stone-50 dark:hover:bg-stone-800/60">
+      <Icon className="size-4 shrink-0 text-stone-500 dark:text-stone-400" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-stone-800 dark:text-stone-100">{label}</span>
+        <span className="block text-xs text-stone-500 dark:text-stone-400">{hint}</span>
+      </span>
+      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-teal-600" : "bg-stone-300 dark:bg-stone-700"}`}>
+        <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-0.5"}`} />
+      </span>
+    </button>
+  );
+}
+
+function Stat({ label, value, sub, href, warn }: { label: string; value: string; sub?: string; href?: string; warn?: boolean }) {
+  const body = (
+    <>
+      <span className="block text-xs text-stone-500 dark:text-stone-400">{label}</span>
+      <span className={`block text-xl font-semibold tabular-nums ${warn ? "text-amber-700 dark:text-amber-300" : "text-stone-900 dark:text-stone-50"}`}>{value}</span>
+      {sub && <span className="block truncate text-xs text-stone-500 dark:text-stone-400">{sub}</span>}
+    </>
+  );
+  const cls = "block rounded-xl border border-stone-200 p-3 dark:border-stone-800";
+  return href ? (
+    <Link href={href} className={`${cls} hover:border-teal-400 hover:bg-teal-50/40 dark:hover:border-teal-700 dark:hover:bg-teal-950/30`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
 
 /* Browser speech recognition (Chrome, Edge, Safari). Typed loosely: it is not in the TypeScript DOM library. */
 type RecResult = { isFinal: boolean; 0: { transcript: string } };
@@ -103,11 +272,13 @@ export function TalkChat({
   products,
   initial,
   lastBrief: lastBriefInitial,
+  glance,
 }: {
   agents: readonly string[];
   products: { id: number; name: string }[];
   initial: Msg[];
   lastBrief: string | null;
+  glance: Glance;
 }) {
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [text, setText] = useState("");
@@ -123,6 +294,10 @@ export function TalkChat({
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
+  const [showFocus, setShowFocus] = useState(false);
+  // Times are formatted in the browser's locale and time zone, so they render only after hydration.
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const clock = (iso: string, opts: Intl.DateTimeFormatOptions) => (mounted ? new Date(iso).toLocaleString([], opts) : "");
   const end = useRef<HTMLDivElement>(null);
   const rec = useRef<Rec | null>(null);
   const handsFreeRef = useRef(false);
@@ -250,95 +425,56 @@ export function TalkChat({
   }, [listen]);
 
   const busy = pending || listening;
+  const status = listening ? "Listening..." : speaking ? "Speaking" : pending ? "Thinking..." : "Online";
+  const toggleMic = () => (listening ? rec.current?.stop() : listen());
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl border border-stone-200 bg-gradient-to-br from-teal-50 to-white p-5 dark:border-stone-800 dark:from-teal-950/40 dark:to-stone-900">
-        <div className="flex flex-wrap items-center gap-4">
-          <div
-            className={`grid size-14 shrink-0 place-items-center rounded-full bg-teal-700 text-lg font-semibold text-white ${speaking ? "ring-4 ring-teal-300 dark:ring-teal-700 motion-safe:animate-pulse" : ""}`}
-            aria-hidden
-          >
-            CMO
-          </div>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {/* Conversation */}
+      <section className={`${card} flex h-[calc(100vh-11rem)] min-h-[34rem] flex-col overflow-hidden`} aria-label="Conversation with the CMO">
+        <header className="flex items-center gap-3 border-b border-stone-200 px-4 py-3 dark:border-stone-800">
+          <Orb size="sm" listening={listening} speaking={speaking} />
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-stone-900 dark:text-stone-50">Your AI Chief Marketing Officer</p>
-            <p className="text-sm text-stone-600 dark:text-stone-400">
-              {speaking ? "Talking..." : listening ? "Listening..." : pending ? "Gathering the latest data..." : `Last brief: ${ago(lastBrief)}`}
+            <h2 className="truncate text-sm font-semibold text-stone-900 dark:text-stone-50">AI Chief Marketing Officer</h2>
+            <p className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400">
+              <span className={`size-1.5 rounded-full ${listening ? "bg-red-500" : speaking || pending ? "bg-teal-500 motion-safe:animate-pulse" : "bg-emerald-500"}`} aria-hidden />
+              {status}
+              {(agent || productId || days !== "1") && <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium uppercase dark:bg-stone-800">focus on</span>}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={brief}
-              disabled={busy}
-              className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
-            >
-              <Sparkles className="size-4" aria-hidden /> Brief me
+          {speaking && (
+            <button type="button" onClick={stopSpeaking} className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800">
+              <Square className="size-3" aria-hidden /> Stop
             </button>
-            {voiceOk && (
-              <button
-                type="button"
-                onClick={() => (listening ? rec.current?.stop() : listen())}
-                disabled={pending}
-                aria-pressed={listening}
-                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium disabled:opacity-50 ${
-                  listening ? "bg-red-600 text-white hover:bg-red-700" : "border border-teal-700 text-teal-800 hover:bg-teal-50 dark:border-teal-500 dark:text-teal-200 dark:hover:bg-teal-950"
-                }`}
-              >
-                {listening ? <MicOff className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
-                {listening ? "Stop listening" : "Talk"}
-              </button>
-            )}
-            {speaking && (
-              <button type="button" onClick={stopSpeaking} className="inline-flex items-center gap-2 rounded-lg border border-stone-300 px-3 py-2.5 text-sm text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800">
-                <Square className="size-4" aria-hidden /> Stop talking
-              </button>
-            )}
-          </div>
-        </div>
-        <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
-          {voiceOk
-            ? "Your browser turns your voice into text (Chrome and Edge use their online speech service). The CMO reports from your own data and never changes anything."
-            : "Voice input is not available in this browser (it works in Chrome, Edge and Safari), so type instead. The CMO reports from your own data and never changes anything."}
-        </p>
-      </section>
+          )}
+          <button type="button" className={`${iconBtn} ${showFocus ? iconOn : ""}`} aria-expanded={showFocus} title="Focus the answers on an agent, product or period" onClick={() => setShowFocus(!showFocus)}>
+            <SlidersHorizontal className="size-4" aria-hidden />
+            <span className="sr-only">Focus</span>
+          </button>
+          <button
+            type="button"
+            className={iconBtn}
+            title="Clear conversation"
+            disabled={busy || msgs.length === 0}
+            onClick={() => {
+              if (!window.confirm("Clear your conversation history? This cannot be undone.")) return;
+              stopSpeaking();
+              start(async () => {
+                await clearAssistantHistory();
+                setMsgs([]);
+                setLastBrief(null);
+              });
+            }}
+          >
+            <Trash2 className="size-4" aria-hidden />
+            <span className="sr-only">Clear conversation</span>
+          </button>
+        </header>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {ttsOk && (
-          <button
-            type="button"
-            className={`${chip} ${speakOn ? chipOn : ""}`}
-            aria-pressed={speakOn}
-            onClick={() => {
-              setSpeakEnabled(!speakOn);
-              if (speakOn) stopSpeaking();
-            }}
-          >
-            {speakOn ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4" aria-hidden />} Read replies aloud
-          </button>
-        )}
-        {voiceOk && (
-          <button
-            type="button"
-            className={`${chip} ${handsFree ? chipOn : ""}`}
-            aria-pressed={handsFree}
-            title="After each reply, listen again automatically"
-            onClick={() => {
-              setHandsFree(!handsFree);
-              handsFreeRef.current = !handsFree;
-            }}
-          >
-            <Headphones className="size-4" aria-hidden /> Hands-free
-          </button>
-        )}
-        <details className="group">
-          <summary className={`${chip} cursor-pointer list-none`}>
-            <SlidersHorizontal className="size-4" aria-hidden /> Focus{agent || productId || days !== "1" ? " (on)" : ""}
-          </summary>
-          <div className="mt-2 flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
-            <label className="text-sm">
-              <span className="mb-1 block text-stone-600 dark:text-stone-400">Agent</span>
+        {showFocus && (
+          <div className="grid gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3 sm:grid-cols-3 dark:border-stone-800 dark:bg-stone-950/40">
+            <label className="text-xs">
+              <span className="mb-1 block font-medium text-stone-600 dark:text-stone-400">Agent</span>
               <select className={field} value={agent} onChange={(e) => setAgent(e.target.value)}>
                 <option value="">All agents</option>
                 {agents.map((a) => (
@@ -348,8 +484,8 @@ export function TalkChat({
                 ))}
               </select>
             </label>
-            <label className="text-sm">
-              <span className="mb-1 block text-stone-600 dark:text-stone-400">Product</span>
+            <label className="text-xs">
+              <span className="mb-1 block font-medium text-stone-600 dark:text-stone-400">Product</span>
               <select className={field} value={productId} onChange={(e) => setProductId(e.target.value)}>
                 <option value="">All products</option>
                 {products.map((p) => (
@@ -359,8 +495,8 @@ export function TalkChat({
                 ))}
               </select>
             </label>
-            <label className="text-sm">
-              <span className="mb-1 block text-stone-600 dark:text-stone-400">Period for questions</span>
+            <label className="text-xs">
+              <span className="mb-1 block font-medium text-stone-600 dark:text-stone-400">Period for questions</span>
               <select className={field} value={days} onChange={(e) => setDays(e.target.value)}>
                 <option value="1">Last 24 hours</option>
                 <option value="7">Last 7 days</option>
@@ -368,129 +504,236 @@ export function TalkChat({
               </select>
             </label>
           </div>
-        </details>
-        <button
-          type="button"
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950"
-          disabled={busy || msgs.length === 0}
-          onClick={() => {
-            if (!window.confirm("Clear your conversation history? This cannot be undone.")) return;
-            stopSpeaking();
-            start(async () => {
-              await clearAssistantHistory();
-              setMsgs([]);
-              setLastBrief(null);
-            });
-          }}
-        >
-          <Trash2 className="size-4" aria-hidden /> Clear
-        </button>
-      </div>
+        )}
 
-      <div
-        className="h-[30rem] space-y-3 overflow-y-auto rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900"
-        role="log"
-        aria-live="polite"
-        aria-label="Conversation"
-      >
-        {msgs.length === 0 && !pending && (
-          <div className="py-12 text-center text-sm text-stone-500 dark:text-stone-400">
-            <p>Press &ldquo;Brief me&rdquo; for a rundown of everything that happened, or ask anything, such as &ldquo;What did we do today?&rdquo;</p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2" aria-label="Suggested questions">
+        <div className="flex-1 overflow-y-auto bg-stone-50/60 px-4 py-5 dark:bg-stone-950/30" role="log" aria-live="polite" aria-label="Messages">
+          {msgs.length === 0 && !pending ? (
+            <div className="mx-auto flex h-full max-w-lg flex-col items-center justify-center text-center">
+              <Orb size="lg" listening={listening} speaking={speaking} />
+              <h3 className="mt-6 text-xl font-semibold text-stone-900 dark:text-stone-50">Hi, I run your marketing department.</h3>
+              <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+                Ask me what the team did, what is working, or what needs you. Or let me brief you on everything since we last spoke.
+              </p>
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                <button type="button" onClick={brief} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-teal-800 disabled:opacity-50">
+                  <Sparkles className="size-4" aria-hidden /> Brief me
+                </button>
+                {voiceOk && (
+                  <button type="button" onClick={toggleMic} disabled={pending} className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-5 py-2.5 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:hover:bg-stone-800">
+                    <Mic className="size-4" aria-hidden /> Talk to me
+                  </button>
+                )}
+              </div>
+              <div className="mt-8 grid w-full gap-2 sm:grid-cols-2">
+                {QUICK.slice(0, 4).map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => send(q.prompt)}
+                    className="rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-left text-sm text-stone-700 hover:border-teal-400 hover:text-teal-800 disabled:opacity-50 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-300 dark:hover:border-teal-700 dark:hover:text-teal-200"
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <ol className="mx-auto max-w-3xl space-y-5">
+              {msgs.map((m) =>
+                m.role === "user" ? (
+                  <li key={m.id} className="flex justify-end">
+                    <div className="max-w-[80%] rounded-2xl rounded-br-md bg-teal-700 px-4 py-2.5 text-sm text-white shadow-sm">
+                      <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                      <p className="mt-1 text-right text-[11px] text-teal-100/80">{clock(m.at, { hour: "2-digit", minute: "2-digit" })}</p>
+                    </div>
+                  </li>
+                ) : (
+                  <li key={m.id} className="flex gap-3">
+                    <Orb size="sm" listening={false} speaking={false} />
+                    <div
+                      className={`min-w-0 flex-1 rounded-2xl rounded-tl-md border px-4 py-3 text-sm leading-relaxed text-stone-800 shadow-sm dark:text-stone-200 ${
+                        m.kind === "brief" ? "border-teal-200 bg-white dark:border-teal-900/70 dark:bg-stone-900" : "border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900"
+                      }`}
+                    >
+                      {m.kind === "brief" && (
+                        <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-200">
+                          <Sparkles className="size-3" aria-hidden /> Brief
+                        </p>
+                      )}
+                      <Rich text={m.content} />
+                      {m.mode === "template" && (
+                        <p className="mt-3 border-t border-stone-200 pt-2 text-xs text-stone-500 dark:border-stone-700 dark:text-stone-400">{m.note ?? "Automatic summary built from your data."}</p>
+                      )}
+                      <div className="mt-2 flex items-center gap-3 text-[11px] text-stone-500 dark:text-stone-400">
+                        <span>{clock(m.at, { dateStyle: "medium", timeStyle: "short" })}</span>
+                        {ttsOk && (
+                          <button type="button" className="inline-flex items-center gap-1 hover:text-teal-700 dark:hover:text-teal-300" onClick={() => speak(m.content, true)}>
+                            <Play className="size-3" aria-hidden /> Listen
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                ),
+              )}
+              {pending && (
+                <li className="flex items-center gap-3">
+                  <Orb size="sm" listening={false} speaking={false} />
+                  <div className="rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-teal-600 shadow-sm dark:border-stone-800 dark:bg-stone-900 dark:text-teal-400">
+                    <span className={css.dots} aria-label="Thinking">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  </div>
+                </li>
+              )}
+            </ol>
+          )}
+          <div ref={end} />
+        </div>
+
+        <div className="border-t border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
+          {error && (
+            <p role="alert" className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+              {error}
+            </p>
+          )}
+          {msgs.length > 0 && (
+            <div className="mb-2 flex gap-2 overflow-x-auto pb-1" aria-label="Quick questions">
               {QUICK.map((q) => (
-                <button key={q.label} type="button" disabled={busy} onClick={() => send(q.prompt)} className={chip}>
+                <button
+                  key={q.label}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => send(q.prompt)}
+                  className="shrink-0 rounded-full border border-stone-200 px-3 py-1 text-xs text-stone-600 hover:border-teal-400 hover:text-teal-800 disabled:opacity-50 dark:border-stone-700 dark:text-stone-300 dark:hover:border-teal-700 dark:hover:text-teal-200"
+                >
                   {q.label}
                 </button>
               ))}
             </div>
-          </div>
-        )}
-        {msgs.map((m) => (
-          <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-            <div
-              className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm ${
-                m.role === "user" ? "bg-teal-700 text-white" : "bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-stone-100"
-              }`}
-            >
-              {m.kind === "brief" && <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-300">Brief</p>}
-              <p className="whitespace-pre-wrap break-words">{m.content}</p>
-              {m.role === "assistant" && m.mode === "template" && (
-                <p className="mt-2 border-t border-stone-300 pt-1.5 text-xs text-stone-500 dark:border-stone-600 dark:text-stone-400">{m.note ?? "Automatic summary built from your data."}</p>
-              )}
-              <div className={`mt-1 flex items-center gap-2 text-xs ${m.role === "user" ? "text-teal-100" : "text-stone-500 dark:text-stone-400"}`}>
-                <span>{new Date(m.at).toLocaleString()}</span>
-                {m.role === "assistant" && ttsOk && (
-                  <button type="button" className="underline-offset-2 hover:underline" onClick={() => speak(m.content, true)}>
-                    Play
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
-        {pending && (
-          <p className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
-            <Loader2 className="size-4 animate-spin" aria-hidden /> Gathering the latest data...
-          </p>
-        )}
-        <div ref={end} />
-      </div>
-
-      {msgs.length > 0 && (
-        <div className="flex flex-wrap gap-2" aria-label="Quick questions">
-          {QUICK.map((q) => (
-            <button key={q.label} type="button" disabled={busy} onClick={() => send(q.prompt)} className={chip}>
-              {q.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
-          {error}
-        </p>
-      )}
-
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(text);
-        }}
-      >
-        {voiceOk && (
-          <button
-            type="button"
-            onClick={() => (listening ? rec.current?.stop() : listen())}
-            disabled={pending}
-            aria-label={listening ? "Stop listening" : "Speak your question"}
-            aria-pressed={listening}
-            className={`inline-flex items-center rounded-lg px-3 py-2 disabled:opacity-50 ${listening ? "bg-red-600 text-white" : "border border-stone-300 text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"}`}
+          )}
+          <form
+            className={`flex items-center gap-2 rounded-2xl border bg-stone-50 p-1.5 pl-2 transition-colors focus-within:border-teal-500 dark:bg-stone-950/50 ${listening ? "border-red-400 dark:border-red-700" : "border-stone-300 dark:border-stone-700"}`}
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(text);
+            }}
           >
-            {listening ? <MicOff className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
-          </button>
-        )}
-        <label className="sr-only" htmlFor="talk-q">
-          Your question
-        </label>
-        <input
-          id="talk-q"
-          className={`${field} flex-1`}
-          value={text}
-          maxLength={1000}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={listening ? "Listening..." : "Type or press the microphone and speak..."}
-          autoComplete="off"
-        />
-        <button
-          type="submit"
-          disabled={busy || !text.trim()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
-        >
-          <Send className="size-4" aria-hidden /> Send
-        </button>
-      </form>
+            {voiceOk && (
+              <button
+                type="button"
+                onClick={toggleMic}
+                disabled={pending}
+                aria-label={listening ? "Stop listening" : "Speak your question"}
+                aria-pressed={listening}
+                className={`relative inline-flex size-10 shrink-0 items-center justify-center rounded-xl disabled:opacity-50 ${listening ? "bg-red-600 text-white" : "text-stone-600 hover:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800"}`}
+              >
+                {listening && <span className="absolute inset-0 rounded-xl bg-red-500 motion-safe:animate-ping opacity-30" aria-hidden />}
+                {listening ? <MicOff className="relative size-5" aria-hidden /> : <Mic className="size-5" aria-hidden />}
+              </button>
+            )}
+            <label className="sr-only" htmlFor="talk-q">
+              Your question
+            </label>
+            <input
+              id="talk-q"
+              className="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm text-stone-900 outline-none placeholder:text-stone-400 dark:text-stone-100"
+              value={text}
+              maxLength={1000}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={listening ? "Listening, speak now..." : voiceOk ? "Ask the CMO, or press the microphone and speak" : "Ask the CMO anything"}
+              autoComplete="off"
+            />
+            <button
+              type="submit"
+              disabled={busy || !text.trim()}
+              aria-label="Send"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white hover:bg-teal-800 disabled:bg-stone-300 disabled:text-stone-500 dark:disabled:bg-stone-800"
+            >
+              <ArrowUp className="size-5" aria-hidden />
+            </button>
+          </form>
+        </div>
+      </section>
+
+      {/* Side panel */}
+      <aside className="space-y-4">
+        <section className={`${card} overflow-hidden`}>
+          <div className="bg-gradient-to-br from-teal-700 to-teal-900 p-5 text-white">
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal-100/80">Daily brief</p>
+            <p className="mt-1 text-lg font-semibold leading-snug">Everything the team did since your last brief</p>
+            <p className="mt-1 text-xs text-teal-100/80" suppressHydrationWarning>
+              Last brief: {mounted ? ago(lastBrief) : ""}
+            </p>
+            <button type="button" onClick={brief} disabled={busy} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-teal-800 shadow-sm hover:bg-teal-50 disabled:opacity-60">
+              <Sparkles className="size-4" aria-hidden /> {pending ? "Preparing..." : "Brief me"}
+            </button>
+          </div>
+        </section>
+
+        <section className={`${card} p-4`} aria-labelledby="glance-h">
+          <h2 id="glance-h" className="mb-3 text-sm font-semibold text-stone-900 dark:text-stone-50">
+            At a glance
+          </h2>
+          <div className="grid grid-cols-2 gap-2">
+            <Stat
+              label="Followers"
+              value={glance.followers === null ? "-" : String(glance.followers)}
+              sub={glance.followers === null ? "not measured yet" : glance.followers7d === null ? "weekly change soon" : `${glance.followers7d >= 0 ? "+" : ""}${glance.followers7d} this week`}
+              href="/audience"
+            />
+            <Stat label="Published" value={String(glance.published24h)} sub="last 24 hours" href="/content" />
+            <Stat
+              label="Scheduled"
+              value={String(glance.scheduled)}
+              sub={glance.nextPostAt ? `next ${clock(glance.nextPostAt, { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "nothing queued"}
+              href="/calendar"
+            />
+            <Stat label="Needs you" value={String(glance.waiting)} sub={glance.waiting ? "waiting for approval" : "nothing waiting"} href="/approvals" warn={glance.waiting > 0} />
+          </div>
+          {!glance.workerAlive && (
+            <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> The background worker is not running, so agents are not working right now.
+            </p>
+          )}
+        </section>
+
+        <section className={`${card} p-2`} aria-label="Voice settings">
+          {ttsOk && (
+            <Switch
+              on={speakOn}
+              icon={speakOn ? Volume2 : VolumeX}
+              label="Read replies aloud"
+              hint="The CMO speaks each answer"
+              onChange={() => {
+                setSpeakEnabled(!speakOn);
+                if (speakOn) stopSpeaking();
+              }}
+            />
+          )}
+          {voiceOk && (
+            <Switch
+              on={handsFree}
+              icon={Headphones}
+              label="Hands-free"
+              hint="Listen again after each reply"
+              onChange={() => {
+                setHandsFree(!handsFree);
+                handsFreeRef.current = !handsFree;
+              }}
+            />
+          )}
+          <p className="px-2 pb-1 pt-2 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
+            {voiceOk
+              ? "Your browser turns speech into text (Chrome and Edge use their online speech service). "
+              : "Voice input works in Chrome, Edge and Safari; in this browser, type instead. "}
+            The CMO only reports from your data and never changes anything.
+          </p>
+        </section>
+      </aside>
     </div>
   );
 }
