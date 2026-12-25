@@ -24,7 +24,7 @@ jobs:
       AURA_SECRET_KEY: ci-dummy-secret-key-not-a-real-secret-0123456789
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
@@ -52,7 +52,7 @@ jobs:
       # Empty: use the Chromium downloaded below instead of a locally installed Chrome.
       E2E_CHANNEL: ""
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
@@ -93,7 +93,7 @@ jobs:
     needs: check
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate compose (base and secrets overlay)
         run: |
           export POSTGRES_PASSWORD=ci AURA_SECRET_KEY=ci-dummy-secret-key-not-a-real-secret-0123456789
@@ -131,7 +131,7 @@ jobs:
       run:
         working-directory: .
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Create the release
