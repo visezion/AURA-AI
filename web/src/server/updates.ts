@@ -47,14 +47,87 @@ type Cache = { at: number; release: Release | null; error: string | null; pendin
 const g = globalThis as unknown as { __auraReleaseCache?: Cache };
 const cache: Cache = (g.__auraReleaseCache ??= { at: 0, release: null, error: null, pending: null });
 
-/** Asks GitHub for the newest release (public API, no token needed). */
-export async function fetchLatestRelease(fetchImpl: typeof fetch = fetch): Promise<Release | null> {
-  const res = await fetchImpl(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "aura-update-check" },
+const decodeEntities = (s: string) =>
+  s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, "&");
+
+/** Release notes from the feed's HTML, as the plain markdown-like text the Updates page shows. */
+export function htmlToNotes(html: string): string {
+  return decodeEntities(
+    html
+      .replace(/<h[1-6][^>]*>/gi, "## ")
+      .replace(/<li[^>]*>/gi, "- ")
+      .replace(/<\/(h[1-6]|li|p|ul|ol|div)>|<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, ""),
+  )
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/^(- .*)\n\s*\n(?=- )/gm, "$1\n") // keep list items together
+    .trim();
+}
+
+/**
+ * Newest release from the public releases feed (github.com/<repo>/releases.atom). The feed is not subject to the
+ * API's 60-requests-an-hour limit per address, which servers behind a shared address run into. Drafts never appear
+ * in it; tags that are not versions (checkpoints) are ignored, and the highest version wins.
+ */
+export function parseReleasesFeed(xml: string): Release | null {
+  let best: Release | null = null;
+  for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const e = m[1]!;
+    const url = decodeEntities(e.match(/<link[^>]*href="([^"]+)"/)?.[1] ?? "");
+    const tag = decodeURIComponent(url.match(/\/releases\/tag\/([^/?#]+)/)?.[1] ?? "");
+    if (!parseVersion(tag)) continue;
+    if (best && !isNewer(tag, best.tag)) continue;
+    best = {
+      tag,
+      name: decodeEntities(e.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "").trim() || tag,
+      notes: htmlToNotes(decodeEntities(e.match(/<content[^>]*>([\s\S]*?)<\/content>/)?.[1] ?? "")).slice(0, 20_000),
+      url,
+      publishedAt: e.match(/<updated>([^<]+)<\/updated>/)?.[1] ?? "",
+    };
+  }
+  return best;
+}
+
+async function fetchFromFeed(fetchImpl: typeof fetch): Promise<Release | null> {
+  const res = await fetchImpl(`https://github.com/${UPDATE_REPO}/releases.atom`, {
+    headers: { Accept: "application/atom+xml", "User-Agent": "aura-update-check" },
     signal: AbortSignal.timeout(8000),
     cache: "no-store",
   });
+  if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status}`);
+  return parseReleasesFeed(await res.text());
+}
+
+/**
+ * Asks GitHub for the newest release. Uses the API (with AURA_UPDATE_TOKEN when set, for private repositories or a
+ * higher limit); when the API refuses or is rate limited, falls back to the public releases feed.
+ */
+export async function fetchLatestRelease(fetchImpl: typeof fetch = fetch): Promise<Release | null> {
+  const token = process.env.AURA_UPDATE_TOKEN;
+  let res: Response;
+  try {
+    res = await fetchImpl(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "aura-update-check", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+  } catch (e) {
+    return fetchFromFeed(fetchImpl).catch(() => Promise.reject(e));
+  }
   if (res.status === 404) return null; // no release yet
+  if (res.status === 403 || res.status === 429 || res.status >= 500) {
+    try {
+      return await fetchFromFeed(fetchImpl);
+    } catch {
+      throw new Error(`GitHub answered HTTP ${res.status}${res.status === 403 || res.status === 429 ? " (rate limited; try again later)" : ""}`);
+    }
+  }
   if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status}`);
   const j = (await res.json()) as { tag_name?: string; name?: string; body?: string; html_url?: string; published_at?: string; draft?: boolean; prerelease?: boolean };
   if (!j.tag_name || j.draft || j.prerelease) return null;

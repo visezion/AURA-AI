@@ -44,6 +44,42 @@ describe("release check", () => {
     const r = await latestRelease({ force: true, fetchImpl: down });
     expect(r.error).toContain("503");
   });
+
+  const FEED = `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">
+  <entry><id>x/checkpoint-simple-app</id><updated>2026-12-26T09:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/x/y/releases/tag/checkpoint-simple-app"/><title>checkpoint</title><content type="html">x</content></entry>
+  <entry><id>x/v1.0.92</id><updated>2026-12-25T23:33:09Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/x/y/releases/tag/v1.0.92"/>
+    <title>Aura v1.0.92</title>
+    <content type="html">&lt;h2&gt;What is new&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;Fix &amp;amp; ship &lt;b&gt;fast&lt;/b&gt;&lt;/li&gt;
+&lt;li&gt;Second&lt;/li&gt;
+&lt;/ul&gt;</content></entry>
+  <entry><id>x/v1.0.88</id><updated>2026-12-25T23:17:58Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/x/y/releases/tag/v1.0.88"/><title>Aura v1.0.88</title><content type="html">old</content></entry>
+</feed>`;
+
+  it("falls back to the public releases feed when the API is rate limited", async () => {
+    const urls: string[] = [];
+    const limited = (async (u: string) => {
+      urls.push(String(u));
+      return String(u).endsWith(".atom") ? new Response(FEED, { status: 200 }) : new Response("{}", { status: 403 });
+    }) as unknown as typeof fetch;
+    const r = await latestRelease({ force: true, fetchImpl: limited });
+    expect(r.error).toBeNull();
+    expect(r.release).toMatchObject({ tag: "v1.0.92", name: "Aura v1.0.92", url: "https://github.com/x/y/releases/tag/v1.0.92", publishedAt: "2026-12-25T23:33:09Z" });
+    expect(r.release?.notes).toBe("## What is new\n\n- Fix & ship fast\n- Second");
+    expect(urls.some((u) => u.includes("api.github.com"))).toBe(true);
+    expect(await availableUpdate()).toMatchObject({ tag: "v1.0.92" });
+  });
+
+  it("reports the rate limit when the feed cannot be read either", async () => {
+    const blocked = (async () => new Response("{}", { status: 403 })) as unknown as typeof fetch;
+    const r = await latestRelease({ force: true, fetchImpl: blocked });
+    expect(r.release).toBeNull();
+    expect(r.error).toContain("rate limited");
+  });
 });
 
 describe("banner", () => {

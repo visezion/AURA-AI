@@ -54,8 +54,12 @@ export default async function UpdatesPage() {
               </a>
               .
             </>
+          ) : release && error ? (
+            `The last successful check found ${release.tag}; it could not be confirmed just now.`
           ) : release ? (
             "Aura is up to date."
+          ) : error ? (
+            "Aura could not check for new releases. It tries again automatically."
           ) : (
             "No release has been published yet."
           )}

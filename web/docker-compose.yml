@@ -80,6 +80,8 @@ services:
       <<: *app_env
       DB_AUTO_MIGRATE: ${DB_AUTO_MIGRATE:-true}
       AURA_UPDATE_DIR: /update
+      # Optional GitHub token for the release check (a private repository, or a higher rate limit).
+      AURA_UPDATE_TOKEN: ${AURA_UPDATE_TOKEN:-}
     volumes:
       - appdata:/data
       # Update requests from Settings > Updates, handled on the host by scripts/install-updater.sh.
