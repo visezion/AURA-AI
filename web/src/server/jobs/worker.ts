@@ -32,6 +32,7 @@ const RECURRING: { kind: string; everySeconds: number; priority?: number }[] = [
   { kind: "orchestrator.tick", everySeconds: 300, priority: 3 },
   { kind: "sales.followups", everySeconds: 900 },
   { kind: "performance.collect", everySeconds: 3600 },
+  { kind: "social.cadence", everySeconds: 3600 },
   { kind: "maintenance", everySeconds: 3600 },
   { kind: "growth.autopilot", everySeconds: 3600 },
   { kind: "outreach.send", everySeconds: 900 },

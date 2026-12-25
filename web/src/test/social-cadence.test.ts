@@ -1,0 +1,116 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { createTestDb, makeOrg, makeProduct } from "./db";
+import type { Db } from "@/db";
+import { connectors, decisions, posts } from "@/db/schema";
+
+let db: Db;
+let close: () => Promise<void>;
+const runAI = vi.fn();
+vi.mock("@/server/ai/gateway", async (orig) => ({ ...(await orig<typeof import("@/server/ai/gateway")>()), runAI: (...a: unknown[]) => runAI(...a) }));
+// Rendering is covered elsewhere; here posts simply go out without a picture or video.
+vi.mock("@/server/creative/post-media", async (orig) => ({ ...(await orig<typeof import("@/server/creative/post-media")>()), pickPostImage: async () => ({ media: null, note: "none" }) }));
+vi.mock("@/server/creative", async (orig) => ({ ...(await orig<typeof import("@/server/creative")>()), generateVideo: async () => ({ ok: false, error: "no ffmpeg", costMicros: 0 }) }));
+
+import { DAILY_POSTS, MAX_NEW_PER_RUN, pickAngle, slotHours, socialCadence } from "@/server/social/cadence";
+
+beforeAll(async () => {
+  ({ db, close } = await createTestDb());
+});
+afterAll(() => close());
+
+let n = 0;
+const words = ["river", "maple", "copper", "lantern", "orbit", "meadow", "harbor", "cobalt", "summit", "velvet", "prairie", "falcon", "garnet", "willow", "zephyr", "quartz"];
+beforeEach(() => {
+  runAI.mockReset();
+  runAI.mockImplementation(async (_db: Db, call: { purpose: string }) => {
+    n++;
+    const text = `${words[n % words.length]} ${words[(n * 7) % words.length]} ${words[(n * 3) % words.length]} idea number ${"!".repeat(n % 5)} ${call.purpose} ${"x".repeat(n)}`;
+    return { ok: true, data: text, text, model: "m", provider: "p", costMicros: 100 };
+  });
+});
+
+const noon = new Date("2026-12-26T00:10:00Z");
+
+async function setup(level = 5) {
+  const org = await makeOrg(db, { autonomyLevel: level, mode: "autonomous" });
+  const product = await makeProduct(db, org.id, { url: "", autonomous: true });
+  await db.insert(connectors).values([
+    { organizationId: org.id, kind: "bluesky", name: "B", status: "operational", config: {} },
+    { organizationId: org.id, kind: "linkedin", name: "L", status: "operational", config: {} },
+  ]);
+  return { org, product };
+}
+
+describe("cadence helpers", () => {
+  it("spreads slots from the best hour and skips hours already used", () => {
+    expect(slotHours(15, [15, 19], 3, [])).toEqual([15, 19, 18]);
+    expect(slotHours(15, [15, 19], 2, [15])).toEqual([19, 18]);
+    expect(slotHours(23, [], 2, [])).toEqual([23, 2]);
+  });
+
+  it("rotates angles and uses trends only when there are some", () => {
+    expect(pickAngle([], false).key).toBe("tip");
+    expect(pickAngle(["tip", "problem", "question", "how-it-works"], false).key).toBe("story");
+    expect(pickAngle(["tip", "problem", "question", "how-it-works", "story"], true).key).toBe("trend");
+    expect(pickAngle(["tip", "problem", "question", "how-it-works", "story"], false).key).not.toBe("trend");
+  });
+});
+
+describe("socialCadence", () => {
+  it("tops each connected channel up to its daily number, then does nothing until a slot frees up", async () => {
+    const { org } = await setup();
+    const r1 = await socialCadence(db, noon, { organizationId: org.id });
+    expect(r1.created).toBe(MAX_NEW_PER_RUN);
+    const r2 = await socialCadence(db, noon, { organizationId: org.id });
+    const r3 = await socialCadence(db, noon, { organizationId: org.id });
+    const rows = await db.select().from(posts).where(eq(posts.organizationId, org.id));
+    const per = (ch: string) => rows.filter((p) => p.channel === ch).length;
+    // Two days (today and tomorrow) of bluesky and linkedin.
+    expect(per("bluesky")).toBe(2 * DAILY_POSTS.bluesky!);
+    expect(per("linkedin")).toBe(2 * DAILY_POSTS.linkedin!);
+    expect(r2.created + r3.created).toBe(rows.length - MAX_NEW_PER_RUN);
+    expect((await socialCadence(db, noon, { organizationId: org.id })).created).toBe(0);
+    for (const p of rows) {
+      expect(p.status).toBe("scheduled");
+      expect(p.scheduledAt!.getTime()).toBeGreaterThan(noon.getTime());
+      expect(p.topic).toMatch(/^cadence: /);
+    }
+    // Different hours within each day on one channel.
+    const bskyDay1 = rows.filter((p) => p.channel === "bluesky" && p.scheduledAt!.getUTCDate() === 26).map((p) => p.scheduledAt!.getUTCHours());
+    expect(new Set(bskyDay1).size).toBe(bskyDay1.length);
+    const prompt = runAI.mock.calls.find((c) => c[1].purpose === "cadence bluesky post")![1].prompt as string;
+    expect(prompt).toContain("GROWTH PLAYBOOK FOR BLUESKY");
+    const [d] = await db.select().from(decisions).where(and(eq(decisions.organizationId, org.id), eq(decisions.action, "cadence.scheduled")));
+    expect(d?.rationale).toContain("bluesky 4/day");
+  });
+
+  it("counts posts already planned by the marketing cycle", async () => {
+    const { org, product } = await setup();
+    await db.insert(posts).values(
+      [16, 19, 21].map((h) => ({ organizationId: org.id, productId: product.id, channel: "bluesky" as const, body: `cycle ${h}`, status: "scheduled" as const, scheduledAt: new Date(Date.UTC(2026, 11, 26, h)) })),
+    );
+    await socialCadence(db, noon, { organizationId: org.id });
+    const today = (await db.select().from(posts).where(and(eq(posts.organizationId, org.id), eq(posts.channel, "bluesky")))).filter((p) => p.scheduledAt!.getUTCDate() === 26);
+    expect(today).toHaveLength(DAILY_POSTS.bluesky!);
+  });
+
+  it("stays off below autonomy level 4 and when the AI is unavailable", async () => {
+    const low = await setup(3);
+    expect((await socialCadence(db, noon, { organizationId: low.org.id })).orgs).toBe(0);
+    const { org } = await setup();
+    runAI.mockResolvedValue({ ok: false, reason: "budget", message: "Today's AI budget would be exceeded", costMicros: 0 });
+    const r = await socialCadence(db, noon, { organizationId: org.id });
+    expect(r.created).toBe(0);
+    expect(runAI).toHaveBeenCalledTimes(1);
+    expect(r.skipped[0]).toContain("budget");
+  });
+
+  it("drops drafts with figures that are not verified facts", async () => {
+    const { org } = await setup();
+    runAI.mockResolvedValue({ ok: true, data: "We grew 340% last month!", text: "", model: "m", provider: "p", costMicros: 0 });
+    const r = await socialCadence(db, noon, { organizationId: org.id });
+    expect(r.created).toBe(0);
+    expect(r.skipped.join(" ")).toContain("figures not in verified facts");
+  });
+});

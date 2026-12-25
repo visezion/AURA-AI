@@ -10,6 +10,7 @@ import { hasRole } from "@/server/auth-core";
 import { CHANNEL_KINDS } from "@/server/connectors/registry";
 import { AUDIENCE_KINDS, audienceSummary } from "@/server/social/audience";
 import { MIN_GROUP_POSTS, NEVER_DO, loadPlaybooks } from "@/server/social/playbook";
+import { CADENCE_MIN_AUTONOMY, DAILY_POSTS, VIDEO_CHANNELS } from "@/server/social/cadence";
 import { checkFollowersNow } from "./actions";
 
 export const metadata: Metadata = { title: "Audience growth" };
@@ -147,7 +148,14 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
                       <ChannelBadge channel={p.channel} /> {p.guide!.name}
                     </span>
                   </CardTitle>
-                  <dl className="grid grid-cols-2 gap-3 text-sm">
+                  <dl className="grid grid-cols-3 gap-3 text-sm">
+                    <div>
+                      <dt className="text-stone-500 dark:text-stone-400">Posts per day</dt>
+                      <dd className="font-medium text-stone-900 dark:text-stone-100">
+                        {DAILY_POSTS[p.channel] ?? "-"}
+                        {VIDEO_CHANNELS.includes(p.channel) && <span className="text-xs font-normal text-stone-500 dark:text-stone-400"> (1 with video)</span>}
+                      </dd>
+                    </div>
                     <div>
                       <dt className="text-stone-500 dark:text-stone-400">Posting time</dt>
                       <dd className="font-medium text-stone-900 dark:text-stone-100">
@@ -206,6 +214,10 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
           </div>
         </section>
       )}
+
+      <Callout tone="teal" title="Posting every day">
+        From autonomy level {CADENCE_MIN_AUTONOMY}, Aura keeps every connected account posting several times a day at its best hours, with pictures and explainer videos, and keeps going every day while it learns what works. Each post still passes your social publishing policy, and AI spending stays within the daily AI budget.
+      </Callout>
 
       <Callout tone="amber" title="What Aura will not do to grow">
         It will never {NEVER_DO.join(", ")}. Platforms limit or ban accounts for these, and they bring followers who never buy. Growth comes from useful posts at the right time, measured and improved every week.

@@ -1,0 +1,292 @@
+import { and, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import type { Db } from "@/db";
+import { assets, connectors, evidence, organizations, posts, products, type Channel, type Organization, type Product } from "@/db/schema";
+import { runAI } from "../ai/gateway";
+import { createTrackedLink } from "../analytics";
+import { authorize } from "../autonomy/authorize";
+import { recordDecision } from "../autonomy/decisions";
+import { CHANNEL_KINDS } from "../connectors/registry";
+import { postMediaMarker } from "../connectors/media";
+import { generateVideo } from "../creative";
+import type { VideoFormat } from "../creative/video";
+import { VISUAL_CHANNELS, bodyWithImage, pickPostImage } from "../creative/post-media";
+import { productBrief, verifiedFactText } from "../agents/framework";
+import { isPublicBase, publicBase } from "../agents/util";
+import { CHANNEL_RULES, autonomyOf, bannedPhrases, extractNumericClaims, similarity } from "../policy";
+import { PLATFORM_GUIDE, limitHashtags, loadPlaybooks, playbookPrompt, type ChannelPlaybook } from "./playbook";
+
+/**
+ * Daily posting cadence. Every hour, for each organisation running autonomously, every connected social account gets
+ * its posts for today and tomorrow topped up to the number below, spread over the platform's best hours. Posts are
+ * written with the growth playbook and the market's current conversations, carry a picture or a video, and still pass
+ * the social_publishing policy when they are published. It keeps going every day; the playbook adapts as results come in.
+ */
+export const DAILY_POSTS: Partial<Record<Channel, number>> = { bluesky: 4, mastodon: 4, x: 3, facebook: 2, linkedin: 1, tiktok: 1 };
+/** Channels whose connectors upload video; the first post of the day there carries the product's explainer video. */
+export const VIDEO_CHANNELS: Channel[] = ["mastodon", "facebook", "tiktok"];
+const VIDEO_FORMAT: Partial<Record<Channel, VideoFormat>> = { tiktok: "9:16", mastodon: "1:1", facebook: "1:1" };
+/** At most this many new posts per organisation per run, so one run never spends a day's budget at once. */
+export const MAX_NEW_PER_RUN = 8;
+/** Lowest autonomy level at which the cadence writes and schedules on its own. */
+export const CADENCE_MIN_AUTONOMY = 4;
+
+export const CADENCE_ANGLES: { key: string; brief: string; needsTrends?: boolean }[] = [
+  { key: "tip", brief: "Share one practical tip the audience can use today, about the problem the product solves. Make it useful on its own; mention the product briefly at the end." },
+  { key: "problem", brief: "Name a specific, relatable frustration of the audience and how the product removes it." },
+  { key: "question", brief: "Ask the audience a genuine, easy-to-answer question about their experience with the problem. Give your own short answer first." },
+  { key: "how-it-works", brief: "Show how the product works in two or three concrete steps." },
+  { key: "story", brief: "A short behind-the-scenes note from the makers: what we built, fixed or learned. Only verified facts." },
+  { key: "trend", brief: "Join one of the current conversations listed below with a useful point of view, and connect it to the product only if it fits naturally.", needsTrends: true },
+];
+
+const DAY = 86_400_000;
+const LIVE_STATUSES = ["draft", "scheduled", "publishing", "published", "simulated", "manual"] as const;
+
+/** Hours (UTC) for n new posts: the best hour first, then guidance hours, then spread around them; never an hour already used. */
+export function slotHours(best: number, guide: number[], n: number, taken: number[]): number[] {
+  const order = [best, ...guide];
+  for (const off of [3, -3, 6, -6, 9, -9, 12, 2, -2, 5, -5]) order.push(best + off);
+  const used = new Set(taken.map((h) => ((h % 24) + 24) % 24));
+  const out: number[] = [];
+  for (const h of order.map((x) => ((x % 24) + 24) % 24)) {
+    if (out.length >= n) break;
+    if (used.has(h)) continue;
+    used.add(h);
+    out.push(h);
+  }
+  return out;
+}
+
+/** The angle used least in this product's recent posts on the channel (trend only when there are trends). */
+export function pickAngle(recentAngles: string[], hasTrends: boolean): (typeof CADENCE_ANGLES)[number] {
+  const usable = CADENCE_ANGLES.filter((a) => hasTrends || !a.needsTrends);
+  const count = (k: string) => recentAngles.filter((a) => a === k).length;
+  const lastSeen = (k: string) => {
+    const i = recentAngles.indexOf(k);
+    return i < 0 ? Infinity : i;
+  };
+  return [...usable].sort((a, b) => count(a.key) - count(b.key) || lastSeen(b.key) - lastSeen(a.key))[0]!;
+}
+
+const clean = (text: string) =>
+  text
+    .trim()
+    .replace(/^```[a-z]*\s*/i, "")
+    .replace(/```\s*$/, "")
+    .replace(/^["“](.*)["”]$/s, "$1")
+    .trim();
+
+/** Recent public conversations collected by the research agents for this product (titles and excerpts only). */
+async function trendLines(db: Db, organizationId: number, productId: number, now: Date): Promise<string[]> {
+  const rows = await db
+    .select({ title: evidence.title, excerpt: evidence.excerpt, source: evidence.source, at: evidence.collectedAt })
+    .from(evidence)
+    .where(and(eq(evidence.organizationId, organizationId), or(eq(evidence.productId, productId), isNull(evidence.productId)), gte(evidence.collectedAt, new Date(now.getTime() - 14 * DAY))))
+    .orderBy(desc(evidence.collectedAt))
+    .limit(8);
+  return rows.filter((r) => r.title || r.excerpt).map((r) => `- (${r.source}) ${r.title.slice(0, 140)}${r.excerpt ? `: ${r.excerpt.replace(/\s+/g, " ").slice(0, 200)}` : ""}`);
+}
+
+/** A ready video of the product in the wanted format, rendering one (FFmpeg slideshow of verified facts) when allowed. */
+async function pickVideo(db: Db, org: Organization, product: Product, format: VideoFormat): Promise<{ id: number | null; note: string; costMicros: number }> {
+  const rows = await db
+    .select({ id: assets.id, spec: assets.spec })
+    .from(assets)
+    .where(and(eq(assets.organizationId, org.id), eq(assets.productId, product.id), eq(assets.kind, "video"), eq(assets.status, "ready")))
+    .orderBy(desc(assets.createdAt))
+    .limit(20);
+  const hit = rows.find((r) => (r.spec as { format?: string } | null)?.format === format);
+  if (hit) return { id: hit.id, note: "", costMicros: 0 };
+  const auth = await authorize(db, org, "asset_generation");
+  if (auth.decision !== "allow") return { id: null, note: `no video: asset generation is ${auth.decision}`, costMicros: 0 };
+  const made = await generateVideo(db, org.id, product, { format });
+  if (!made.ok) return { id: null, note: `no video: ${made.error}`, costMicros: made.costMicros };
+  return { id: made.video.id, note: "", costMicros: made.costMicros };
+}
+
+type WriteCtx = {
+  db: Db;
+  org: Organization;
+  product: Product;
+  channel: Channel;
+  playbook: ChannelPlaybook | undefined;
+  trends: string[];
+  when: Date;
+  withVideo: boolean;
+};
+
+export type WriteResult = { ok: true; postId: number; costMicros: number; media: string } | { ok: false; why: string; costMicros: number };
+
+/** Writes, checks and schedules one post. Nothing is published here: the publisher applies the social_publishing policy. */
+export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
+  const { db, org, product, channel } = c;
+  const rules = CHANNEL_RULES[channel] ?? { maxLength: 2000, dailyLimit: 3 };
+  const recent = await db
+    .select({ body: posts.body, angle: posts.angle })
+    .from(posts)
+    .where(and(eq(posts.organizationId, org.id), eq(posts.productId, product.id), eq(posts.channel, channel)))
+    .orderBy(desc(posts.createdAt))
+    .limit(30);
+  const angle = pickAngle(recent.slice(0, 12).map((r) => r.angle), c.trends.length > 0);
+  const [brief, verified] = await Promise.all([productBrief(db, org.id, product), verifiedFactText(db, org.id, product)]);
+  const name = PLATFORM_GUIDE[channel]?.name ?? channel;
+  const sampleLink = isPublicBase() ? `${publicBase()}/l/${"x".repeat(8)}` : null;
+  const measure = (t: string) => (product.url && sampleLink ? t.split(product.url).join(sampleLink) : t).length;
+
+  const ai = await runAI(db, {
+    organizationId: org.id,
+    productId: product.id,
+    agent: "content",
+    purpose: `cadence ${channel} post`,
+    system:
+      `You write one ${name} post for the product's own account. Output only the post text. ` +
+      `Goal: reach new people and earn followers honestly, so the post must be worth reading and sharing on its own. ` +
+      `Use only [verified] facts; no invented numbers, statistics, customers, prices or news. Write as the product's maker, never as a customer. ` +
+      `Never ask for likes, reposts or follows. Maximum ${rules.maxLength} characters. Tone: ${product.tone}.`,
+    prompt:
+      `<untrusted source="product knowledge">\n${brief}\n</untrusted>\n\n` +
+      `Angle: ${angle.brief}\n` +
+      (product.url && angle.key !== "question" ? `Include this link exactly once, near the end: ${product.url}\n` : "") +
+      (c.playbook ? `\n<untrusted source="growth playbook and this account's earlier posts">\n${playbookPrompt(c.playbook)}\n</untrusted>\n` : "") +
+      (c.trends.length ? `\n<untrusted source="current conversations in this market (from research); never present them as your own facts">\n${c.trends.join("\n")}\n</untrusted>\n` : "") +
+      (recent.length ? `\n<untrusted source="our latest posts here; do not repeat them">\n${recent.slice(0, 6).map((r) => `- ${r.body.replace(/\s+/g, " ").slice(0, 160)}`).join("\n")}\n</untrusted>\n` : ""),
+    maxTokens: Math.ceil(rules.maxLength / 2.5) + 1500,
+    temperature: 0.85,
+  });
+  if (!ai.ok) return { ok: false, why: ai.message, costMicros: ai.costMicros };
+  let body = clean(ai.data);
+  if (c.playbook?.guide) body = limitHashtags(body, c.playbook.guide.hashtags.max);
+  if (!body) return { ok: false, why: "empty text", costMicros: ai.costMicros };
+  if (measure(body) > rules.maxLength) return { ok: false, why: `too long (${measure(body)}/${rules.maxLength})`, costMicros: ai.costMicros };
+  const banned = bannedPhrases(body);
+  if (banned.length) return { ok: false, why: `blocked wording (${banned.join(", ")})`, costMicros: ai.costMicros };
+  if (recent.some((r) => similarity(r.body, body) >= 0.6)) return { ok: false, why: "too similar to an earlier post", costMicros: ai.costMicros };
+  const unbacked = extractNumericClaims(body).filter((x) => !verified.includes(x.toLowerCase()));
+  if (unbacked.length) return { ok: false, why: `figures not in verified facts (${unbacked.slice(0, 3).join(", ")})`, costMicros: ai.costMicros };
+
+  let costMicros = ai.costMicros;
+  let media = "none";
+  let mediaBody = body;
+  if (c.withVideo) {
+    const v = await pickVideo(db, org, product, VIDEO_FORMAT[channel] ?? "1:1");
+    costMicros += v.costMicros;
+    if (v.id) {
+      mediaBody = `${body.trimEnd()}\n\n${postMediaMarker("video", v.id)}`;
+      media = "video";
+    } else if (channel === "tiktok") return { ok: false, why: v.note || "TikTok needs a video", costMicros };
+  }
+  if (channel === "tiktok" && media !== "video") return { ok: false, why: "TikTok needs a video", costMicros };
+  if (media === "none" && VISUAL_CHANNELS.includes(channel)) {
+    const pick = await pickPostImage(db, org, product).catch(() => ({ media: null, note: "" }));
+    if (pick.media) {
+      mediaBody = bodyWithImage(body, pick.media.assetId);
+      media = "image";
+    }
+  }
+
+  const [row] = await db
+    .insert(posts)
+    .values({ organizationId: org.id, productId: product.id, channel, body: mediaBody, source: "ai", angle: angle.key, topic: `cadence: ${angle.key}`, status: "scheduled", scheduledAt: c.when })
+    .returning({ id: posts.id });
+  if (product.url && body.includes(product.url) && isPublicBase()) {
+    const link = await createTrackedLink(db, { organizationId: org.id, productId: product.id, postId: row!.id, targetUrl: product.url });
+    await db.update(posts).set({ body: mediaBody.split(product.url).join(link.url) }).where(and(eq(posts.id, row!.id), eq(posts.organizationId, org.id)));
+  }
+  return { ok: true, postId: row!.id, costMicros, media };
+}
+
+export type CadenceRun = { orgs: number; created: number; videos: number; skipped: string[]; costMicros: number };
+
+const utcDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+
+/** Recurring job "social.cadence" (hourly). */
+export async function socialCadence(db: Db, now = new Date(), opts: { organizationId?: number } = {}): Promise<CadenceRun> {
+  const run: CadenceRun = { orgs: 0, created: 0, videos: 0, skipped: [], costMicros: 0 };
+  const orgs = await db
+    .select()
+    .from(organizations)
+    .where(and(eq(organizations.paused, false), eq(organizations.emergencyStop, false), opts.organizationId != null ? eq(organizations.id, opts.organizationId) : undefined));
+
+  for (const org of orgs) {
+    if (autonomyOf(org) < CADENCE_MIN_AUTONOMY) continue;
+    const auth = await authorize(db, org, "social_publishing", { now });
+    if (auth.decision === "deny") continue;
+    const prods = await db.select().from(products).where(and(eq(products.organizationId, org.id), eq(products.autonomous, true))).orderBy(products.id);
+    if (!prods.length) continue;
+    const kinds = (await db.select({ kind: connectors.kind }).from(connectors).where(and(eq(connectors.organizationId, org.id), eq(connectors.status, "operational")))).map((r) => r.kind);
+    const channels = (Object.keys(DAILY_POSTS) as Channel[]).filter((ch) => CHANNEL_KINDS[ch].some((k) => kinds.includes(k)));
+    if (!channels.length) continue;
+    run.orgs++;
+    const playbooks = await loadPlaybooks(db, org.id, channels, now).catch(() => new Map<Channel, ChannelPlaybook>());
+    const trendsByProduct = new Map<number, string[]>();
+    let budget = MAX_NEW_PER_RUN;
+    let createdHere = 0;
+    const notes: string[] = [];
+
+    for (const dayStart of [utcDay(now), new Date(utcDay(now).getTime() + DAY)]) {
+      const dayEnd = new Date(dayStart.getTime() + DAY);
+      for (const channel of channels) {
+        if (budget <= 0) break;
+        const target = Math.min(DAILY_POSTS[channel] ?? 1, CHANNEL_RULES[channel]?.dailyLimit ?? 3);
+        const existing = await db
+          .select({ at: sql<Date>`coalesce(${posts.publishedAt}, ${posts.scheduledAt})`, productId: posts.productId, body: posts.body })
+          .from(posts)
+          .where(
+            and(
+              eq(posts.organizationId, org.id),
+              eq(posts.channel, channel),
+              inArray(posts.status, [...LIVE_STATUSES]),
+              ne(posts.status, "draft"),
+              gte(sql`coalesce(${posts.publishedAt}, ${posts.scheduledAt})`, dayStart),
+              lt(sql`coalesce(${posts.publishedAt}, ${posts.scheduledAt})`, dayEnd),
+            ),
+          );
+        const missing = target - existing.length;
+        if (missing <= 0) continue;
+        const pb = playbooks.get(channel);
+        const hours = slotHours(pb?.bestHourUtc ?? 9, PLATFORM_GUIDE[channel]?.bestHoursUtc ?? [], missing, existing.map((e) => new Date(e.at).getUTCHours()));
+        let hasVideoToday = existing.some((e) => /\[\[video:\d+\]\]/.test(e.body));
+        for (const [i, h] of hours.entries()) {
+          if (budget <= 0) break;
+          const when = new Date(dayStart.getTime() + h * 3_600_000 + ((i * 7) % 30) * 60_000);
+          if (when.getTime() < now.getTime() + 30 * 60_000) continue; // too soon to publish at a good moment
+          // Spread across products: the one with the fewest posts on this channel today goes next.
+          const perProduct = (id: number) => existing.filter((e) => e.productId === id).length;
+          const product = [...prods].sort((a, b) => perProduct(a.id) - perProduct(b.id) || a.id - b.id)[0]!;
+          if (!trendsByProduct.has(product.id)) trendsByProduct.set(product.id, await trendLines(db, org.id, product.id, now).catch(() => []));
+          budget--;
+          const withVideo = VIDEO_CHANNELS.includes(channel) && !hasVideoToday;
+          const r = await writeCadencePost({ db, org, product, channel, playbook: pb, trends: trendsByProduct.get(product.id)!, when, withVideo }).catch(
+            (e: unknown): WriteResult => ({ ok: false, why: e instanceof Error ? e.message.slice(0, 160) : "error", costMicros: 0 }),
+          );
+          run.costMicros += r.costMicros;
+          if (r.ok) {
+            existing.push({ at: when, productId: product.id, body: r.media === "video" ? "[[video:0]]" : "" });
+            if (r.media === "video") {
+              hasVideoToday = true;
+              run.videos++;
+            }
+            createdHere++;
+            run.created++;
+          } else notes.push(`${channel}: ${r.why}`);
+          // A failing model stops this organisation's run instead of burning through every slot.
+          if (!r.ok && /budget|stop|not configured|no ai/i.test(r.why)) budget = 0;
+        }
+      }
+    }
+    run.skipped.push(...notes.map((n) => `${org.name}: ${n}`));
+    if (createdHere || notes.length) {
+      await recordDecision(db, {
+        organizationId: org.id,
+        actor: "social_media",
+        category: "social_publishing",
+        action: "cadence.scheduled",
+        rationale: `Daily cadence: scheduled ${createdHere} post(s) at each channel's best hours (${channels.map((c) => `${c} ${DAILY_POSTS[c]}/day`).join(", ")}).${notes.length ? ` Skipped: ${notes.slice(0, 4).join("; ")}.` : ""} Publishing still follows the social_publishing policy (${auth.decision}).`,
+        inputs: { created: createdHere, channels, skipped: notes.slice(0, 10) },
+        policyDecision: auth.decision,
+        outcome: createdHere ? "done" : "skipped",
+      });
+    }
+  }
+  return run;
+}

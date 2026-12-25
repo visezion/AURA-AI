@@ -4,6 +4,7 @@ import { maintenance } from "../agents/maintenance";
 import { orchestratorTick, runCycleStage, runSingleAgent, startCycle } from "../agents/orchestrator";
 import { collectMetrics } from "../agents/performance";
 import { collectAudience } from "../social/audience";
+import { socialCadence } from "../social/cadence";
 import { executeAction, publishDue } from "../agents/publishing";
 import { runFollowUps } from "../agents/sales";
 import { runIntelTask } from "../intel/run";
@@ -40,6 +41,7 @@ export const handlers: Record<string, JobHandler> = {
   "publish.due": ({ db }) => publishDue(db),
   "orchestrator.tick": ({ db }) => orchestratorTick(db),
   "sales.followups": ({ db }) => runFollowUps(db),
+  "social.cadence": ({ db }) => socialCadence(db),
   "performance.collect": async ({ db }) => ({ ...(await collectMetrics(db)), audience: await collectAudience(db) }),
   maintenance: ({ db }) => maintenance(db),
   "growth.autopilot": ({ db }) => growthAutopilot(db),
