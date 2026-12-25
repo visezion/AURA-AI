@@ -81,9 +81,15 @@ export async function latestRelease(opts: { force?: boolean; wait?: boolean; fet
   return { release: cache.release, checkedAt: cache.at, error: cache.error };
 }
 
-/** The update a banner should announce, if any (never blocks). */
+/** How long a page may wait for the very first release check after the server starts. */
+const FIRST_CHECK_WAIT_MS = 2500;
+
+/** The update a banner should announce, if any. Blocks only on the first check after a restart, and then briefly. */
 export async function availableUpdate(): Promise<Release | null> {
-  const { release } = await latestRelease({ wait: false });
+  const first = cache.at === 0;
+  await latestRelease({ wait: false });
+  if (first && cache.pending) await Promise.race([cache.pending, new Promise((r) => setTimeout(r, FIRST_CHECK_WAIT_MS))]);
+  const release = cache.release;
   return release && isNewer(release.tag, currentVersion()) ? release : null;
 }
 

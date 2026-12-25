@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isNewer, latestRelease, parseVersion, readUpdateStatus, requestUpdate, resetReleaseCache, updaterReady } from "@/server/updates";
+import { availableUpdate, isNewer, latestRelease, parseVersion, readUpdateStatus, requestUpdate, resetReleaseCache, updaterReady } from "@/server/updates";
 
 let dir: string;
 const release = (tag: string, extra: Record<string, unknown> = {}) =>
@@ -43,6 +43,20 @@ describe("release check", () => {
     const down = (async () => new Response("{}", { status: 503 })) as unknown as typeof fetch;
     const r = await latestRelease({ force: true, fetchImpl: down });
     expect(r.error).toContain("503");
+  });
+});
+
+describe("banner", () => {
+  it("announces a newer release on the first page after a restart", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = release("v1.0.9");
+    try {
+      expect((await availableUpdate())?.tag).toBe("v1.0.9");
+      process.env.AURA_VERSION = "v1.0.9";
+      expect(await availableUpdate()).toBeNull();
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 });
 
