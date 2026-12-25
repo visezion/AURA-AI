@@ -150,7 +150,7 @@ export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
       (c.playbook ? `\n<untrusted source="growth playbook and this account's earlier posts">\n${playbookPrompt(c.playbook)}\n</untrusted>\n` : "") +
       (c.trends.length ? `\n<untrusted source="current conversations in this market (from research); never present them as your own facts">\n${c.trends.join("\n")}\n</untrusted>\n` : "") +
       (recent.length ? `\n<untrusted source="our latest posts here; do not repeat them">\n${recent.slice(0, 6).map((r) => `- ${r.body.replace(/\s+/g, " ").slice(0, 160)}`).join("\n")}\n</untrusted>\n` : ""),
-    maxTokens: Math.ceil(rules.maxLength / 2.5) + 1500,
+    maxTokens: Math.ceil(rules.maxLength / 2.5) + 3500, // headroom: reasoning tokens count against the limit
     temperature: 0.85,
   });
   if (!ai.ok) return { ok: false, why: ai.message, costMicros: ai.costMicros };
