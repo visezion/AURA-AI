@@ -49,10 +49,18 @@ export function Updater({ latest, current, canInstall, ready, initial }: { lates
   const running = ACTIVE.has(st.state) || (polling && offline);
   const finished = st.state === "succeeded" || st.state === "failed";
   const versionNow = live.version;
+  const installed = !!latest && (versionNow === latest || (st.state === "succeeded" && st.to === latest));
+
+  // Once the new version answers, reload so the whole page (banner, versions, notes) comes from it.
+  useEffect(() => {
+    if (st.state !== "succeeded" || versionNow === current) return;
+    const t = setTimeout(() => window.location.reload(), 4000);
+    return () => clearTimeout(t);
+  }, [st.state, versionNow, current]);
 
   return (
     <div className="space-y-4">
-      {latest && canInstall && !running && (
+      {latest && canInstall && !running && !installed && (
         <div>
           <button
             type="button"
@@ -105,9 +113,9 @@ export function Updater({ latest, current, canInstall, ready, initial }: { lates
             {st.requestedBy ? ` · requested by ${st.requestedBy}` : ""}
           </p>
           {st.state === "succeeded" && versionNow !== current && (
-            <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
-              Reload the page
-            </button>
+            <p className="mt-3 flex items-center gap-2 text-xs">
+              <Loader2 className="size-3 animate-spin" aria-hidden /> Reloading with the new version...
+            </p>
           )}
         </div>
       )}

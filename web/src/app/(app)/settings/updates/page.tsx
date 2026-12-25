@@ -74,7 +74,7 @@ export default async function UpdatesPage() {
       {newer && newer.notes && (
         <Card>
           <CardTitle>What is new in {newer.tag}</CardTitle>
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words font-sans text-sm text-stone-700 dark:text-stone-300">{newer.notes}</pre>
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words font-sans text-sm text-stone-700 dark:text-stone-300">{newer.notes.replace(/\*\*/g, "")}</pre>
         </Card>
       )}
     </div>
