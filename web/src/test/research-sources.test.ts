@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const safeFetchMock = vi.hoisted(() => vi.fn());
 vi.mock("@/server/safe-fetch", async (orig) => ({ ...(await orig<typeof import("@/server/safe-fetch")>()), safeFetch: safeFetchMock }));
 
-import { evidence } from "@/db/schema";
+import { connectors, evidence } from "@/db/schema";
+import { encryptSecret } from "@/server/crypto";
+import { researchLogins } from "@/server/research/logins";
 import { collectEvidence, availableSources } from "@/server/research/collect";
 import { researchFetchJson } from "@/server/research/http";
 import { isAllowedByRobots, parseRobots, robotsAllows, clearRobotsCache } from "@/server/research/robots";
@@ -183,6 +185,42 @@ describe("sources", () => {
     ]);
     const items = await bluesky.search("marketing");
     expect(items[0]).toMatchObject({ url: "https://bsky.app/profile/a.bsky.social/post/3k", signals: { likes: 3, reposts: 1 } });
+  });
+
+  it("bluesky uses the organization's connected account when no server credentials are set", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const org = await makeOrg(db);
+      const other = await makeOrg(db);
+      expect(await researchLogins(db, org.id)).toEqual({});
+      await db.insert(connectors).values([
+        { organizationId: org.id, kind: "bluesky", name: "Bluesky", status: "operational", config: { handle: "us.bsky.social", service: "https://bsky.social" }, encryptedSecret: encryptSecret(JSON.stringify({ appPassword: "app-pass" })) },
+        { organizationId: other.id, kind: "bluesky", name: "Bluesky", status: "error", config: { handle: "them.bsky.social" }, encryptedSecret: encryptSecret(JSON.stringify({ appPassword: "x" })) },
+      ]);
+      const logins = await researchLogins(db, org.id);
+      expect(logins.bluesky).toMatchObject({ identifier: "us.bsky.social", password: "app-pass" });
+      expect(await researchLogins(db, other.id)).toEqual({}); // not operational
+      expect(availableSources().find((s) => s.id === "bluesky")!.available).toBe(false);
+      expect(availableSources(logins).find((s) => s.id === "bluesky")!.available).toBe(true);
+
+      let sessionBody = "";
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (/createSession/.test(url)) {
+          sessionBody = String(init?.body ?? "");
+          return json({ accessJwt: "jwt" });
+        }
+        if (/searchPosts/.test(url)) return json({ posts: [{ uri: "at://did:plc:x/app.bsky.feed.post/9z", author: { handle: "b.bsky.social" }, record: { text: "Need a marketing tool" } }] });
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      const r = await collectEvidence(db, { organizationId: org.id, productId: null, queries: ["marketing"], sources: ["bluesky"], delayMs: 0 });
+      expect(r.skipped).toEqual([]);
+      expect(r.errors).toEqual([]);
+      expect(r.evidence).toHaveLength(1);
+      expect(JSON.parse(sessionBody)).toEqual({ identifier: "us.bsky.social", password: "app-pass" });
+    } finally {
+      await close();
+    }
   });
 
   it("registers every source with its own id", () => {

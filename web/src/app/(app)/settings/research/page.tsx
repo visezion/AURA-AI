@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Card, CardTitle, PageHeader } from "@/components/ui";
 import { requireSession } from "@/server/auth";
+import { getDb } from "@/db";
 import { availableSources } from "@/server/research/collect";
+import { researchLogins } from "@/server/research/logins";
 
 export const metadata: Metadata = { title: "Research sources" };
 export const dynamic = "force-dynamic";
@@ -13,19 +15,19 @@ const ENV: Record<string, string> = {
   mastodon: "None (public hashtag timelines)",
   reddit: "REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET",
   producthunt: "PRODUCT_HUNT_TOKEN",
-  bluesky: "BLUESKY_IDENTIFIER, BLUESKY_APP_PASSWORD",
+  bluesky: "A connected Bluesky account, or BLUESKY_IDENTIFIER and BLUESKY_APP_PASSWORD",
   rss: "None (feeds you add)",
   web: "None (robots.txt is respected)",
 };
 
 export default async function ResearchSettingsPage() {
-  await requireSession("admin");
-  const sources = availableSources();
+  const { organization } = await requireSession("admin");
+  const sources = availableSources(await researchLogins(await getDb(), organization.id));
   return (
     <>
       <PageHeader
         title="Research sources"
-        subtitle="Public, official APIs Aura uses to gather evidence. Credentials are read from server environment variables and never shown."
+        subtitle="Public, official APIs Aura uses to gather evidence. Credentials come from server environment variables or accounts you connected, and are never shown."
       />
       <Card>
         <CardTitle>Sources</CardTitle>

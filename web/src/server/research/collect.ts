@@ -5,7 +5,8 @@ import { pageEvidence } from "./web";
 import { fetchFeed } from "./rss";
 import { SOURCES } from "./sources";
 import { saveEvidence } from "./store";
-import type { EvidenceItem } from "./types";
+import { researchLogins } from "./logins";
+import type { EvidenceItem, ResearchLogins } from "./types";
 
 export type CollectInput = {
   organizationId: number;
@@ -31,9 +32,10 @@ export const MAX_REQUESTS = 40;
 /** Approximate outbound requests one search() makes. */
 const COST: Partial<Record<EvidenceSource, number>> = { github: 2, mastodon: 3, reddit: 2 };
 
-export function availableSources(): { id: EvidenceSource; label: string; available: boolean; reason: string }[] {
+/** `logins`: accounts the organization already connected (see researchLogins), e.g. Bluesky. */
+export function availableSources(logins: ResearchLogins = {}): { id: EvidenceSource; label: string; available: boolean; reason: string }[] {
   const list = SOURCES.map((s) => {
-    const reason = s.unavailableReason();
+    const reason = s.unavailableReason(logins);
     return { id: s.id, label: s.label, available: !reason, reason };
   });
   return [
@@ -60,6 +62,7 @@ export async function collectEvidence(db: Db, input: CollectInput): Promise<Coll
   const queries = [...new Set(input.queries.map((q) => q.trim()).filter(Boolean))];
   let requests = 0;
   let first = true;
+  const logins = await researchLogins(db, input.organizationId);
 
   const store = async (query: string, items: EvidenceItem[]) => {
     result.evidence.push(...(await saveEvidence(db, { organizationId: input.organizationId, productId: input.productId, query, items })));
@@ -78,7 +81,7 @@ export async function collectEvidence(db: Db, input: CollectInput): Promise<Coll
   for (const source of SOURCES) {
     if (wanted && !wanted.includes(source.id)) continue;
     if (!queries.length) break;
-    const reason = source.unavailableReason();
+    const reason = source.unavailableReason(logins);
     if (reason) {
       result.skipped.push({ source: source.id, reason });
       continue;
@@ -89,7 +92,7 @@ export async function collectEvidence(db: Db, input: CollectInput): Promise<Coll
         break;
       }
       try {
-        await store(query, await source.search(query, { limit, signal }));
+        await store(query, await source.search(query, { limit, signal, login: logins[source.id] }));
       } catch (e) {
         result.errors.push({ source: source.id, query, message: msg(e) });
         if (e instanceof ResearchHttpError && (e.status === 429 || e.retryAfterSeconds !== undefined)) break; // rate limited: stop asking this source

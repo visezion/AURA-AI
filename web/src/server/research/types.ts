@@ -22,7 +22,13 @@ export type SearchOptions = {
   /** Only items published after this date, when the source supports it. */
   since?: Date;
   signal?: AbortSignal;
+  /** The organization's own login for this source (from a connected account), used when no server credentials are set. */
+  login?: ResearchLogin;
 };
+
+/** An account login an organization already connected (e.g. its Bluesky app password), reused for research. */
+export type ResearchLogin = { identifier: string; password: string; service?: string };
+export type ResearchLogins = Partial<Record<EvidenceSource, ResearchLogin>>;
 
 /**
  * A public, official research API (or an SSRF-safe public fetch). Sources must:
@@ -35,7 +41,7 @@ export interface ResearchSource {
   id: EvidenceSource;
   label: string;
   /** Why/when it is unavailable, shown to the owner (e.g. "Needs PRODUCT_HUNT_TOKEN"). Empty when available. */
-  unavailableReason(): string;
+  unavailableReason(logins?: ResearchLogins): string;
   search(query: string, opts?: SearchOptions): Promise<EvidenceItem[]>;
 }
 
