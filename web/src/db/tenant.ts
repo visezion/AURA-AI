@@ -11,8 +11,8 @@ export type Tenant = number | "system";
 // One store per process. Next.js bundles server code separately (instrumentation vs. app routes), so this module
 // can be loaded more than once; a module-level store would let the pool (created in one copy) miss the tenant set
 // by request code (another copy). Found on the first PostgreSQL deploy: setup could not read app_settings.
-const g = globalThis as unknown as { __auraTenantAls?: AsyncLocalStorage<{ tenant: Tenant }>; __auraTenantHolder?: { get: (() => Holder) | null } };
-const als = (g.__auraTenantAls ??= new AsyncLocalStorage<{ tenant: Tenant }>());
+const g = globalThis as unknown as { __auraTenantAls?: AsyncLocalStorage<{ tenant: Tenant | undefined }>; __auraTenantHolder?: { get: (() => Holder) | null } };
+const als = (g.__auraTenantAls ??= new AsyncLocalStorage<{ tenant: Tenant | undefined }>());
 
 /**
  * Fallback for request code: `enterWith` made inside an async helper (requireSession) does not reach the
@@ -43,6 +43,19 @@ export function runAsSystem<T>(fn: () => T): T {
 
 /** Alias used at public database access points. */
 export const withSystem = runAsSystem;
+
+/**
+ * Opens an empty tenant slot in the caller's async context and returns it. Call it synchronously at the start of
+ * an async helper, before its first await: the caller's code after `await helper()` then shares this store, so
+ * setting `slot.tenant` after the helper's own awaits reaches the caller. `enterWith` after an await does not, and
+ * the React `cache` holder is not reliable in server actions (an owner could not save policies: RLS denied the
+ * insert because the action ran with no tenant).
+ */
+export function openTenantSlot(): { tenant: Tenant | undefined } {
+  const slot: { tenant: Tenant | undefined } = { tenant: undefined };
+  als.enterWith(slot);
+  return slot;
+}
 
 /** Sets the tenant for the rest of the current async execution (request code). */
 export function enterTenant(organizationId: number): void {

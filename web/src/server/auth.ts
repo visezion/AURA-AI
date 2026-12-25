@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "@/db";
-import { enterTenant, registerRequestHolder, type Tenant } from "@/db/tenant";
+import { enterTenant, openTenantSlot, registerRequestHolder, type Tenant } from "@/db/tenant";
 import { decryptSecret, encryptSecret, randomToken } from "./crypto";
 import type { Role } from "@/db/schema";
 import { SESSION_DAYS, destroySession, hasRole, validateSession, type SessionContext } from "./auth-core";
@@ -22,8 +22,10 @@ registerRequestHolder(requestTenant);
 
 /** Use in pages and server actions. Redirects to /login when signed out. */
 export async function requireSession(minimum: Role = "viewer"): Promise<SessionContext> {
+  const slot = openTenantSlot(); // before the first await, so the caller sees the tenant set below
   const session = await getSession();
   if (!session) redirect("/login");
+  slot.tenant = session.organization.id;
   enterTenant(session.organization.id);
   if (!hasRole(session.role, minimum)) {
     throw new Error(`This needs the ${minimum} role or higher. You are ${session.role}.`);
