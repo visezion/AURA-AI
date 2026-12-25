@@ -69,6 +69,81 @@ function safeHref(url: string): string | null {
   return /^https?:\/\//i.test(url) ? url : null;
 }
 
+const SIGNAL_LABEL: Record<string, string> = { hiring: "Hiring", growth: "Growth", launch: "Launch", challenge: "Challenge", technology: "Technology", event: "Event", other: "Signal" };
+
+/** What the deeper research found before the proposal (src/server/acquisition/research.ts). Quotes were verified on the cited page. */
+function ProspectResearch({ brief, at }: { brief: NonNullable<Business["brief"]>; at: Date | null }) {
+  const quoteLink = (url: string) =>
+    safeHref(url) ? (
+      <a href={url} target="_blank" rel="noreferrer noopener" className="text-xs text-teal-700 underline dark:text-teal-400">
+        {new URL(url).pathname === "/" ? "home" : new URL(url).pathname}
+      </a>
+    ) : null;
+  return (
+    <details className="group mt-3 rounded-lg border border-teal-200 bg-teal-50/50 dark:border-teal-900 dark:bg-teal-950/30">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-teal-900 dark:text-teal-200 [&::-webkit-details-marker]:hidden">
+        <span>
+          Prospect research · {brief.pages.length} page{brief.pages.length === 1 ? "" : "s"} read · {brief.signals.length + brief.painPoints.length} verified quote
+          {brief.signals.length + brief.painPoints.length === 1 ? "" : "s"}
+          {at ? <span className="font-normal text-teal-800/70 dark:text-teal-300/70"> · {formatDateTime(at)}</span> : null}
+        </span>
+        <span aria-hidden className="text-xs transition-transform group-open:rotate-180">▾</span>
+      </summary>
+      <div className="space-y-3 border-t border-teal-200 px-3 pb-3 pt-2 text-sm text-stone-700 dark:border-teal-900 dark:text-stone-300">
+        <p>{brief.summary}</p>
+        {(brief.audience || brief.offerings.length > 0) && (
+          <p className="text-xs text-stone-600 dark:text-stone-400">
+            {brief.audience && <>Customers: {brief.audience}. </>}
+            {brief.offerings.length > 0 && <>Offerings: {brief.offerings.join(" · ")}</>}
+          </p>
+        )}
+        {brief.signals.length > 0 && (
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</p>
+            <ul className="mt-1 space-y-1.5">
+              {brief.signals.map((s, i) => (
+                <li key={i}>
+                  <span className={`${pill} ${tone.neutral} mr-1`}>{SIGNAL_LABEL[s.kind] ?? "Signal"}</span>
+                  {s.detail} <span className="text-stone-500">— “{s.quote}”</span> {quoteLink(s.url)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {brief.painPoints.length > 0 && (
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Challenges they state</p>
+            <ul className="mt-1 space-y-1.5">
+              {brief.painPoints.map((p, i) => (
+                <li key={i}>
+                  {p.point} <span className="text-stone-500">— “{p.quote}”</span> {quoteLink(p.url)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[8rem_1fr]">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-stone-500">Fit</dt>
+          <dd>{brief.fit}</dd>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-stone-500">Angle</dt>
+          <dd>{brief.angle}</dd>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-stone-500">Next step</dt>
+          <dd>{brief.nextStep}</dd>
+        </dl>
+        <p className="text-xs text-stone-500">
+          Read:{" "}
+          {brief.pages.map((u, i) => (
+            <span key={u}>
+              {i > 0 && ", "}
+              {quoteLink(u) ?? u}
+            </span>
+          ))}
+        </p>
+      </div>
+    </details>
+  );
+}
+
 function BusinessCard({ b }: { b: Business }) {
   const href = safeHref(b.contactChannel);
   return (
@@ -137,6 +212,13 @@ function BusinessCard({ b }: { b: Business }) {
         )}
         {b.recommendedApproach ? ` · Approach: ${b.recommendedApproach}` : ""}
       </p>
+      {b.brief ? (
+        <ProspectResearch brief={b.brief} at={b.briefedAt} />
+      ) : b.briefedAt ? (
+        <p className="mt-3 text-xs text-stone-500">
+          Deeper research ran {formatDateTime(b.briefedAt)} but the website gave nothing usable; the proposal uses the evidence above. It is retried after 7 days.
+        </p>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {b.verification !== "verified" && b.status !== "dismissed" && (
           <IdForm action={verifyBusiness} id={b.id} className={btnPrimary}>
@@ -406,7 +488,7 @@ async function OutreachTab({ org, productId, canAct, isOwner }: { org: Awaited<R
               <div key={m.id} className="rounded-lg border border-stone-200 p-3 dark:border-stone-800">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium text-stone-900 dark:text-stone-100">{name}</span>
-                  <span className="text-stone-500">to {m.toAddress} · step {m.step}</span>
+                  <span className="text-stone-500">to {m.toAddress} · {m.step === 1 ? "proposal" : "follow-up"}</span>
                   <span className={`${pill} ${m.status === "approved" ? tone.good : tone.warn}`}>{m.status === "draft" ? "waiting for approval" : m.status}</span>
                 </div>
                 <p className="mt-1 text-sm font-medium">{m.subject}</p>
@@ -454,7 +536,7 @@ async function OutreachTab({ org, productId, canAct, isOwner }: { org: Awaited<R
             <thead className="text-xs uppercase text-stone-500">
               <tr>
                 <th className="py-1 pr-3">Business</th>
-                <th className="pr-3">Step</th>
+                <th className="pr-3">Message</th>
                 <th className="pr-3">Status</th>
                 <th className="pr-3">When</th>
                 <th>Note</th>
@@ -464,7 +546,7 @@ async function OutreachTab({ org, productId, canAct, isOwner }: { org: Awaited<R
               {log.map(({ m, name }) => (
                 <tr key={m.id}>
                   <td className="py-1.5 pr-3">{name}</td>
-                  <td className="pr-3">{m.step}</td>
+                  <td className="pr-3">{m.step === 1 ? "Proposal" : "Follow-up"}</td>
                   <td className="pr-3">
                     <span className={`${pill} ${m.status === "sent" || m.status === "replied" ? tone.good : m.status === "bounced" || m.status === "failed" || m.status === "blocked" ? tone.bad : tone.neutral}`}>{m.status}</span>
                   </td>

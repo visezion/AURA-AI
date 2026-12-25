@@ -17,7 +17,8 @@ import { runBusinessDiscovery } from "@/server/acquisition/discover";
 import { evaluateOutreach, type OutreachFacts } from "@/server/acquisition/evaluate";
 import { classifyByRules, processInbound, runInboxSync, type InboxStats } from "@/server/acquisition/inbox";
 import { composeBody, buildFooter } from "@/server/acquisition/message";
-import { nextStep, runOutreachPlanner } from "@/server/acquisition/planner";
+import { MAX_PROPOSAL_WORDS, MAX_RESEARCH_PER_RUN, nextStep, runOutreachPlanner } from "@/server/acquisition/planner";
+import { needsResearch, newestPostLink, pickResearchLinks, requalify, verifyBrief } from "@/server/acquisition/research";
 import { computeReadiness } from "@/server/acquisition/readiness";
 import { editOutreachMessage, sendDueOutreach, setOutreachStatus, type MailTransport } from "@/server/acquisition/send";
 import { addSuppression, isSuppressed, removeSuppression } from "@/server/acquisition/settings";
@@ -620,5 +621,245 @@ describe("tenancy", () => {
     const r = await sendDueOutreach(db, { organizationId: a.org.id, makeTransport: t.make, readiness: readyReadiness });
     expect(r.sent).toBe(0);
     expect(t.sent).toHaveLength(0);
+  });
+});
+
+describe("prospect research and proposals", () => {
+  const page = (url: string, text: string, links: string[] = []) => ({
+    url,
+    text,
+    html: `<html><body>${links.map((l) => `<a href="${l}">x</a>`).join("")}<p>${text}</p></body></html>`,
+    fetchedAt: new Date("2026-12-20T00:00:00Z"),
+  });
+
+  it("picks one page per useful kind, skipping assets, logins and pages already read", () => {
+    const o = "https://acme.example";
+    const links = [`${o}/about`, `${o}/services`, `${o}/services/consulting`, `${o}/blog`, `${o}/careers/`, `${o}/pricing`, `${o}/brochure.pdf`, `${o}/login`, `${o}/customers`];
+    const picked = pickResearchLinks(links, [`${o}/`, `${o}/about`], 5);
+    expect(picked).toEqual([`${o}/services`, `${o}/customers`, `${o}/blog`, `${o}/pricing`, `${o}/careers`]);
+    expect(pickResearchLinks(links, [], 2)).toHaveLength(2);
+  });
+
+  it("finds the newest post under a blog index", () => {
+    const o = "https://acme.example";
+    const idx = page(`${o}/blog`, "Blog", [`${o}/blog/page/2`, `${o}/blog/we-are-hiring-engineers`, `${o}/blog/older-post`]);
+    expect(newestPostLink(idx, o, [`${o}/blog`])).toBe(`${o}/blog/we-are-hiring-engineers`);
+  });
+
+  it("keeps only signals and pain points whose quote is on the cited site", () => {
+    const pages = [page("https://acme.example/careers", "We are hiring three project managers to coordinate our growing teams.")];
+    const brief = verifyBrief(
+      {
+        summary: "Acme builds bridges.",
+        audience: "Cities",
+        offerings: ["Bridges"],
+        signals: [
+          { kind: "hiring", detail: "Hiring project managers", quote: "We are hiring three project managers" },
+          { kind: "growth", detail: "Invented", quote: "We doubled revenue last year" },
+        ],
+        painPoints: [{ point: "Coordination", quote: "coordinate our growing teams" }, { point: "Invented", quote: "our spreadsheets are a mess" }],
+        fit: "Taskly keeps teams in sync.",
+        angle: "Coordination as they grow",
+        nextStep: "A 15-minute call",
+      },
+      pages,
+    );
+    expect(brief.signals).toEqual([{ kind: "hiring", detail: "Hiring project managers", quote: "We are hiring three project managers", url: "https://acme.example/careers" }]);
+    expect(brief.painPoints.map((p) => p.point)).toEqual(["Coordination"]);
+    expect(brief.pages).toEqual(["https://acme.example/careers"]);
+  });
+
+  it("researches again after 30 days, or after 7 when nothing was found", () => {
+    const now = new Date("2026-12-24T00:00:00Z");
+    const ago = (d: number) => new Date(now.getTime() - d * 86_400_000);
+    const brief = verifyBrief({ summary: "s", audience: "", offerings: [], signals: [], painPoints: [], fit: "f", angle: "a", nextStep: "n" }, []);
+    expect(needsResearch({ brief: null, briefedAt: null }, now)).toBe(true);
+    expect(needsResearch({ brief, briefedAt: ago(10) }, now)).toBe(false);
+    expect(needsResearch({ brief, briefedAt: ago(31) }, now)).toBe(true);
+    expect(needsResearch({ brief: null, briefedAt: ago(3) }, now)).toBe(false);
+    expect(needsResearch({ brief: null, briefedAt: ago(8) }, now)).toBe(true);
+  });
+
+  it("reads the site, stores a verified brief and drafts a proposal from it", async () => {
+    const { org, product } = await setup({ level: 2 });
+    const b = await makeBusiness(org.id, product.id);
+    const o = new URL(b.website).origin;
+    const site: Record<string, ReturnType<typeof page>> = {
+      [o]: page(`${o}/`, "Acme home. We help cities plan projects.", [`${o}/about`, `${o}/contact`, `${o}/services`, `${o}/careers`, `${o}/blog`]),
+      [`${o}/about`]: page(`${o}/about`, "About Acme. We struggle to keep track of tasks across teams."),
+      [`${o}/contact`]: page(`${o}/contact`, "Write to info@example."),
+      [`${o}/services`]: page(`${o}/services`, "Project planning services for city departments."),
+      [`${o}/careers`]: page(`${o}/careers`, "We are hiring two project coordinators this spring."),
+      [`${o}/blog`]: page(`${o}/blog`, "News", [`${o}/blog/new-office-opening`]),
+      [`${o}/blog/new-office-opening`]: page(`${o}/blog/new-office-opening`, "We are opening a second office in Springfield."),
+    };
+    m.fetchSite.mockImplementation(async (url: string) => site[url.replace(/\/+$/, "")] ?? null);
+    const proposalBody =
+      "Hello, I am Ada Sender from Taskly. I read on your careers page that you are hiring two project coordinators this spring. " +
+      "You also say you struggle to keep track of tasks across teams, which usually gets harder as a team grows. " +
+      "Here is what Taskly could do for Acme:\n- give every city project one shared task list\n- show each coordinator what is due this week\n- keep updates in one place instead of email threads\n" +
+      "Would a 15-minute call next week be useful? If this is not a priority, just say so and I will not follow up.";
+    const calls: { purpose: string; prompt: string; system: string }[] = [];
+    m.runAI.mockImplementation(async (_db: unknown, call: { purpose: string; prompt: string; system: string }) => {
+      calls.push(call);
+      if (call.purpose.startsWith("prospect research")) {
+        return aiOk({
+          summary: "Acme plans projects for city departments.",
+          audience: "City departments",
+          offerings: ["Project planning"],
+          signals: [
+            { kind: "hiring", detail: "Hiring project coordinators", quote: "We are hiring two project coordinators this spring" },
+            { kind: "growth", detail: "Invented growth", quote: "Revenue grew 300% this year" },
+            { kind: "growth", detail: "Second office", quote: "opening a second office in Springfield" },
+          ],
+          painPoints: [{ point: "Task tracking across teams", quote: "We struggle to keep track of tasks across teams" }],
+          fit: "Taskly gives their growing teams one shared task list.",
+          angle: "Coordination while they hire and open an office",
+          nextStep: "A 15-minute call",
+        });
+      }
+      return aiOk({ subject: "Shared task lists for Acme's project teams", body: proposalBody });
+    });
+
+    const r = await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    expect(r.created).toBe(1);
+    expect(r.summary).toContain("1 organisation(s) researched");
+
+    const [stored] = await db.select().from(businesses).where(eq(businesses.id, b.id));
+    expect(stored!.briefedAt).toBeTruthy();
+    expect(stored!.brief!.pages.length).toBeGreaterThanOrEqual(6); // home, contact, about, services, careers, blog, newest post
+    expect(stored!.brief!.pages).toContain(`${o}/blog/new-office-opening`);
+    expect(stored!.brief!.signals.map((s) => s.detail)).toEqual(["Hiring project coordinators", "Second office"]); // invented quote dropped
+    expect(stored!.brief!.painPoints).toHaveLength(1);
+
+    const proposalCall = calls.find((c) => c.purpose === "business proposal email")!;
+    expect(proposalCall.prompt).toContain("prospect research");
+    expect(proposalCall.prompt).toContain("We are hiring two project coordinators this spring");
+    expect(proposalCall.prompt).not.toContain("Revenue grew 300%");
+    expect(proposalCall.system).toContain(`${MAX_PROPOSAL_WORDS}`);
+
+    const [msg] = await db.select().from(outreachMessages).where(eq(outreachMessages.businessId, b.id));
+    expect(msg!.step).toBe(1);
+    expect(msg!.body).toContain("- give every city project one shared task list");
+    expect(msg!.body).toContain("Unsubscribe");
+
+    // A second run neither researches nor drafts again.
+    calls.length = 0;
+    const again = await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    expect(again.created).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("still proposes from the discovery evidence when the site cannot be read, and records the attempt", async () => {
+    const { org, product } = await setup({ level: 2 });
+    const b = await makeBusiness(org.id, product.id);
+    m.fetchSite.mockResolvedValue(null);
+    m.runAI.mockResolvedValue(aiOk({ subject: "Task tracking for your teams", body: "Hello, I read that your team keeps track of tasks across teams. I write from Ada Sender about Taskly. Would a short call help?" }));
+    const r = await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    expect(r.created).toBe(1);
+    const [stored] = await db.select().from(businesses).where(eq(businesses.id, b.id));
+    expect(stored!.brief).toBeNull();
+    expect(stored!.briefedAt).toBeTruthy();
+    expect(m.runAI).toHaveBeenCalledTimes(1); // no research call without pages
+  });
+
+  it(`researches at most ${MAX_RESEARCH_PER_RUN} organisations per run; the rest wait for the next run`, async () => {
+    const { org, product } = await setup({ level: 2, settings: { dailyLimit: 20 } });
+    for (let i = 0; i < MAX_RESEARCH_PER_RUN + 2; i++) await makeBusiness(org.id, product.id);
+    m.fetchSite.mockResolvedValue(null);
+    m.runAI.mockResolvedValue(aiOk({ subject: "Task tracking for your teams", body: "Hello, I read that your team keeps track of tasks across teams. I write from Ada Sender about Taskly. Would a short call help?" }));
+    const r = await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    expect(r.created).toBe(MAX_RESEARCH_PER_RUN);
+    expect(r.summary).toContain("2 waiting for research in the next run");
+  });
+
+  const high = (v: number) => ({ value: v, reason: "from the research" });
+  const allScores = (v: number) => ({ relevance: high(v), need: high(v), intent: high(v), industry: high(v), value: high(v), conversion: high(v) });
+
+  it("re-scoring cannot lift a business without verified quotes", () => {
+    const at = new Date("2026-12-24T00:00:00Z");
+    const empty = verifyBrief({ summary: "s", audience: "", offerings: [], signals: [], painPoints: [], fit: "f", angle: "a", nextStep: "n" }, []);
+    const r = requalify({ evidence: [], qualification: { compliance: high(90), cost: high(90) }, verification: "verified", status: "new" }, empty, allScores(95), at);
+    expect(r.qualification.need!.value).toBe(20);
+    expect(r.qualification.intent!.value).toBe(0); // intent never exceeds evidence quality (0 here)
+    expect(r.status).toBe("new");
+    expect(r.score).toBeLessThan(40);
+  });
+
+  /** A small public site whose pages contain the quotes the research cites. */
+  function researchSite(o: string) {
+    const site: Record<string, ReturnType<typeof page>> = {
+      [o]: page(`${o}/`, "Home of a planning firm.", [`${o}/about`, `${o}/careers`, `${o}/services`]),
+      [`${o}/about`]: page(`${o}/about`, "Our teams lose hours chasing task updates by email."),
+      [`${o}/careers`]: page(`${o}/careers`, "We are hiring four project leads to run more client projects."),
+      [`${o}/services`]: page(`${o}/services`, "We are evaluating a shared task tool for all departments this quarter."),
+    };
+    m.fetchSite.mockImplementation(async (url: string) => site[url.replace(/\/+$/, "")] ?? null);
+  }
+  const researchAnswer = {
+    summary: "A planning firm.",
+    audience: "Clients",
+    offerings: ["Planning"],
+    signals: [
+      { kind: "hiring", detail: "Hiring project leads", quote: "We are hiring four project leads" },
+      { kind: "technology", detail: "Evaluating a task tool", quote: "evaluating a shared task tool for all departments" },
+    ],
+    painPoints: [{ point: "Chasing updates by email", quote: "Our teams lose hours chasing task updates by email" }],
+    fit: "Taskly replaces email chasing with one task list.",
+    angle: "Less chasing while they grow",
+    nextStep: "A 15-minute call",
+    scores: allScores(85),
+  };
+
+  it("research with verified evidence qualifies a business and its proposal is drafted in the same run", async () => {
+    const { org, product } = await setup({ level: 2 });
+    const b = await makeBusiness(org.id, product.id, { status: "new", score: 45, qualification: { compliance: high(90), cost: high(90), need: high(30) } });
+    researchSite(new URL(b.website).origin);
+    m.runAI.mockImplementation(async (_db: unknown, call: { purpose: string }) =>
+      call.purpose.startsWith("prospect research")
+        ? aiOk(researchAnswer)
+        : aiOk({ subject: "One task list for your project leads", body: "Hello, I am Ada Sender from Taskly. You mention your teams lose hours chasing task updates by email.\n- one shared task list\n- weekly due items per lead\nWould a 15-minute call help? If not, just say so." }),
+    );
+    const r = await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    expect(r.summary).toContain("1 newly qualified");
+    expect(r.created).toBe(1);
+    const [stored] = await db.select().from(businesses).where(eq(businesses.id, b.id));
+    expect(stored!.status).toBe("qualified");
+    expect(stored!.score).toBeGreaterThanOrEqual(60);
+    expect(stored!.evidence).toHaveLength(4); // the discovery quote plus three verified research quotes
+    expect(stored!.qualification.compliance!.value).toBe(90); // unchanged by research
+  });
+
+  it("researches and re-scores while outreach is off, without drafting", async () => {
+    const { org, product } = await setup({ level: 2, settings: { postalAddress: "" } });
+    const b = await makeBusiness(org.id, product.id, { status: "new", score: 45, qualification: { compliance: high(90), cost: high(90) } });
+    researchSite(new URL(b.website).origin);
+    m.runAI.mockImplementation(async (_db: unknown, call: { purpose: string }) => (call.purpose.startsWith("prospect research") ? aiOk(researchAnswer) : aiOff));
+    const r = await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    expect(r.created).toBe(0);
+    expect(r.summary).toContain("meanwhile 1 organisation(s) researched, 1 newly qualified");
+    const [stored] = await db.select().from(businesses).where(eq(businesses.id, b.id));
+    expect(stored!.status).toBe("qualified");
+    expect(m.runAI).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not research businesses below the research score", async () => {
+    const { org, product } = await setup({ level: 2 });
+    const b = await makeBusiness(org.id, product.id, { status: "new", score: 20 });
+    researchSite(new URL(b.website).origin);
+    await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    expect(m.runAI).not.toHaveBeenCalled();
+    const [stored] = await db.select().from(businesses).where(eq(businesses.id, b.id));
+    expect(stored!.briefedAt).toBeNull();
+  });
+
+  it("rejects a proposal over the proposal word limit", async () => {
+    const { org, product } = await setup({ level: 2 });
+    await makeBusiness(org.id, product.id);
+    m.fetchSite.mockResolvedValue(null);
+    m.runAI.mockResolvedValue(aiOk({ subject: "A proposal for your teams", body: `Hello, ${"word ".repeat(MAX_PROPOSAL_WORDS + 5)}` }));
+    const r = await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    expect(r.created).toBe(0);
+    expect(r.summary).toContain("body too long");
   });
 });

@@ -158,7 +158,7 @@ export type SiteInfo = {
   contactType: Business["contactType"];
 };
 
-function sameOriginLinks(page: SitePage, origin: string): string[] {
+export function sameOriginLinks(page: SitePage, origin: string): string[] {
   const out: string[] = [];
   for (const m of page.html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'#]+)["']/gi)) {
     try {

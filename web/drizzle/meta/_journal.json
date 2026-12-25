@@ -64,6 +64,13 @@
       "when": 1798152775487,
       "tag": "0008_assistant_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798193950572,
+      "tag": "0009_prospect_brief",
+      "breakpoints": true
     }
   ]
 }

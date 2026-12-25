@@ -1306,6 +1306,27 @@ export const linkChecks = pgTable(
 );
 
 /** Organisations discovered from public sources as possible customers or partners. Never personal data. */
+/**
+ * What the deeper research learned about one organisation from its own website. Every quote was found word for
+ * word on the cited page before it was stored; points without a verified quote are dropped.
+ */
+export type ProspectBrief = {
+  /** What the organisation does, in one or two sentences. */
+  summary: string;
+  audience: string;
+  offerings: string[];
+  signals: { kind: "hiring" | "growth" | "launch" | "challenge" | "technology" | "event" | "other"; detail: string; quote: string; url: string }[];
+  painPoints: { point: string; quote: string; url: string }[];
+  /** How the product would help this organisation specifically. */
+  fit: string;
+  /** The angle the proposal should take. */
+  angle: string;
+  /** A concrete, low-effort next step to offer. */
+  nextStep: string;
+  /** Pages that were read. */
+  pages: string[];
+};
+
 export const businesses = pgTable(
   "businesses",
   {
@@ -1331,6 +1352,10 @@ export const businesses = pgTable(
     qualification: jsonb("qualification").$type<Record<string, { value: number; reason: string }>>().notNull().default({}),
     score: integer("score").notNull().default(0),
     recommendedApproach: text("recommended_approach").notNull().default(""),
+    /** Deeper research before a proposal (see src/server/acquisition/research.ts). Null = not researched or nothing usable found. */
+    brief: jsonb("brief").$type<ProspectBrief | null>(),
+    /** When the deeper research last ran (also set when it found nothing, so it is not retried every hour). */
+    briefedAt: ts("briefed_at"),
     verification: text("verification").$type<"unverified" | "verified" | "rejected">().notNull().default("unverified"),
     status: text("status").$type<"new" | "qualified" | "contacted" | "replied" | "customer" | "not_interested" | "dismissed">().notNull().default("new"),
     discoveredBy: text("discovered_by").notNull().default(""),

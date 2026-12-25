@@ -42,7 +42,7 @@ export const INTEL_TASK_INFO: Record<IntelTask, { label: string; agent: AgentKin
   landing: { label: "Create landing pages", agent: "content", minAutonomy: 2 },
   site_maintenance: { label: "Check freshness and broken links", agent: "seo", minAutonomy: 1 },
   business_discovery: { label: "Discover qualified businesses", agent: "sales", minAutonomy: 1 },
-  outreach: { label: "Prepare business outreach", agent: "outreach", minAutonomy: 2 },
+  outreach: { label: "Research prospects and prepare proposals", agent: "outreach", minAutonomy: 2 },
   inbox: { label: "Read and classify replies", agent: "outreach", minAutonomy: 1 },
   assets: { label: "Create marketing assets", agent: "creative", minAutonomy: 2 },
   campaign_review: { label: "Review campaigns and pause ineffective ones", agent: "orchestrator", minAutonomy: 1 },

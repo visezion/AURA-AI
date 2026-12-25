@@ -142,10 +142,10 @@ export const AGENT_ROLES: AgentRole[] = [
   }),
   R({
     id: "partnership_outreach", name: "Partnership and Outreach Agent", group: "Growth",
-    purpose: "Suggests prospects and partners to verify before any outreach.",
-    agents: ["sales"], jobKinds: ["sales.followups"],
-    page: { href: "/pipeline", label: "Pipeline" }, status: "partial",
-    note: "Suggests prospects for a person to verify; cold outreach is not automated and partner discovery is not a separate workflow.",
+    purpose: "Researches each qualified organisation on its own website and writes it a tailored proposal email, then one short follow-up.",
+    agents: ["sales", "outreach"], intelTasks: ["outreach"], jobKinds: ["sales.followups"],
+    page: { href: "/acquisition", label: "Acquisition Center" }, status: "partial",
+    note: "Proposals go only to public role addresses, after the outreach readiness checks and the outreach_email policy (approval below autonomy level 5). Partner discovery is not a separate workflow.",
   }),
   R({
     id: "distribution", name: "Distribution Agent", group: "Growth",
