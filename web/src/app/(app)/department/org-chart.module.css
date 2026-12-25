@@ -1,0 +1,163 @@
+/* Connector lines for the AI Marketing Department organogram. Node styling lives in Tailwind classes. */
+.chart {
+  --line: #d6d3d1; /* stone-300 */
+  --gap: 28px;
+}
+@media (prefers-color-scheme: dark) {
+  .chart {
+    --line: #57534e; /* stone-600 */
+  }
+}
+
+/* Vertical link between levels of the chain of command. */
+.vline {
+  width: 2px;
+  height: var(--gap);
+  margin: 0 auto;
+  background: var(--line);
+}
+
+/* CMO in the centre, Governance (staff function) beside it on a dashed line. Breakpoints allow for the ~240px sidebar. */
+.execRow {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+.execCenter {
+  width: 100%;
+  max-width: 320px;
+}
+.staff {
+  width: 100%;
+  max-width: 420px;
+}
+@media (min-width: 1280px) {
+  .execRow {
+    grid-template-columns: 1fr minmax(260px, 320px) 1fr;
+    align-items: start;
+    gap: 0;
+  }
+  .execCenter {
+    grid-column: 2;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Carries the chain of command down past a taller Governance box. */
+  .execFill {
+    flex: 1;
+    width: 2px;
+    margin: 0 auto;
+    background: var(--line);
+  }
+  .staff {
+    grid-column: 3;
+    position: relative;
+    justify-self: start;
+    width: min(420px, calc(100% - 40px));
+    margin-left: 40px;
+  }
+  .staff::before {
+    content: "";
+    position: absolute;
+    top: 30px;
+    left: -40px;
+    width: 40px;
+    border-top: 2px dashed var(--line);
+  }
+}
+
+/* Departments: one column each, joined by a horizontal bar under the Marketing Director. */
+.depts {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+}
+@media (min-width: 1440px) {
+  .depts {
+    grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr));
+    gap: 0;
+    margin-top: 0;
+  }
+  .dept {
+    position: relative;
+    padding: var(--gap) 6px 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Equal-height department heads, so every column of agents starts on the same line. */
+  .deptHead {
+    min-height: 7.25rem;
+  }
+  .dept::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 2px;
+    height: var(--gap);
+    margin-left: -1px;
+    background: var(--line);
+  }
+  .dept::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--line);
+  }
+  .dept:first-child::after {
+    left: 50%;
+  }
+  .dept:last-child::after {
+    right: 50%;
+  }
+  .dept:only-child::after {
+    display: none;
+  }
+}
+@media (max-width: 1439.98px) {
+  .deptsLink {
+    display: none;
+  }
+}
+
+/* Members hang off the department head on a rail. */
+.members {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.member {
+  position: relative;
+}
+.member::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 22px;
+  width: 12px;
+  height: 2px;
+  background: var(--line);
+}
+.member::after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: -8px;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.member:last-child::after {
+  bottom: auto;
+  height: 32px;
+}
