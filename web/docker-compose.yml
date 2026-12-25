@@ -79,8 +79,11 @@ services:
     environment:
       <<: *app_env
       DB_AUTO_MIGRATE: ${DB_AUTO_MIGRATE:-true}
+      AURA_UPDATE_DIR: /update
     volumes:
       - appdata:/data
+      # Update requests from Settings > Updates, handled on the host by scripts/install-updater.sh.
+      - ${AURA_UPDATE_HOST_DIR:-../.update}:/update
     expose:
       - "3000"
     deploy:

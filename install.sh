@@ -144,11 +144,15 @@ args=(--domain "$DOMAIN")
 [ -z "$HTTPS_PORT" ] || args+=(--https-port "$HTTPS_PORT")
 [ "$SECRETS" = 0 ] || args+=(--secrets)
 cd "$DIR/web"
+# The Update button in Settings > Updates: a systemd unit installs new GitHub releases on request.
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+  bash scripts/install-updater.sh || echo "NOTE: the in-app updater could not be set up; re-run this installer to update."
+fi
 bash scripts/deploy.sh "${args[@]}"
 
 say "AURA is installed in $DIR"
 cat <<EOF
-Update later:     re-run the same one-line command (keeps .env, secrets and data)
+Update later:     Settings > Updates in the app (owners and admins), or re-run the same one-line command
 Status:           cd $DIR/web && docker compose ps
 Logs:             cd $DIR/web && docker compose logs -f web worker
 Stop / start:     cd $DIR/web && docker compose stop   |   docker compose up -d

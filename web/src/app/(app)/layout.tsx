@@ -11,6 +11,7 @@ import {
   Radar,
   Search,
   Sprout,
+  DownloadCloud,
   TrendingUp,
   Swords,
   Target,
@@ -46,6 +47,8 @@ import { NavLink } from "@/components/client";
 import { getDb } from "@/db";
 import { aiModels, type Mode } from "@/db/schema";
 import { requireSession } from "@/server/auth";
+import { hasRole } from "@/server/auth-core";
+import { availableUpdate, currentVersion } from "@/server/updates";
 
 export const dynamic = "force-dynamic";
 
@@ -113,6 +116,7 @@ const NAV: NavGroup[] = [
       { href: "/costs", label: "Costs", icon: Coins },
       { href: "/audit", label: "Audit", icon: ScrollText },
       { href: "/health", label: "System Health", icon: HeartPulse },
+      { href: "/settings/updates", label: "Updates", icon: DownloadCloud },
     ],
   },
 ];
@@ -141,6 +145,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     .from(aiModels)
     .where(and(eq(aiModels.organizationId, org.id), eq(aiModels.enabled, true)));
   const pill = MODE_PILL[org.mode];
+  // Owners and admins hear about new releases on every page; the check is cached and never blocks rendering.
+  const update = hasRole(s.role, "admin") ? await availableUpdate() : null;
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -184,6 +190,17 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             {org.emergencyStop
               ? "EMERGENCY STOP: nothing is posted or sent and no AI is called until an owner clears it."
               : "PAUSED: agents are not starting new work and scheduled jobs are waiting."}
+          </div>
+        )}
+        {update && (
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-teal-700 px-5 py-2 text-sm text-white md:px-10">
+            <DownloadCloud className="size-4 shrink-0" aria-hidden />
+            <span>
+              <span className="font-semibold">Aura {update.tag} is available.</span> This server runs {currentVersion()}.
+            </span>
+            <Link href="/settings/updates" className="ml-auto rounded-lg bg-white px-3 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50">
+              View and update
+            </Link>
           </div>
         )}
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-stone-200 bg-white px-5 py-3 text-sm md:px-10 dark:border-stone-800 dark:bg-stone-900">

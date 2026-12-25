@@ -77,6 +77,9 @@ if [ -z "$domain" ] || [ "$domain" = "localhost" ]; then
 fi
 echo "IMPORTANT: copy .env (or secrets/) to a password manager now. Without AURA_SECRET_KEY, backups cannot decrypt saved keys."
 
+# Folder for update requests from the app (see scripts/install-updater.sh); created here so Docker does not make it root-only.
+mkdir -p ../.update
+
 say "Building and starting (first build takes several minutes)"
 "${COMPOSE[@]}" up -d --build
 
