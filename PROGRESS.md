@@ -1,6 +1,6 @@
 # AURA AI — progress
 
-Last updated: 2026-12-24 (Phase 8: customer acquisition and production deployment). The app lives in [`web/`](web/). Rollback point before this work: tag `checkpoint-simple-app`.
+Last updated: 2026-12-27 (production on the Ubuntu server, self-update, daily social cadence, brands from product websites, ad videos that learn which opening works). The app lives in [`web/`](web/). Rollback point before this work: tag `checkpoint-simple-app`.
 
 ## Status by roadmap phase
 
@@ -92,6 +92,18 @@ Eight parallel agents plus a TikTok agent on a shared foundation (migration 0005
 - **Live (local):** 5 MailBridge pages written; 2 passed every check and were published on the AURA-hosted site (render verified, JSON-LD, sitemap); 3 held as drafts by the strict fact check; creative kit generated (4 images, 2 infographics, 1 video with subtitles); business discovery returned low-scored universities with "no evidence of need" stated. AI cost ≈ $0.08.
 - **Incident:** a unit-test run opened the real dev database while the dev server had it open and corrupted its checkpoint. Recovered by pointing the control file at the last valid checkpoint (all 41 tables read back intact; at most ~1 hour of autopilot activity lost). Guard added: tests now refuse to open the real database.
 
+## Production (2026-12-25 to 2026-12-27)
+
+- **Running on the Ubuntu server** (Docker Compose in `/opt/aura/web`: db, web, worker, Caddy HTTPS on port 9443, backup). PostgreSQL 18 with row-level security on (`AURA_RLS=on`). Current release **v1.0.97**.
+- **Self-update:** every push to `main` that passes CI becomes a GitHub release `v1.0.<run>`. Settings › Updates shows it (checked every 15 minutes; falls back to the public releases feed when the GitHub API rate-limits) and installs it with one button: backup first, health check, automatic rollback on failure. Verified by clicking the button for v1.0.88 → v1.0.97.
+- **Live publishing:** Mastodon, Bluesky and LinkedIn publish for real; SMTP is connected. Organization: autonomous mode, autonomy level 5, zero-budget mode on (blocks paid actions such as X API posts, not AI).
+- **Products:** MailBridge (its address is the GitHub repository, which has no homepage) and YAVUKO (yavuko.com).
+- **Daily social cadence:** for each connected channel, a daily number of posts at spread-out times (Bluesky and Mastodon 4, LinkedIn 1), angles rotated; the first Mastodon post of the day carries the latest ad video; drafts over the length limit are shortened once instead of dropped.
+- **Brand from the product's website:** logo, main image, colours and Google Fonts are read from the site (monthly, or with "Import from website" in Creative Studio) and used in every image and ad video. Colours set by hand are kept.
+- **Ad videos:** AI-scripted per product (hook → problem → solution → features → call to action) from verified facts only, rendered in the brand with transitions and subtitles, 16:9 / 9:16 / 1:1. The cadence makes a fresh ad every 2 days.
+- **Ad openings learn from results:** five openings (problem, outcome, curiosity, how it works, who it is for). Each is tried on 2 measured posts; after that the best score (reactions + 2 × link clicks per post, last 60 days) is used and one ad in five re-tests another. Creative Studio shows the table and the reason for the next pick.
+- **Backups:** nightly at 03:00 UTC (database dump + media archive, 14 kept) in the `backups` volume on the same server. **Restore drill passed on 2026-12-27:** the 2026-12-26 dump restored into a scratch database with no errors, all 52 tables present, row counts equal to the live database for everything created before the backup; scratch database dropped afterwards.
+
 ## Architecture (short)
 
 - `src/app` UI and server actions · `src/server/auth*` identity · `src/server/ai` providers + budget gateway · `src/server/jobs` durable queue + worker · `src/server/agents` the five agents, orchestrator, publishing executor · `src/server/policy.ts` deterministic rules · `src/server/connectors` Mastodon, SMTP · `src/db` schema, migrations, seed.
@@ -109,25 +121,23 @@ Eight parallel agents plus a TikTok agent on a shared foundation (migration 0005
 
 ## Blocked on the owner
 
-1. A public address for AURA (server + `AURA_PUBLIC_URL`) so click tracking, the landing page, sign-ups and real emails (unsubscribe link) can work. Until then AURA must run on this PC for scheduled posts to go out.
-2. Confirmed product facts: pricing, audiences and websites for MailBridge, DMS and SENTRY-AI are marked **unknown**.
-3. A server with Docker to build and run the production images (Docker is not installed on this PC).
-4. Decisions: autonomy level 5, outreach readiness (sender identity, postal address, legal checklist), and the MailBridge naming question (see MAILBRIDGE_VALIDATION.md).
-5. Optional research keys in `web/.env.local`: Bluesky app password, Reddit app, Product Hunt token (Reddit and Product Hunt restrict commercial use).
+1. **A public address.** `AURA_PUBLIC_URL` is the server's local-network address (`https://172.16.43.152:9443`), so tracking links, the hosted pages, sign-ups and email unsubscribe links do not work for outside readers. Planned: a Cloudflare tunnel (needs the tunnel token).
+2. **Outreach details for Vicezion Technologies:** legal name and postal address, a Zoho mailbox and app password, DKIM selector plus DKIM and DMARC records in Cloudflare, and the owner legal checklist. Outreach stays off until then.
+3. **Confirmed product facts:** pricing and audience for MailBridge and YAVUKO; a website (homepage) for MailBridge so its brand can be read.
+4. **Off-site backups:** backups are kept only on the same server. Set `BACKUP_UPLOAD_CMD` (for example an rclone copy to another machine or bucket).
+5. Optional: `AURA_UPDATE_TOKEN` / `GITHUB_TOKEN` on the server (higher GitHub limits for update checks and research); Reddit and Product Hunt tokens (their terms restrict commercial use).
 
 ## Known limitations
 
-- Live AI calls are verified with Anthropic (Haiku 5.5). Mastodon publishing is verified live. SMTP is verified for credentials only; real emails are blocked until AURA has a public address.
-- X, LinkedIn, Facebook, Instagram and YouTube are **manual publishing** (honestly labelled); their APIs need paid access or platform review.
-- Live research uses Hacker News, Stack Exchange, GitHub and Mastodon without keys. Bluesky search needs credentials; Product Hunt and Reddit need tokens and permission under their API terms; unauthenticated GitHub search is rate limited (set `GITHUB_TOKEN`).
-- Prospect discovery suggests organisation types only; it never invents contacts.
-- No two-factor sign-in yet; no billing (intentionally).
-- Template-only mode produces few distinct posts (duplicates are discarded); an AI model gives full variety.
+- X, Facebook, Instagram and YouTube are manual or blocked: X posts cost money per post, so zero-budget mode fails them (4 X posts are still scheduled and will fail the same way unless X is allowed a budget or removed from plans).
+- Ad videos are silent (subtitles only).
+- Prospect discovery suggests organisation types and role addresses only; it never invents contacts.
+- No billing (intentionally).
 - SMTP cannot be made perfectly idempotent: a crash between the provider accepting a message and the database update could resend once.
 
 ## Next steps
 
-1. Connect a free local Ollama model or an API key; run a cycle with AI and review quality.
-2. Connect Mastodon; switch one product to assisted mode; approve the first real post.
-3. Build and run the Docker deployment on the Ubuntu server; restore drill for backups.
-4. Run `scripts/verify-rls.sql` against the production PostgreSQL after the first deploy.
+1. Public address (Cloudflare tunnel) so link clicks are measured; ad openings are then scored on clicks as well as reactions.
+2. Complete the outreach gate (item 2 above) and send the first proposals.
+3. Fill in product facts and MailBridge's homepage.
+4. Off-site backup upload; repeat the restore drill monthly.

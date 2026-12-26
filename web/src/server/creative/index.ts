@@ -123,7 +123,7 @@ export async function generateVideo(
   db: Db,
   organizationId: number,
   productIn: Product,
-  opts: { format?: VideoFormat; language?: string; angle?: string } = {},
+  opts: { format?: VideoFormat; language?: string; angle?: string; angleReason?: string } = {},
 ): Promise<VideoOutcome> {
   const format = opts.format ?? "16:9";
   if (!VIDEO_ASPECT[format]) return { ok: false, error: "Unknown video format", costMicros: 0 };
@@ -172,7 +172,7 @@ export async function generateVideo(
     height,
     durationMs: rendered.durationMs,
     language,
-    spec: { template: "ad", format, angle: written.angle, scenes, specHash: hash, generator: "ffmpeg-ad", silent: true, brandSig: brandSignature(product, kit.signature) },
+    spec: { template: "ad", format, angle: written.angle, scenes, specHash: hash, generator: "ffmpeg-ad", silent: true, brandSig: brandSignature(product, kit.signature), ...(opts.angleReason ? { angleReason: opts.angleReason } : {}) },
   });
   const subtitles: Asset[] = [];
   for (const [ext, text] of [["vtt", toVtt(plan.cues)], ["srt", toSrt(plan.cues)]] as const) {

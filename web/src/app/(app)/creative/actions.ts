@@ -12,6 +12,7 @@ import { importSiteBrand } from "@/server/creative/site-brand";
 import { generateImage, generateVideo } from "@/server/creative";
 import { ASPECTS, IMAGE_ASPECTS, TEMPLATES } from "@/server/creative/og";
 import { AD_ANGLES, LANGUAGES } from "@/server/creative/copy";
+import { lastAdAngle, nextAdAngle } from "@/server/creative/ad-results";
 import { queueIntelTask } from "@/server/intel/tasks";
 
 export type StudioState = { ok: boolean; message: string } | null;
@@ -104,12 +105,18 @@ export async function makeVideo(_prev: StudioState, form: FormData): Promise<Stu
   const format = String(form.get("format"));
   const language = String(form.get("language") || "en");
   if (!["16:9", "9:16", "1:1"].includes(format) || !LANGUAGES[language]) return { ok: false, message: "Choose a format and language." };
-  const angle = String(form.get("angle") || "");
-  const r = await generateVideo(db, s.organization.id, p, { format: format as "16:9" | "9:16" | "1:1", language, angle: AD_ANGLES[angle] ? angle : undefined });
+  let angle = String(form.get("angle") || "auto");
+  let angleReason: string | undefined;
+  if (!AD_ANGLES[angle]) {
+    const { choice } = await nextAdAngle(db, s.organization.id, p.id, await lastAdAngle(db, s.organization.id, p.id));
+    angle = choice.angle;
+    angleReason = choice.reason;
+  }
+  const r = await generateVideo(db, s.organization.id, p, { format: format as "16:9" | "9:16" | "1:1", language, angle, angleReason });
   if (!r.ok) return { ok: false, message: r.error };
   await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "creative.video", `asset:${r.video.id}`);
   revalidatePath("/creative");
-  return { ok: true, message: `${r.skipped ? "That video already exists." : "Video created."} ${r.notes.join(" ")}`.trim() };
+  return { ok: true, message: `${r.skipped ? "That video already exists." : "Video created."} ${angleReason ?? ""} ${r.notes.join(" ")}`.replace(/\s+/g, " ").trim() };
 }
 
 export async function archiveAsset(form: FormData): Promise<void> {

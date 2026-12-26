@@ -144,7 +144,8 @@ export function VideoForm({ productId, languages, ffmpeg }: { productId: number;
       </div>
       <div>
         <label className={label} htmlFor="v-angle">Opening</label>
-        <select id="v-angle" name="angle" className={input} defaultValue="pain">
+        <select id="v-angle" name="angle" className={input} defaultValue="auto">
+          <option value="auto">Best so far (picked from results)</option>
           <option value="pain">The problem it solves</option>
           <option value="outcome">The result people want</option>
           <option value="curiosity">A curious hook</option>

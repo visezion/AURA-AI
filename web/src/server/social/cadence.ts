@@ -8,7 +8,7 @@ import { recordDecision } from "../autonomy/decisions";
 import { CHANNEL_KINDS } from "../connectors/registry";
 import { postMediaMarker } from "../connectors/media";
 import { brandSignature, generateVideo } from "../creative";
-import { AD_ANGLES } from "../creative/copy";
+import { nextAdAngle } from "../creative/ad-results";
 import { loadBrandKit } from "../creative/kit";
 import { ensureSiteBrand } from "../creative/site-brand";
 import type { VideoFormat } from "../creative/video";
@@ -117,10 +117,9 @@ async function pickVideo(db: Db, org: Organization, productIn: Product, format: 
   const fallback = latest ?? ofFormat[0];
   const auth = await authorize(db, org, "asset_generation");
   if (auth.decision !== "allow") return fallback ? { id: fallback.id, note: "", costMicros: 0 } : { id: null, note: `no video: asset generation is ${auth.decision}`, costMicros: 0 };
-  const angles = Object.keys(AD_ANGLES);
-  const lastAngle = (latest?.spec as { angle?: string } | undefined)?.angle;
-  const angle = angles[(angles.indexOf(lastAngle ?? "") + 1) % angles.length];
-  const made = await generateVideo(db, org.id, product, { format, angle });
+  const lastAngle = (ads[0]?.spec as { angle?: string } | undefined)?.angle;
+  const { choice } = await nextAdAngle(db, org.id, product.id, lastAngle);
+  const made = await generateVideo(db, org.id, product, { format, angle: choice.angle, angleReason: choice.reason });
   if (!made.ok) return fallback ? { id: fallback.id, note: "", costMicros: made.costMicros } : { id: null, note: `no video: ${made.error}`, costMicros: made.costMicros };
   return { id: made.video.id, note: "", costMicros: made.costMicros };
 }

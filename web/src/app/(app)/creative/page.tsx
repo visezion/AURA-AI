@@ -9,6 +9,7 @@ import { hasRole } from "@/server/auth-core";
 import { requireSession } from "@/server/auth";
 import { FONT_STACKS, resolveBrand } from "@/server/creative/brand";
 import { LANGUAGES } from "@/server/creative/copy";
+import { MIN_MEASURED, RESULTS_WINDOW_DAYS, angleLabel, chooseAdAngle, adAngleStats, lastAdAngle } from "@/server/creative/ad-results";
 import { ASPECTS, IMAGE_ASPECTS } from "@/server/creative/og";
 import { publicUrl } from "@/server/creative/storage";
 import { ffmpegAvailable } from "@/server/creative/video";
@@ -85,6 +86,9 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
   const logo = brandFiles.find((a) => a.id === brand.logoAssetId);
   const hero = brandFiles.find((a) => a.id === brand.heroAssetId);
   const fontNames = [...new Set([brand.fonts?.heading?.family, brand.fonts?.body?.family].filter(Boolean))];
+  const angleStats = product ? await adAngleStats(db, orgId, product.id) : [];
+  // rand 1: show the main pick, not a one-in-five re-test.
+  const nextAngle = product ? chooseAdAngle(angleStats, await lastAdAngle(db, orgId, product.id), () => 1) : null;
 
   return (
     <>
@@ -151,6 +155,39 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
           ) : (
             <Empty>Admins can change the brand and generate assets.</Empty>
           )}
+          <Card>
+            <CardTitle>Ad openings</CardTitle>
+            <p className="mb-3 text-sm text-stone-600 dark:text-stone-300">
+              How each opening did on published posts with its ad video in the last {RESULTS_WINDOW_DAYS} days. Score = reactions + 2 × link clicks, per measured post. Every opening is tried on {MIN_MEASURED} measured posts; then the best one is used, and one ad in five re-tests another.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs uppercase text-stone-500">
+                  <tr>
+                    <th className="py-1 pr-4 font-medium">Opening</th>
+                    <th className="py-1 pr-4 font-medium">Posts</th>
+                    <th className="py-1 pr-4 font-medium">Measured</th>
+                    <th className="py-1 pr-4 font-medium">Reactions</th>
+                    <th className="py-1 pr-4 font-medium">Link clicks</th>
+                    <th className="py-1 pr-4 font-medium">Score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {angleStats.map((a) => (
+                    <tr key={a.angle} className={`border-t border-stone-200 dark:border-stone-800 ${nextAngle?.angle === a.angle ? "font-semibold" : ""}`}>
+                      <td className="py-1.5 pr-4 first-letter:uppercase">{angleLabel(a.angle)}</td>
+                      <td className="py-1.5 pr-4">{a.posts}</td>
+                      <td className="py-1.5 pr-4">{a.measured}</td>
+                      <td className="py-1.5 pr-4">{a.reactions}</td>
+                      <td className="py-1.5 pr-4">{a.clicks}</td>
+                      <td className="py-1.5 pr-4">{a.measured ? a.score.toFixed(1) : "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {nextAngle ? <p className="mt-3 text-sm">Next ad: {nextAngle.reason}</p> : null}
+          </Card>
           {rows.length === 0 && <Empty>No assets yet. Generate the standard kit to get started.</Empty>}
           {GROUPS.map((g) => {
             const items = rows.filter((a) => g.kinds.includes(a.kind));
