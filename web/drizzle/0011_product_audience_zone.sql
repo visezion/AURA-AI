@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "audience_zone" text DEFAULT 'worldwide' NOT NULL;

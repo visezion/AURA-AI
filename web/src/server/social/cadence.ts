@@ -16,6 +16,8 @@ import { VISUAL_CHANNELS, bodyWithImage, pickPostImage } from "../creative/post-
 import { productBrief, verifiedFactText } from "../agents/framework";
 import { isPublicBase, publicBase } from "../agents/util";
 import { CHANNEL_RULES, autonomyOf, bannedPhrases, extractNumericClaims, similarity } from "../policy";
+import { planSlots, zoneOf } from "../timing";
+import { editPost } from "./editor";
 import { PLATFORM_GUIDE, limitHashtags, loadPlaybooks, playbookPrompt, type ChannelPlaybook } from "./playbook";
 
 /**
@@ -30,6 +32,8 @@ export const VIDEO_CHANNELS: Channel[] = ["mastodon", "facebook", "tiktok"];
 const VIDEO_FORMAT: Partial<Record<Channel, VideoFormat>> = { tiktok: "9:16", mastodon: "1:1", facebook: "1:1" };
 /** At most this many new posts per organisation per run, so one run never spends a day's budget at once. */
 export const MAX_NEW_PER_RUN = 8;
+/** A draft the editor scores this low, with no usable revision, is not published. */
+const EDITOR_REJECT_SCORE = 4;
 /** Lowest autonomy level at which the cadence writes and schedules on its own. */
 export const CADENCE_MIN_AUTONOMY = 4;
 
@@ -197,6 +201,24 @@ export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
     }
     if (measure(body) > rules.maxLength) return { ok: false, why: `too long (${measure(body)}/${rules.maxLength})`, costMicros: costSoFar };
   }
+  // Senior editor's review (Claude): a weak draft is replaced by a revision that still passes every hard rule.
+  const edit = await editPost(db, {
+    organizationId: org.id,
+    productId: product.id,
+    channel,
+    body,
+    brief,
+    audience: product.audience,
+    tone: product.tone,
+    maxLength: rules.maxLength,
+    link: product.url || null,
+    verified,
+    measure,
+    hashtagMax: c.playbook?.guide?.hashtags.max,
+  });
+  costSoFar += edit.costMicros;
+  if (edit.score != null && edit.score <= EDITOR_REJECT_SCORE && !edit.revised) return { ok: false, why: `${edit.note}: ${edit.issues.slice(0, 2).join("; ")}`, costMicros: costSoFar };
+  body = edit.body;
   const banned = bannedPhrases(body);
   if (banned.length) return { ok: false, why: `blocked wording (${banned.join(", ")})`, costMicros: costSoFar };
   if (recent.some((r) => similarity(r.body, body) >= 0.6)) return { ok: false, why: "too similar to an earlier post", costMicros: costSoFar };
@@ -266,7 +288,21 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
       const dayEnd = new Date(dayStart.getTime() + DAY);
       for (const channel of channels) {
         if (budget <= 0) break;
-        const target = Math.min(DAILY_POSTS[channel] ?? 1, CHANNEL_RULES[channel]?.dailyLimit ?? 3);
+        const fullTarget = Math.min(DAILY_POSTS[channel] ?? 1, CHANNEL_RULES[channel]?.dailyLimit ?? 3);
+        const pb = playbooks.get(channel);
+        const worldwideUtc = PLATFORM_GUIDE[channel]?.bestHoursUtc ?? [];
+        // Each product posts at its own audience's local peak hours; weekend rules follow the audience's local day.
+        const plans = new Map(prods.map((p) => [p.id, planSlots(channel, p.audienceZone, dayStart, pb, worldwideUtc)]));
+        const open = prods.filter((p) => {
+          const pl = plans.get(p.id)!;
+          return !(pl.isWeekend && pl.weekend === "skip");
+        });
+        if (!open.length) {
+          if (dayStart.getTime() === utcDay(now).getTime()) notes.push(`${channel}: weekend for the audience, no post (professional audiences are offline)`);
+          continue;
+        }
+        const lightOnly = open.every((p) => plans.get(p.id)!.isWeekend && plans.get(p.id)!.weekend === "light");
+        const target = lightOnly ? Math.ceil(fullTarget / 2) : fullTarget;
         const existing = await db
           .select({ at: sql<Date>`coalesce(${posts.publishedAt}, ${posts.scheduledAt})`, productId: posts.productId, body: posts.body })
           .from(posts)
@@ -282,16 +318,21 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
           );
         const missing = target - existing.length;
         if (missing <= 0) continue;
-        const pb = playbooks.get(channel);
-        const hours = slotHours(pb?.bestHourUtc ?? 9, PLATFORM_GUIDE[channel]?.bestHoursUtc ?? [], missing, existing.map((e) => new Date(e.at).getUTCHours()));
         let hasVideoToday = existing.some((e) => /\[\[video:\d+\]\]/.test(e.body));
-        for (const [i, h] of hours.entries()) {
+        const tried: number[] = [];
+        for (let i = 0; i < missing; i++) {
           if (budget <= 0) break;
-          const when = new Date(dayStart.getTime() + h * 3_600_000 + ((i * 7) % 30) * 60_000);
-          if (when.getTime() < now.getTime() + 30 * 60_000) continue; // too soon to publish at a good moment
           // Spread across products: the one with the fewest posts on this channel today goes next.
           const perProduct = (id: number) => existing.filter((e) => e.productId === id).length;
-          const product = [...prods].sort((a, b) => perProduct(a.id) - perProduct(b.id) || a.id - b.id)[0]!;
+          const product = [...open].sort((a, b) => perProduct(a.id) - perProduct(b.id) || a.id - b.id)[0]!;
+          const plan = plans.get(product.id)!;
+          const taken = [...existing.map((e) => new Date(e.at).getUTCHours()), ...tried];
+          const soon = (h: number) => dayStart.getTime() + h * 3_600_000 < now.getTime() + 30 * 60_000;
+          const h = slotHours(plan.bestUtc, plan.guideUtc, 24, taken).find((x) => !soon(x));
+          if (h == null) break;
+          tried.push(h);
+          const when = new Date(dayStart.getTime() + h * 3_600_000 + ((i * 7) % 30) * 60_000);
+          if (when.getTime() < now.getTime() + 30 * 60_000) continue; // too soon to publish at a good moment
           if (!trendsByProduct.has(product.id)) trendsByProduct.set(product.id, await trendLines(db, org.id, product.id, now).catch(() => []));
           budget--;
           const withVideo = VIDEO_CHANNELS.includes(channel) && !hasVideoToday;
@@ -320,7 +361,7 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
         actor: "social_media",
         category: "social_publishing",
         action: "cadence.scheduled",
-        rationale: `Daily cadence: scheduled ${createdHere} post(s) at each channel's best hours (${channels.map((c) => `${c} ${DAILY_POSTS[c]}/day`).join(", ")}).${notes.length ? ` Skipped: ${notes.slice(0, 4).join("; ")}.` : ""} Publishing still follows the social_publishing policy (${auth.decision}).`,
+        rationale: `Daily cadence: scheduled ${createdHere} post(s) at each channel's best local hours for each product's audience (${prods.map((p) => `${p.name}: ${zoneOf(p.audienceZone).label}`).join("; ")}) (${channels.map((c) => `${c} ${DAILY_POSTS[c]}/day`).join(", ")}).${notes.length ? ` Skipped: ${notes.slice(0, 4).join("; ")}.` : ""} Publishing still follows the social_publishing policy (${auth.decision}).`,
         inputs: { created: createdHere, channels, skipped: notes.slice(0, 10) },
         policyDecision: auth.decision,
         outcome: createdHere ? "done" : "skipped",

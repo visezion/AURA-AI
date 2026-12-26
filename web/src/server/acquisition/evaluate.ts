@@ -1,4 +1,5 @@
 import { bannedPhrases } from "../policy";
+import { emailWindow } from "../timing";
 import { FOLLOW_UP_DAYS, MAX_STEPS } from "./settings";
 
 export const BOUNCE_WINDOW = 50;
@@ -24,6 +25,8 @@ export type OutreachFacts = {
   subject: string;
   body: string;
   hasUnsubscribeLink: boolean;
+  /** Recipient's time zone (from its country, else the product's audience). When set, mail waits for local business hours. */
+  timeZone?: string;
 };
 
 export type OutreachEvaluation = {
@@ -63,6 +66,10 @@ export function evaluateOutreach(f: OutreachFacts, now = new Date()): OutreachEv
     block.push(`Bounce rate ${(rate * 100).toFixed(1)}% over the last ${sample} sends is above ${BOUNCE_LIMIT * 100}%: outreach paused.`);
   }
   if (f.sentLast24h >= f.dailyLimit) defer.push(`The daily limit of ${f.dailyLimit} has been reached.`);
+  if (f.timeZone) {
+    const w = emailWindow(f.timeZone, now, "outreach");
+    if (!w.ok) defer.push(w.reason);
+  }
   const banned = bannedPhrases(`${f.subject}\n${f.body}`);
   if (banned.length) block.push(`Blocked wording: ${banned.join(", ")}.`);
   if (!f.hasUnsubscribeLink) block.push("The message has no unsubscribe link.");

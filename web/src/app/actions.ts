@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { AUDIENCE_ZONES } from "@/server/timing";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -47,6 +48,10 @@ const productSchema = z.object({
   tagline: str(200),
   description: str(2000),
   audience: str(500),
+  audienceZone: z
+    .string()
+    .optional()
+    .transform((v) => (v && AUDIENCE_ZONES.some((zn) => zn.key === v) ? v : "worldwide")),
   tone: str(120),
 });
 

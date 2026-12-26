@@ -2,13 +2,14 @@ import crypto from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import type { Db } from "@/db";
-import { businesses, organizations, outreachMessages, type Connector, type Organization, type OutreachMessage } from "@/db/schema";
+import { businesses, organizations, outreachMessages, products, type Connector, type Organization, type OutreachMessage } from "@/db/schema";
 import { audit } from "../audit";
 import { authorize } from "../autonomy/authorize";
 import { recordDecision } from "../autonomy/decisions";
 import { channelConnector } from "../connectors/registry";
 import { decryptSecret } from "../crypto";
 import { hostOf, normalizeCountry } from "./contacts";
+import { recipientTz } from "../timing";
 import { evaluateOutreach, type OutreachEvaluation, type OutreachFacts } from "./evaluate";
 import { buildFooter, composeBody, unsubscribePageUrl, unsubscribePostUrl } from "./message";
 import { computeReadiness, type Readiness } from "./readiness";
@@ -91,6 +92,7 @@ export async function gatherFacts(db: Db, org: Organization, m: OutreachMessage,
     subject: m.subject,
     body: m.body,
     hasUnsubscribeLink: m.body.includes(unsubscribePageUrl(m.id)) && m.body.includes(unsubscribeToken(m.id)),
+    timeZone: recipientTz(b ? normalizeCountry(b.country, hostOf(b.website)) : "", (await db.select({ z: products.audienceZone }).from(products).where(and(eq(products.id, m.productId), eq(products.organizationId, org.id))))[0]?.z),
   };
 }
 
@@ -201,7 +203,7 @@ export async function sendDueOutreach(db: Db, deps: SendDeps = {}): Promise<Send
             "X-Aura-Idempotency-Key": m.idempotencyKey,
           },
         });
-        await db.update(outreachMessages).set({ status: "sent", sentAt: new Date(), messageId, error: "", policy: { decision: auth.decision, reasons: auth.reasons } }).where(eq(outreachMessages.id, m.id));
+        await db.update(outreachMessages).set({ status: "sent", sentAt: now, messageId, error: "", policy: { decision: auth.decision, reasons: auth.reasons } }).where(eq(outreachMessages.id, m.id));
         await db.update(businesses).set({ status: "contacted", updatedAt: new Date() }).where(and(eq(businesses.id, m.businessId), eq(businesses.organizationId, org.id), eq(businesses.status, "qualified")));
         await recordDecision(db, {
           organizationId: org.id,

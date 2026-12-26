@@ -64,6 +64,8 @@ export const AGENTS = [
   "compliance",
   "creative",
   "outreach",
+  // Reviews every AI-written post against a professional checklist before it is scheduled (server/social/editor.ts).
+  "editor",
 ] as const;
 export type AgentKind = (typeof AGENTS)[number];
 
@@ -220,6 +222,8 @@ export const products = pgTable(
     tagline: text("tagline").notNull().default(""),
     description: text("description").notNull().default(""),
     audience: text("audience").notNull().default(""),
+    /** Where the audience mostly lives (key of AUDIENCE_ZONES in server/timing.ts); decides posting and email hours. */
+    audienceZone: text("audience_zone").notNull().default("worldwide"),
     tone: text("tone").notNull().default("professional"),
     /** When true, the orchestrator runs marketing cycles for this product. */
     autonomous: boolean("autonomous").notNull().default(false),

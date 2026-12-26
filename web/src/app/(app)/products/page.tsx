@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { AUDIENCE_ZONES } from "@/server/timing";
 import { ArrowRight, Package } from "lucide-react";
 import Link from "next/link";
 import { createProduct } from "@/app/actions";
@@ -106,6 +107,16 @@ export default async function ProductsPage() {
                 Audience
               </label>
               <input id="new-audience" name="audience" maxLength={500} className={input} />
+            </div>
+            <div>
+              <label className={label} htmlFor="new-zone">
+                Where the audience lives
+              </label>
+              <select id="new-zone" name="audienceZone" defaultValue="worldwide" className={input}>
+                {AUDIENCE_ZONES.map((z) => (
+                  <option key={z.key} value={z.key}>{z.label}</option>
+                ))}
+              </select>
             </div>
             <div>
               <label className={label} htmlFor="new-tone">

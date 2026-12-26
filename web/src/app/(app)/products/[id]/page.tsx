@@ -1,4 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
+import { AUDIENCE_ZONES } from "@/server/timing";
 import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -179,6 +180,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   Audience
                 </label>
                 <input id="edit-audience" name="audience" maxLength={500} defaultValue={product.audience} className={input} />
+              </div>
+              <div>
+                <label className={label} htmlFor="edit-zone">
+                  Where the audience lives
+                </label>
+                <select id="edit-zone" name="audienceZone" defaultValue={product.audienceZone} className={input}>
+                  {AUDIENCE_ZONES.map((z) => (
+                    <option key={z.key} value={z.key}>{z.label}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-stone-500">Posts go out at each platform&apos;s peak local hours in this time zone (LinkedIn on working days only), and emails in local business hours. Once an account has enough measured posts, its own best hour wins.</p>
               </div>
               <div>
                 <label className={label} htmlFor="edit-tone">

@@ -29,6 +29,8 @@ import { parseMail, stripQuoted } from "@/server/acquisition/mime";
 process.env.AURA_POLITE_DELAY_MS = "0";
 process.env.AURA_PUBLIC_URL = "https://aura.example.com";
 
+/** Tuesday 10:00 in New York: inside US business hours, when outreach may be sent. */
+const BIZ = new Date("2026-12-29T15:00:00Z");
 let db: Db;
 let close: () => Promise<void>;
 
@@ -397,12 +399,12 @@ describe("sendDueOutreach", () => {
     const b = await makeBusiness(org.id, product.id);
     const msg = await makeMessage(org, product.id, b.id);
     const t = fakeTransport();
-    const r1 = await sendDueOutreach(db, { organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
+    const r1 = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
     expect(r1.sent).toBe(0);
     expect(r1.waitingForApproval).toBe(1);
     expect(t.sent).toHaveLength(0);
     expect(await setOutreachStatus(db, org.id, msg.id, ["draft"], "approved")).toBe(true);
-    const r2 = await sendDueOutreach(db, { organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
+    const r2 = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
     expect(r2.sent).toBe(1);
     expect(t.sent[0]!.headers["List-Unsubscribe"]).toBe(`<https://aura.example.com/api/b/u/${unsubscribeToken(msg.id)}>`);
     expect(t.sent[0]!.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
@@ -411,7 +413,7 @@ describe("sendDueOutreach", () => {
     expect(row!.status).toBe("sent");
     expect(row!.messageId).toBe(t.sent[0]!.messageId);
     expect((await db.select().from(businesses).where(eq(businesses.id, b.id)))[0]!.status).toBe("contacted");
-    const again = await sendDueOutreach(db, { organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
+    const again = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
     expect(again.sent).toBe(0);
     expect(t.sent).toHaveLength(1);
   });
@@ -421,7 +423,7 @@ describe("sendDueOutreach", () => {
     const b = await makeBusiness(org.id, product.id);
     await makeMessage(org, product.id, b.id);
     const t = fakeTransport();
-    const r = await sendDueOutreach(db, { organizationId: org.id, makeTransport: t.make, readiness: async () => ({ ready: false, checks: [], senderDomain: "", blockers: ["SPF"] }) });
+    const r = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: async () => ({ ready: false, checks: [], senderDomain: "", blockers: ["SPF"] }) });
     expect(r.sent).toBe(0);
     expect(t.sent).toHaveLength(0);
   });
@@ -434,7 +436,7 @@ describe("sendDueOutreach", () => {
     const s = await makeMessage(org, product.id, sup.id);
     await addSuppression(db, org.id, s.toAddress, "unsubscribe");
     const t = fakeTransport();
-    const r = await sendDueOutreach(db, { organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
+    const r = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
     expect(r.sent).toBe(1);
     expect(r.blocked).toBe(1);
     expect(t.sent.map((x) => x.to)).toEqual([a.toAddress]);
@@ -451,7 +453,7 @@ describe("sendDueOutreach", () => {
       await makeMessage(org, product.id, b.id);
     }
     const t = fakeTransport();
-    const r = await sendDueOutreach(db, { organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
+    const r = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
     expect(r.sent).toBe(2);
     expect(r.deferred).toBe(2);
     expect(t.sent).toHaveLength(2);
@@ -462,7 +464,7 @@ describe("sendDueOutreach", () => {
     const b = await makeBusiness(org.id, product.id, { country: "CA" });
     const msg = await makeMessage(org, product.id, b.id);
     const t = fakeTransport();
-    const r = await sendDueOutreach(db, { organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
+    const r = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
     expect(r.blocked).toBe(1);
     expect((await db.select().from(outreachMessages).where(eq(outreachMessages.id, msg.id)))[0]!.status).toBe("blocked");
   });
@@ -474,7 +476,7 @@ describe("sendDueOutreach", () => {
     const b = await makeBusiness(org.id, product.id);
     await makeMessage(org, product.id, b.id);
     const t = fakeTransport();
-    const r = await sendDueOutreach(db, { organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
+    const r = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
     expect(r.sent).toBe(0);
     const o = await freshOrg(org.id);
     expect(o.outreach.enabled).toBe(false);

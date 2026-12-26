@@ -7,7 +7,8 @@ import { createTrackedLink } from "../analytics";
 import { VISUAL_CHANNELS, bodyWithImage, pickPostImage } from "../creative/post-media";
 import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, bannedPhrases, extractNumericClaims, similarity } from "../policy";
-import { limitHashtags, loadPlaybooks, playbookPrompt, type ChannelPlaybook } from "../social/playbook";
+import { PLATFORM_GUIDE, limitHashtags, loadPlaybooks, playbookPrompt, type ChannelPlaybook } from "../social/playbook";
+import { planSlots } from "../timing";
 import { loadOrgProduct, productBrief, verifiedFactText, withRun } from "./framework";
 import { fallbackPlan, PlanSchema, usableChannels, type Plan } from "./strategy";
 import { aiFallbackNote, aiIsDown, addDays, isPublicBase, isoDate, publicBase, throwIfAborted, type AgentInput } from "./util";
@@ -214,9 +215,15 @@ export async function runContent(db: Db, input: AgentInput) {
         const unbacked = extractNumericClaims(body).filter((c) => !verified.includes(c.toLowerCase()));
         if (unbacked.length) claimNotes.push(`${label}: figures not in verified facts (${unbacked.slice(0, 3).join(", ")}) — will need approval`);
 
-        // Post at the hour that works best on this channel (measured on the account when possible).
-        const hour = playbook?.bestHourUtc ?? 9;
-        const when = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + p.dayOffset, hour, (i % 6) * 11, 0));
+        // Post at the hour that works best on this channel: measured on the account when possible, otherwise the
+        // platform's local peak hour in the audience's time zone; weekend-quiet channels move to Monday.
+        let day = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + p.dayOffset));
+        let slot = planSlots(p.channel, product.audienceZone, day, playbook, PLATFORM_GUIDE[p.channel]?.bestHoursUtc ?? []);
+        for (let k = 0; k < 2 && slot.isWeekend && slot.weekend === "skip"; k++) {
+          day = new Date(day.getTime() + 86_400_000);
+          slot = planSlots(p.channel, product.audienceZone, day, playbook, PLATFORM_GUIDE[p.channel]?.bestHoursUtc ?? []);
+        }
+        const when = new Date(day.getTime() + slot.bestUtc * 3_600_000 + (i % 6) * 11 * 60_000);
         const [row] = await db
           .insert(posts)
           .values({

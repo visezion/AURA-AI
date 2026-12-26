@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { and, eq } from "drizzle-orm";
 import { createTestDb, makeOrg, makeProduct } from "./db";
 import type { Db } from "@/db";
-import { connectors, decisions, posts } from "@/db/schema";
+import { connectors, decisions, posts, products } from "@/db/schema";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -24,6 +24,7 @@ const words = ["river", "maple", "copper", "lantern", "orbit", "meadow", "harbor
 beforeEach(() => {
   runAI.mockReset();
   runAI.mockImplementation(async (_db: Db, call: { purpose: string }) => {
+    if (call.purpose.startsWith("editor review")) return { ok: true, data: { score: 9, issues: [], revised: "" }, text: "", model: "m", provider: "p", costMicros: 10 };
     n++;
     const text = `${words[n % words.length]} ${words[(n * 7) % words.length]} ${words[(n * 3) % words.length]} idea number ${"!".repeat(n % 5)} ${call.purpose} ${"x".repeat(n)}`;
     return { ok: true, data: text, text, model: "m", provider: "p", costMicros: 100 };
@@ -66,9 +67,10 @@ describe("socialCadence", () => {
     const r3 = await socialCadence(db, noon, { organizationId: org.id });
     const rows = await db.select().from(posts).where(eq(posts.organizationId, org.id));
     const per = (ch: string) => rows.filter((p) => p.channel === ch).length;
-    // Two days (today and tomorrow) of bluesky and linkedin.
+    // Two days (today and tomorrow) of bluesky. 26-27 December 2026 is a weekend: LinkedIn's professional audience is offline.
     expect(per("bluesky")).toBe(2 * DAILY_POSTS.bluesky!);
-    expect(per("linkedin")).toBe(2 * DAILY_POSTS.linkedin!);
+    expect(per("linkedin")).toBe(0);
+    expect(r1.skipped.join(" ")).toContain("linkedin: weekend for the audience");
     expect(r2.created + r3.created).toBe(rows.length - MAX_NEW_PER_RUN);
     expect((await socialCadence(db, noon, { organizationId: org.id })).created).toBe(0);
     for (const p of rows) {
@@ -83,6 +85,39 @@ describe("socialCadence", () => {
     expect(prompt).toContain("GROWTH PLAYBOOK FOR BLUESKY");
     const [d] = await db.select().from(decisions).where(and(eq(decisions.organizationId, org.id), eq(decisions.action, "cadence.scheduled")));
     expect(d?.rationale).toContain("bluesky 4/day");
+  });
+
+  it("posts on LinkedIn on working days at the audience's local morning hours", async () => {
+    const { org, product } = await setup();
+    await db.update(products).set({ audienceZone: "west_africa" }).where(eq(products.id, product.id));
+    const tuesday = new Date("2026-12-29T00:10:00Z");
+    await socialCadence(db, tuesday, { organizationId: org.id });
+    await socialCadence(db, tuesday, { organizationId: org.id }); // the first run spends its budget of 8
+    const li = (await db.select().from(posts).where(and(eq(posts.organizationId, org.id), eq(posts.channel, "linkedin")))).map((p) => p.scheduledAt!);
+    expect(li).toHaveLength(2); // Tuesday and Wednesday
+    // Lagos is UTC+1: 8:00 local is 7:00 UTC.
+    for (const at of li) expect(at.getUTCHours()).toBe(7);
+  });
+
+  it("lets the senior editor replace a weak draft with a safe revision, and drops a very weak one", async () => {
+    const { org } = await setup();
+    let k = 0;
+    runAI.mockImplementation(async (_db: Db, call: { purpose: string }) => {
+      if (call.purpose.startsWith("editor review")) {
+        k++;
+        return k === 1
+          ? { ok: true, data: { score: 5, issues: ["weak hook"], revised: "Leaving Outlook this year? Here is the one check that matters before you switch." }, text: "", model: "m", provider: "p", costMicros: 10 }
+          : { ok: true, data: { score: 3, issues: ["generic"], revised: "Used by 9,000 customers!" }, text: "", model: "m", provider: "p", costMicros: 10 };
+      }
+      n++;
+      const text = `${words[n % words.length]} draft ${n} ${words[(n * 5) % words.length]} ${"y".repeat(n)}`;
+      return { ok: true, data: text, text, model: "m", provider: "p", costMicros: 100 };
+    });
+    const r = await socialCadence(db, noon, { organizationId: org.id });
+    const rows = await db.select().from(posts).where(eq(posts.organizationId, org.id));
+    expect(rows.some((p) => p.body.startsWith("Leaving Outlook this year?"))).toBe(true);
+    expect(r.skipped.join(" ")).toContain("editor score 3/10");
+    expect(rows.some((p) => p.body.includes("9,000"))).toBe(false);
   });
 
   it("counts posts already planned by the marketing cycle", async () => {

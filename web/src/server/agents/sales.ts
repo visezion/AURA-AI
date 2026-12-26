@@ -1,4 +1,5 @@
 import { and, eq, isNotNull, lte, lt } from "drizzle-orm";
+import { emailWindow, recipientTz } from "../timing";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { emailMessages, leads, organizations, products, prospects, type Lead, type Organization, type Product } from "@/db/schema";
@@ -353,7 +354,10 @@ export async function runFollowUps(db: Db): Promise<{ followUps: number }> {
     .limit(50);
 
   const groups = new Map<string, typeof due>();
+  const now = new Date();
   for (const row of due) {
+    // Nurture email goes out in daytime for the audience; outside it the follow-up simply waits for a later run.
+    if (!emailWindow(recipientTz(null, row.product.audienceZone), now, "nurture").ok) continue;
     const k = `${row.org.id}:${row.product.id}`;
     groups.set(k, [...(groups.get(k) ?? []), row]);
   }

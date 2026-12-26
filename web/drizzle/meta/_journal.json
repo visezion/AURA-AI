@@ -78,6 +78,13 @@
       "when": 1798237727033,
       "tag": "0010_social_audience",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798326193661,
+      "tag": "0011_product_audience_zone",
+      "breakpoints": true
     }
   ]
 }

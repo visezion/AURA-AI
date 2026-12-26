@@ -32,6 +32,7 @@ const AGENT_HELP: Record<AgentKind, string> = {
   compliance: "Checks drafts for unsupported claims and policy risks.",
   creative: "Writes captions, subtitles and copy for banners, diagrams and videos.",
   outreach: "Qualifies businesses and writes personal, compliant business messages and replies.",
+  editor: "Senior editor: scores every AI-written post against a professional checklist and rewrites weak ones before they are scheduled. Give it your strongest model for the best results.",
 };
 
 const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(micros % 10_000 === 0 ? 2 : 4)}`;
