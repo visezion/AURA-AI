@@ -109,7 +109,7 @@ export function Updater({ latest, current, canInstall, ready, initial }: { lates
           <p className="mt-1">{offline && running ? "Aura is restarting with the new version. This page reconnects by itself." : st.message}</p>
           <p className="mt-1 text-xs opacity-80">
             Running now: {versionNow}
-            {st.from ? ` · before: ${st.from}` : ""}
+            {st.from && !(running && st.from === versionNow) ? ` · before: ${st.from}` : ""}
             {st.requestedBy ? ` · requested by ${st.requestedBy}` : ""}
           </p>
           {st.state === "succeeded" && versionNow !== current && (

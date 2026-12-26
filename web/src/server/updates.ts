@@ -7,7 +7,7 @@ import path from "node:path";
  * aura-update unit (scripts/install-updater.sh) does the backup, checkout, rebuild and rollback, and reports progress.
  */
 export const UPDATE_REPO = process.env.AURA_UPDATE_REPO || "visezion/AURA-AI";
-const CHECK_EVERY_MS = 30 * 60_000;
+const CHECK_EVERY_MS = 15 * 60_000; // the feed fallback keeps this safe from the API rate limit
 
 export type Release = { tag: string; name: string; notes: string; url: string; publishedAt: string };
 export type UpdateState = "idle" | "requested" | "running" | "succeeded" | "failed";
@@ -146,7 +146,7 @@ async function refresh(fetchImpl?: typeof fetch): Promise<void> {
   }
 }
 
-/** Latest release, checked at most every 30 minutes. `wait: false` never blocks a page: it starts a check and returns what is known. */
+/** Latest release, checked at most every 15 minutes. `wait: false` never blocks a page: it starts a check and returns what is known. */
 export async function latestRelease(opts: { force?: boolean; wait?: boolean; fetchImpl?: typeof fetch } = {}): Promise<{ release: Release | null; checkedAt: number; error: string | null }> {
   const stale = opts.force || Date.now() - cache.at > CHECK_EVERY_MS;
   if (stale) cache.pending ??= refresh(opts.fetchImpl);
