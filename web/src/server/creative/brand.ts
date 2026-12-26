@@ -1,6 +1,27 @@
 /** Brand palette helpers: colour validation, WCAG contrast and a safe fallback palette. */
 
-export type Brand = { primary?: string; accent?: string; background?: string; font?: string; logoAssetId?: number };
+/** A web font file kept for rendering only (never served): <sha256>.ttf in the organisation's fonts folder. */
+export type BrandFont = { family: string; weight: number; file: string };
+
+export type Brand = {
+  primary?: string;
+  accent?: string;
+  background?: string;
+  font?: string;
+  logoAssetId?: number;
+  /** The site's own hero or social image (og:image), used in ads. */
+  heroAssetId?: number;
+  /** Real typefaces from the product's site (Google Fonts), drawn in images and videos. */
+  fonts?: { heading?: BrandFont; body?: BrandFont };
+  /** Where the brand came from and when. */
+  source?: string;
+  importedAt?: string;
+  siteName?: string;
+  /** True once a person saved colours by hand: automatic imports then leave the colours alone. */
+  manual?: boolean;
+  /** Why the last automatic import found nothing (for the Creative Studio). */
+  importNote?: string;
+};
 export type ResolvedBrand = { primary: string; accent: string; background: string; text: string; onPrimary: string; fontKey: string; fontStack: string };
 
 /** System-safe stacks only (no web fonts, no licensing questions). Images use the renderer's bundled font. */

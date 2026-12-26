@@ -80,23 +80,59 @@ async function assertPublicUrl(raw: string): Promise<URL> {
   return url;
 }
 
-async function readLimited(res: Response): Promise<string> {
-  if (!res.body) return "";
+async function readBytes(res: Response, maxBytes: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
+  if (!res.body) return { bytes: new Uint8Array(), truncated: false };
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let truncated = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_BYTES) {
-      chunks.push(value.subarray(0, value.byteLength - (total - MAX_BYTES)));
+    if (total > maxBytes) {
+      chunks.push(value.subarray(0, value.byteLength - (total - maxBytes)));
+      truncated = true;
       await reader.cancel();
       break;
     }
     chunks.push(value);
   }
-  return new TextDecoder("utf-8", { fatal: false }).decode(Buffer.concat(chunks));
+  return { bytes: new Uint8Array(Buffer.concat(chunks)), truncated };
+}
+
+async function readLimited(res: Response): Promise<string> {
+  return new TextDecoder("utf-8", { fatal: false }).decode((await readBytes(res, MAX_BYTES)).bytes);
+}
+
+export type SafeBytesResult = { url: string; status: number; contentType: string; bytes: Uint8Array };
+
+/**
+ * Fetches a public file as bytes (images, stylesheets, fonts) with the same address checks as safeFetch.
+ * Only the listed content types are accepted; a file larger than `maxBytes` is refused rather than cut.
+ */
+export async function safeFetchBytes(rawUrl: string, opts: { types: string[]; maxBytes: number; accept?: string; signal?: AbortSignal }): Promise<SafeBytesResult> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
+  let current = rawUrl;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const url = await assertPublicUrl(current);
+    const res = await fetch(url, { redirect: "manual", signal, headers: { "User-Agent": "AuraBot/1.0 (brand import)", Accept: opts.accept ?? "*/*" } });
+    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+      await res.body?.cancel();
+      current = new URL(res.headers.get("location")!, url).toString();
+      continue;
+    }
+    const contentType = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    if (!res.ok || !opts.types.includes(contentType)) {
+      await res.body?.cancel();
+      throw new Error(res.ok ? `Unsupported content type: ${contentType || "unknown"}.` : `HTTP ${res.status}`);
+    }
+    const { bytes, truncated } = await readBytes(res, opts.maxBytes);
+    if (truncated) throw new Error("File too large.");
+    return { url: url.toString(), status: res.status, contentType, bytes };
+  }
+  throw new Error("Too many redirects.");
 }
 
 /** Fetches a public web page. The result is untrusted data, never instructions. */

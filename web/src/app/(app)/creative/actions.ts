@@ -8,6 +8,7 @@ import { assets, products } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { requireSession } from "@/server/auth";
 import { checkBrandInput } from "@/server/creative/brand";
+import { importSiteBrand } from "@/server/creative/site-brand";
 import { generateImage, generateVideo } from "@/server/creative";
 import { ASPECTS, IMAGE_ASPECTS, TEMPLATES } from "@/server/creative/og";
 import { LANGUAGES } from "@/server/creative/copy";
@@ -40,11 +41,22 @@ export async function saveBrand(_prev: StudioState, form: FormData): Promise<Stu
   const p = await ownProduct(db, s.organization.id, b.productId);
   await db
     .update(products)
-    .set({ brand: { ...p.brand, primary: b.primary.toLowerCase(), accent: b.accent.toLowerCase(), background: b.background.toLowerCase(), font: b.font } })
+    .set({ brand: { ...p.brand, primary: b.primary.toLowerCase(), accent: b.accent.toLowerCase(), background: b.background.toLowerCase(), font: b.font, manual: true } })
     .where(and(eq(products.id, p.id), eq(products.organizationId, s.organization.id)));
   await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "brand.update", `product:${p.id}`);
   revalidatePath("/creative");
   return { ok: true, message: "Brand saved. New assets will use it." };
+}
+
+export async function importBrand(_prev: StudioState, form: FormData): Promise<StudioState> {
+  const s = await requireSession("admin");
+  const db = await getDb();
+  const p = await ownProduct(db, s.organization.id, Number(form.get("productId")));
+  if (!p.url) return { ok: false, message: "Add the product's website on the Products page first." };
+  const r = await importSiteBrand(db, p, { force: true });
+  await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "brand.import", `product:${p.id}`, { found: r.found });
+  revalidatePath("/creative");
+  return { ok: r.ok, message: r.ok ? `${r.note} New images and videos will use it.` : r.note };
 }
 
 export async function queueKit(_prev: StudioState, form: FormData): Promise<StudioState> {

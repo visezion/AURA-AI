@@ -6,15 +6,18 @@ import { authorize } from "../autonomy/authorize";
 import { recordDecision } from "../autonomy/decisions";
 import type { IntelInput, IntelResult } from "../intel/tasks";
 import { resolveBrand } from "./brand";
-import { translateSlides, verifiedFeatureTitles, writeSlides, type Slide } from "./copy";
+import { translateSlides, verifiedFeatureTitles, writeAdScript, type AdScene } from "./copy";
+import { renderSceneFrame } from "./ad";
+import { loadBrandKit } from "./kit";
+import { ensureSiteBrand } from "./site-brand";
 import { ASPECTS, renderOgPng, validateOgSpec, type AspectKey, type OgSpec } from "./og";
 import { assetWithSpecHash, saveAsset, specHash } from "./storage";
 import { barChartSvg, flowSvg, funnelSvg } from "./svg";
-import { VIDEO_ASPECT, ffmpegAvailable, planTiming, renderSlideshow, toSrt, toVtt, type VideoFormat } from "./video";
+import { VIDEO_ASPECT, ffmpegAvailable, planAdTimeline, renderTimeline, toSrt, toVtt, type VideoFormat } from "./video";
 
 export { renderOgImage, type OgSpec } from "./og";
 
-const SPEC_VERSION = 1;
+const SPEC_VERSION = 2; // 2: drawn with the brand kit (logo, fonts, site address)
 const encoder = new TextEncoder();
 
 export type GenResult = { ok: true; asset: Asset; skipped: boolean } | { ok: false; error: string };
@@ -22,17 +25,19 @@ export type GenResult = { ok: true; asset: Asset; skipped: boolean } | { ok: fal
 const kindFor = (spec: OgSpec): AssetKind => (spec.template === "headline" ? (spec.aspect === "og" ? "og_image" : "banner") : spec.template === "steps" ? "diagram" : "infographic");
 
 /** Renders one image template to PNG and stores it. Skips (returns the existing asset) when the same spec was already generated. */
-export async function generateImage(db: Db, organizationId: number, product: Product, input: Omit<OgSpec, "productName" | "brand">): Promise<GenResult> {
+export async function generateImage(db: Db, organizationId: number, productIn: Product, input: Omit<OgSpec, "productName" | "brand">): Promise<GenResult> {
+  const product = await ensureSiteBrand(db, productIn);
   const spec: OgSpec = { ...input, productName: product.name, brand: product.brand };
   try {
     validateOgSpec(spec);
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
-  const hash = specHash({ v: SPEC_VERSION, ...input, productName: product.name, brand: resolveBrand(product.brand) });
+  const kit = await loadBrandKit(db, product);
+  const hash = specHash({ v: SPEC_VERSION, ...input, productName: product.name, brand: resolveBrand(product.brand), kit: kit.signature, host: kit.host });
   const existing = await assetWithSpecHash(db, organizationId, product.id, hash);
   if (existing) return { ok: true, asset: existing, skipped: true };
-  const { bytes, width, height } = await renderOgPng(spec);
+  const { bytes, width, height } = await renderOgPng(spec, kit);
   const { asset } = await saveAsset(db, {
     organizationId,
     productId: product.id,
@@ -42,7 +47,7 @@ export async function generateImage(db: Db, organizationId: number, product: Pro
     bytes,
     width,
     height,
-    spec: { ...input, specHash: hash, generator: "og-template" },
+    spec: { ...input, specHash: hash, generator: "og-template", brandSig: brandSignature(product, kit.signature) },
   });
   return { ok: true, asset, skipped: false };
 }
@@ -106,61 +111,71 @@ export type VideoOutcome =
   | { ok: true; video: Asset; subtitles: Asset[]; skipped: boolean; notes: string[]; usedAi: boolean; costMicros: number }
   | { ok: false; error: string; costMicros: number };
 
-/** One silent explainer video with sidecar subtitles (WebVTT + SRT), from verified facts only. */
+/** Identifies the brand an asset was drawn with, so stale (pre-import) images are not reused for posts. */
+export const brandSignature = (product: Product, kitSig: string) => `${JSON.stringify(resolveBrand(product.brand))}|${kitSig}`;
+
+/**
+ * One silent ad video with sidecar subtitles (WebVTT + SRT): an AI-written script for this product's audience (hook,
+ * problem, solution, features, call to action), each scene drawn in the product's colours, logo, typefaces and site
+ * image, with text that builds in and varied scene transitions. Facts come from verified knowledge only.
+ */
 export async function generateVideo(
   db: Db,
   organizationId: number,
-  product: Product,
-  opts: { format?: VideoFormat; language?: string } = {},
+  productIn: Product,
+  opts: { format?: VideoFormat; language?: string; angle?: string } = {},
 ): Promise<VideoOutcome> {
   const format = opts.format ?? "16:9";
   if (!VIDEO_ASPECT[format]) return { ok: false, error: "Unknown video format", costMicros: 0 };
   if (!(await ffmpegAvailable())) return { ok: false, error: "FFmpeg not available on this server, so no video was created.", costMicros: 0 };
+  const product = await ensureSiteBrand(db, productIn);
+  const kit = await loadBrandKit(db, product);
   const notes: string[] = [];
   let costMicros = 0;
   const features = await verifiedFeatureTitles(db, organizationId, product, 2);
-  const written = await writeSlides(db, { organizationId, product, features });
+  const written = await writeAdScript(db, { organizationId, product, features, angle: opts.angle });
   costMicros += written.costMicros;
   if (written.note) notes.push(written.note);
-  let slides: Slide[] = written.slides;
+  let scenes: AdScene[] = written.scenes;
   let language = "en";
   if (opts.language && opts.language !== "en") {
-    const t = await translateSlides(db, { organizationId, productId: product.id, slides, language: opts.language });
+    const t = await translateSlides(db, { organizationId, productId: product.id, slides: scenes.map(({ headline, caption }) => ({ headline, caption })), language: opts.language });
     costMicros += t.costMicros;
     if (t.slides) {
-      slides = t.slides;
+      scenes = scenes.map((s, i) => ({ ...s, ...t.slides![i]! }));
       language = opts.language;
     } else notes.push(`${t.note ?? "Translation unavailable"}; the video is in English.`);
   }
-  const hash = specHash({ v: SPEC_VERSION, kind: "video", format, language, slides, productName: product.name, brand: resolveBrand(product.brand) });
+  const hash = specHash({ v: SPEC_VERSION, kind: "video", format, language, scenes, productName: product.name, brand: resolveBrand(product.brand), kit: kit.signature, host: kit.host });
   const existing = await assetWithSpecHash(db, organizationId, product.id, hash);
   if (existing) return { ok: true, video: existing, subtitles: [], skipped: true, notes, usedAi: written.usedAi, costMicros };
 
   const aspect: AspectKey = VIDEO_ASPECT[format];
   const frames: Uint8Array[] = [];
-  for (const s of slides) {
-    const png = await renderOgPng({ template: "headline", aspect, productName: product.name, title: s.headline, subtitle: s.caption, brand: product.brand });
-    frames.push(png.bytes);
+  for (const [index, scene] of scenes.entries()) {
+    for (const step of ["a", "b"] as const) {
+      frames.push(await renderSceneFrame({ scene, step, index, total: scenes.length, aspect, productName: product.name, brand: product.brand, kit }));
+    }
   }
-  const timing = planTiming(slides.map((s) => s.caption));
-  const rendered = await renderSlideshow(organizationId, frames, timing);
+  const plan = planAdTimeline(scenes);
+  const rendered = await renderTimeline(organizationId, frames, plan);
   if (!rendered.ok) return { ok: false, error: rendered.error, costMicros };
   const { width, height } = ASPECTS[aspect];
   const { asset: video } = await saveAsset(db, {
     organizationId,
     productId: product.id,
     kind: "video",
-    title: `Explainer ${format}${language !== "en" ? ` (${language})` : ""}`,
+    title: `Ad ${format} · ${written.angle}${language !== "en" ? ` (${language})` : ""}`,
     ext: "mp4",
     bytes: rendered.bytes,
     width,
     height,
     durationMs: rendered.durationMs,
     language,
-    spec: { template: "explainer", format, slides, specHash: hash, generator: "ffmpeg-slideshow", silent: true },
+    spec: { template: "ad", format, angle: written.angle, scenes, specHash: hash, generator: "ffmpeg-ad", silent: true, brandSig: brandSignature(product, kit.signature) },
   });
   const subtitles: Asset[] = [];
-  for (const [ext, text] of [["vtt", toVtt(timing.cues)], ["srt", toSrt(timing.cues)]] as const) {
+  for (const [ext, text] of [["vtt", toVtt(plan.cues)], ["srt", toSrt(plan.cues)]] as const) {
     const { asset } = await saveAsset(db, {
       organizationId,
       productId: product.id,
@@ -181,7 +196,8 @@ export async function generateVideo(
 export async function runCreativeAssets(db: Db, input: IntelInput): Promise<IntelResult> {
   const ctx = await loadOrgProduct(db, input.organizationId, input.productId);
   if (!ctx) return { summary: "Product not found.", created: 0, usedAi: false, costMicros: 0, blocked: "Product not found." };
-  const { org, product } = ctx;
+  const { org } = ctx;
+  const product = await ensureSiteBrand(db, ctx.product);
   const result = await withRun<IntelResult>(
     db,
     { organizationId: org.id, productId: product.id, cycleId: input.cycleId, jobId: input.jobId, agent: "creative", task: "Generate the standard asset kit" },
@@ -210,13 +226,15 @@ export async function runCreativeAssets(db: Db, input: IntelInput): Promise<Inte
       let usedAi = false;
       let costMicros = 0;
       if (await ffmpegAvailable()) {
-        const v = await generateVideo(db, org.id, product, { format: "16:9" });
-        costMicros += v.costMicros;
-        if (v.ok) {
-          usedAi = v.usedAi;
-          (v.skipped ? skipped : made).push("explainer video 16:9");
-          problems.push(...v.notes);
-        } else problems.push(`video: ${v.error}`);
+        for (const [format, angle] of [["16:9", "pain"], ["9:16", "outcome"]] as const) {
+          const v = await generateVideo(db, org.id, product, { format, angle });
+          costMicros += v.costMicros;
+          if (v.ok) {
+            usedAi ||= v.usedAi;
+            (v.skipped ? skipped : made).push(`ad video ${format}`);
+            problems.push(...v.notes);
+          } else problems.push(`video ${format}: ${v.error}`);
+        }
       } else problems.push("video: FFmpeg not available, skipped.");
       const summary = `Created ${made.length} asset${made.length === 1 ? "" : "s"}${skipped.length ? `, ${skipped.length} already existed` : ""}${problems.length ? `. Notes: ${problems.join(" | ")}` : ""}`;
       await recordDecision(db, {
@@ -225,7 +243,7 @@ export async function runCreativeAssets(db: Db, input: IntelInput): Promise<Inte
         actor: "creative",
         category: "asset_generation",
         action: "assets.kit",
-        rationale: "Generated the standard asset kit from the product's own brand and verified facts.",
+        rationale: product.brand.importedAt && !product.brand.importNote ? `Generated the standard asset kit in the brand read from ${product.brand.source ?? "the product's website"} (colours, logo, fonts) and from verified facts.` : "Generated the standard asset kit from the product's brand settings and verified facts.",
         inputs: { made, skipped, problems },
         policyDecision: "allow",
         outcome: made.length ? "done" : "done: nothing new",

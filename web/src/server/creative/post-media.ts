@@ -4,13 +4,15 @@ import { assets, posts, type Asset, type Organization, type Product } from "@/db
 import { authorize } from "../autonomy/authorize";
 import { recordDecision } from "../autonomy/decisions";
 import { parsePostMedia, postMediaMarker } from "../connectors/media";
-import { generateImage } from "./index";
+import { brandSignature, generateImage } from "./index";
+import { loadBrandKit } from "./kit";
+import { ensureSiteBrand } from "./site-brand";
 
 /** Channels whose posts get a picture automatically (Instagram and TikTok already require media and are handled by people). */
 export const VISUAL_CHANNELS: readonly string[] = ["mastodon", "bluesky", "linkedin", "facebook"];
 
 const IMAGE_MIME = new Set(["image/png", "image/jpeg"]);
-const KIND_RANK: Record<string, number> = { og_image: 0, infographic: 1, diagram: 2, screenshot: 3, banner: 4 };
+const KIND_RANK: Record<string, number> = { og_image: 0, brand_image: 1, infographic: 2, diagram: 3, screenshot: 4, banner: 5 };
 
 /** A feed-friendly shape: roughly square up to the 1.91:1 link-card ratio. Story and banner crops are left out. */
 const feedShaped = (a: Pick<Asset, "width" | "height">) => !a.width || !a.height || (a.width / a.height >= 0.9 && a.width / a.height <= 2.0);
@@ -25,15 +27,23 @@ export type PickedMedia = { assetId: number; title: string; generated: boolean }
 export async function pickPostImage(
   db: Db,
   org: Organization,
-  product: Product,
+  productIn: Product,
 ): Promise<{ media: PickedMedia | null; note: string }> {
+  const product = await ensureSiteBrand(db, productIn);
+  const kit = await loadBrandKit(db, product);
+  const sig = brandSignature(product, kit.signature);
+  // Template images drawn before the brand changed (or before it was read from the website) are not reused.
+  const current = (a: Asset) => {
+    const sp = a.spec as { generator?: string; brandSig?: string };
+    return sp.generator !== "og-template" || sp.brandSig === sig;
+  };
   const rows = await db
     .select()
     .from(assets)
-    .where(and(eq(assets.organizationId, org.id), eq(assets.productId, product.id), eq(assets.status, "ready"), inArray(assets.kind, ["og_image", "infographic", "diagram", "screenshot", "banner"])))
+    .where(and(eq(assets.organizationId, org.id), eq(assets.productId, product.id), eq(assets.status, "ready"), inArray(assets.kind, ["og_image", "brand_image", "infographic", "diagram", "screenshot", "banner"])))
     .orderBy(desc(assets.createdAt))
     .limit(60);
-  const candidates = rows.filter((a) => IMAGE_MIME.has(a.mime) && feedShaped(a));
+  const candidates = rows.filter((a) => IMAGE_MIME.has(a.mime) && feedShaped(a) && current(a));
 
   if (candidates.length) {
     const recent = await db

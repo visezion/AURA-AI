@@ -7,7 +7,10 @@ import { authorize } from "../autonomy/authorize";
 import { recordDecision } from "../autonomy/decisions";
 import { CHANNEL_KINDS } from "../connectors/registry";
 import { postMediaMarker } from "../connectors/media";
-import { generateVideo } from "../creative";
+import { brandSignature, generateVideo } from "../creative";
+import { AD_ANGLES } from "../creative/copy";
+import { loadBrandKit } from "../creative/kit";
+import { ensureSiteBrand } from "../creative/site-brand";
 import type { VideoFormat } from "../creative/video";
 import { VISUAL_CHANNELS, bodyWithImage, pickPostImage } from "../creative/post-media";
 import { productBrief, verifiedFactText } from "../agents/framework";
@@ -88,19 +91,37 @@ async function trendLines(db: Db, organizationId: number, productId: number, now
 }
 
 /** A ready video of the product in the wanted format, rendering one (FFmpeg slideshow of verified facts) when allowed. */
-async function pickVideo(db: Db, org: Organization, product: Product, format: VideoFormat): Promise<{ id: number | null; note: string; costMicros: number }> {
+const AD_FRESH_MS = 2 * 86_400_000;
+
+/**
+ * A video for a post: the latest ad in the product's current brand when it is under two days old, otherwise a new ad
+ * with the next angle (pain, outcome, curiosity...) so the account does not repeat one clip. Falls back to any
+ * existing video of the format when a new one cannot be made.
+ */
+async function pickVideo(db: Db, org: Organization, productIn: Product, format: VideoFormat): Promise<{ id: number | null; note: string; costMicros: number }> {
+  const product = await ensureSiteBrand(db, productIn);
+  const sig = brandSignature(product, (await loadBrandKit(db, product)).signature);
   const rows = await db
-    .select({ id: assets.id, spec: assets.spec })
+    .select({ id: assets.id, spec: assets.spec, createdAt: assets.createdAt })
     .from(assets)
     .where(and(eq(assets.organizationId, org.id), eq(assets.productId, product.id), eq(assets.kind, "video"), eq(assets.status, "ready")))
     .orderBy(desc(assets.createdAt))
-    .limit(20);
-  const hit = rows.find((r) => (r.spec as { format?: string } | null)?.format === format);
-  if (hit) return { id: hit.id, note: "", costMicros: 0 };
+    .limit(30);
+  const ofFormat = rows.filter((r) => (r.spec as { format?: string } | null)?.format === format);
+  const ads = ofFormat.filter((r) => {
+    const sp = r.spec as { template?: string; brandSig?: string };
+    return sp.template === "ad" && sp.brandSig === sig;
+  });
+  const latest = ads[0];
+  if (latest && Date.now() - latest.createdAt.getTime() < AD_FRESH_MS) return { id: latest.id, note: "", costMicros: 0 };
+  const fallback = latest ?? ofFormat[0];
   const auth = await authorize(db, org, "asset_generation");
-  if (auth.decision !== "allow") return { id: null, note: `no video: asset generation is ${auth.decision}`, costMicros: 0 };
-  const made = await generateVideo(db, org.id, product, { format });
-  if (!made.ok) return { id: null, note: `no video: ${made.error}`, costMicros: made.costMicros };
+  if (auth.decision !== "allow") return fallback ? { id: fallback.id, note: "", costMicros: 0 } : { id: null, note: `no video: asset generation is ${auth.decision}`, costMicros: 0 };
+  const angles = Object.keys(AD_ANGLES);
+  const lastAngle = (latest?.spec as { angle?: string } | undefined)?.angle;
+  const angle = angles[(angles.indexOf(lastAngle ?? "") + 1) % angles.length];
+  const made = await generateVideo(db, org.id, product, { format, angle });
+  if (!made.ok) return fallback ? { id: fallback.id, note: "", costMicros: made.costMicros } : { id: null, note: `no video: ${made.error}`, costMicros: made.costMicros };
   return { id: made.video.id, note: "", costMicros: made.costMicros };
 }
 

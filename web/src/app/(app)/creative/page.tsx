@@ -1,4 +1,4 @@
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CopyButton } from "@/components/client";
@@ -13,7 +13,7 @@ import { ASPECTS, IMAGE_ASPECTS } from "@/server/creative/og";
 import { publicUrl } from "@/server/creative/storage";
 import { ffmpegAvailable } from "@/server/creative/video";
 import { archiveAsset } from "./actions";
-import { BrandForm, ImageForm, KitForm, VideoForm } from "./forms";
+import { BrandForm, ImageForm, ImportBrandForm, KitForm, VideoForm } from "./forms";
 
 export const metadata: Metadata = { title: "Creative Studio" };
 export const dynamic = "force-dynamic";
@@ -79,10 +79,16 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
     : [];
   const ffmpeg = await ffmpegAvailable();
   const rb = resolveBrand(product?.brand);
+  const brand = product?.brand ?? {};
+  const brandIds = [brand.logoAssetId, brand.heroAssetId].filter((x): x is number => Number.isSafeInteger(x));
+  const brandFiles = product && brandIds.length ? await db.select().from(assets).where(and(eq(assets.organizationId, orgId), inArray(assets.id, brandIds))) : [];
+  const logo = brandFiles.find((a) => a.id === brand.logoAssetId);
+  const hero = brandFiles.find((a) => a.id === brand.heroAssetId);
+  const fontNames = [...new Set([brand.fonts?.heading?.family, brand.fonts?.body?.family].filter(Boolean))];
 
   return (
     <>
-      <PageHeader title="Creative Studio" subtitle="Banners, social images, infographics and short silent videos with subtitles. Generated from your brand and verified facts only." />
+      <PageHeader title="Creative Studio" subtitle="Banners, social images, infographics and short ad videos with subtitles, in each product's own brand (logo, colours and fonts from its website) and from verified facts only." />
       {!product ? (
         <Empty>Add a product first.</Empty>
       ) : (
@@ -98,8 +104,40 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
             <>
               <Card>
                 <CardTitle>Brand</CardTitle>
+                <div className="mb-4 space-y-3 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
+                  <div className="flex flex-wrap items-start gap-4">
+                    {logo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={publicUrl(logo)} alt={`${product.name} logo`} className="h-16 w-auto max-w-48 rounded-md border border-stone-200 bg-stone-50 object-contain p-1 dark:border-stone-700 dark:bg-stone-900" />
+                    ) : null}
+                    {hero ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={publicUrl(hero)} alt={`${product.name} website image`} className="h-16 w-auto max-w-64 rounded-md border border-stone-200 object-cover dark:border-stone-700" />
+                    ) : null}
+                    <div className="flex items-center gap-1.5" aria-label="Brand colours">
+                      {[rb.primary, rb.accent, rb.background].map((c, i) => (
+                        <span key={i} title={c} className="inline-block size-8 rounded-md border border-stone-300 dark:border-stone-600" style={{ background: c }} />
+                      ))}
+                    </div>
+                    <div className="min-w-0 flex-1 text-sm text-stone-600 dark:text-stone-300">
+                      {brand.importedAt && !brand.importNote ? (
+                        <p>
+                          Read from <a className="underline" href={brand.source} target="_blank" rel="noreferrer">{brand.source ? new URL(brand.source).host : "the website"}</a> on {formatDate(new Date(brand.importedAt))}
+                          {fontNames.length ? <> · fonts: {fontNames.join(", ")}</> : null}
+                          {brand.manual ? " · colours set by hand" : ""}.
+                        </p>
+                      ) : brand.importNote ? (
+                        <p className="text-amber-700 dark:text-amber-400">{brand.importNote}</p>
+                      ) : (
+                        <p>{product.url ? "Not read from the website yet. It is read automatically before the next image or video, or now with the button." : "Add the product's website on the Products page to use its logo, colours and fonts."}</p>
+                      )}
+                      <p className="mt-1 text-xs text-stone-500">Images and ad videos use this logo, these colours and fonts, and the site address.</p>
+                    </div>
+                  </div>
+                  {product.url ? <ImportBrandForm productId={product.id} /> : null}
+                </div>
                 <BrandForm productId={product.id} brand={{ primary: rb.primary, accent: rb.accent, background: rb.background, font: rb.fontKey }} fonts={Object.keys(FONT_STACKS)} />
-                <p className="mt-2 text-xs text-stone-500">Accent text must reach a 4.5:1 contrast on the background. Images use a bundled font; the font choice applies to SVG infographics.</p>
+                <p className="mt-2 text-xs text-stone-500">Accent text must reach a 4.5:1 contrast on the background. Colours saved here are kept when the website is read again automatically; the Import button replaces them.</p>
               </Card>
               <Card>
                 <CardTitle>Generate</CardTitle>

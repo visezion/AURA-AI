@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { resolveBrand, type Brand, type ResolvedBrand } from "./brand";
+import { family, ffam, renderFonts, type BrandKit, type KitFont } from "./kit";
 
 export const ASPECTS = {
   og: { width: 1200, height: 630, label: "Open Graph 1200x630" },
@@ -53,7 +54,7 @@ export function validateOgSpec(spec: OgSpec): void {
   }
 }
 
-function content(spec: OgSpec, b: ResolvedBrand, u: number, wide: boolean) {
+function content(spec: OgSpec, b: ResolvedBrand, u: number, wide: boolean, headingFont?: string) {
   const big = Math.round(72 * u);
   const mid = Math.round(34 * u);
   const small = Math.round(26 * u);
@@ -62,7 +63,7 @@ function content(spec: OgSpec, b: ResolvedBrand, u: number, wide: boolean) {
     const title = clip(spec.title ?? "", 110);
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: Math.round(20 * u) }}>
-        <div style={{ display: "flex", fontSize: titleSize(title), fontWeight: 800, lineHeight: 1.1, color: b.text }}>{title}</div>
+        <div style={{ display: "flex", fontSize: titleSize(title), fontWeight: 800, lineHeight: 1.1, color: b.text, ...(headingFont ? { fontFamily: headingFont } : {}) }}>{title}</div>
         {spec.subtitle ? <div style={{ display: "flex", fontSize: mid, lineHeight: 1.3, color: b.text, opacity: 0.85 }}>{clip(spec.subtitle, 160)}</div> : null}
       </div>
     );
@@ -71,7 +72,7 @@ function content(spec: OgSpec, b: ResolvedBrand, u: number, wide: boolean) {
     const s = spec.stat!;
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: Math.round(12 * u) }}>
-        <div style={{ display: "flex", fontSize: Math.round(big * 1.9), fontWeight: 800, lineHeight: 1, color: b.accent }}>{clip(s.value, 16)}</div>
+        <div style={{ display: "flex", fontSize: Math.round(big * 1.9), fontWeight: 800, lineHeight: 1, color: b.accent, ...(headingFont ? { fontFamily: headingFont } : {}) }}>{clip(s.value, 16)}</div>
         <div style={{ display: "flex", fontSize: mid, lineHeight: 1.25, color: b.text }}>{clip(s.label, 120)}</div>
         <div style={{ display: "flex", fontSize: small, color: b.text, opacity: 0.8 }}>{`Source: ${clip(s.source, 120)}`}</div>
       </div>
@@ -83,7 +84,7 @@ function content(spec: OgSpec, b: ResolvedBrand, u: number, wide: boolean) {
   const itemSize = Math.round((wide ? 30 : 36) * u * (list.length > 3 ? 0.9 : 1));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: Math.round(18 * u) }}>
-      <div style={{ display: "flex", fontSize: Math.round(big * 0.8), fontWeight: 800, color: b.text }}>{heading}</div>
+      <div style={{ display: "flex", fontSize: Math.round(big * 0.8), fontWeight: 800, color: b.text, ...(headingFont ? { fontFamily: headingFont } : {}) }}>{heading}</div>
       <div style={{ display: "flex", flexDirection: wide && list.length > 2 && u < 0.7 ? "row" : "column", gap: Math.round(14 * u) }}>
         {list.map((item, i) => (
           <div key={i} style={{ display: "flex", alignItems: "center", gap: Math.round(16 * u) }}>
@@ -111,12 +112,38 @@ function content(spec: OgSpec, b: ResolvedBrand, u: number, wide: boolean) {
   );
 }
 
+/** Hex colour with alpha, for overlays and soft glows. */
+export const withAlpha = (hex: string, a: number) => `${hex}${Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0")}`;
+
+/** The product's mark: its logo next to its name when it has one, otherwise the name in a brand pill. */
+export function BrandMark({ name, b, kit, size }: { name: string; b: ResolvedBrand; kit?: BrandKit; size: number }) {
+  if (kit?.logo) {
+    const h = Math.round(size * 1.5);
+    const w = Math.round(Math.min(h * 4, (kit.logo.width / Math.max(1, kit.logo.height)) * h));
+    const square = w <= h * 1.3;
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: Math.round(size * 0.45) }}>
+        {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+        <img src={kit.logo.src} width={w} height={h} style={{ objectFit: "contain", borderRadius: square ? Math.round(h * 0.18) : 0 }} />
+        {square ? <div style={{ display: "flex", fontSize: size, fontWeight: 800, color: b.text, ...ffam(kit.heading) }}>{clip(name, 40)}</div> : null}
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: "flex", padding: `${Math.round(size * 0.28)}px ${Math.round(size * 0.7)}px`, borderRadius: 999, background: b.primary, color: b.onPrimary, fontSize: size, fontWeight: 700, ...ffam(kit?.heading) }}>
+      {clip(name, 40)}
+    </div>
+  );
+}
+
 /**
  * Renders a brand-aware template to a next/og ImageResponse (PNG). Safe to use from route handlers
  * (page OG images) and from jobs (`await res.arrayBuffer()`). Throws OgSpecError for invalid specs.
+ * With a brand kit it draws the product's logo, typefaces and site address.
  */
-export function renderOgImage(spec: OgSpec): ImageResponse {
+export function renderOgImage(spec: OgSpec, opts: { kit?: BrandKit; fonts?: KitFont[] } = {}): ImageResponse {
   validateOgSpec(spec);
+  const { kit } = opts;
   const { width, height } = ASPECTS[spec.aspect];
   const b = resolveBrand(spec.brand);
   const u = Math.min(width / 1200, height / 630);
@@ -124,22 +151,35 @@ export function renderOgImage(spec: OgSpec): ImageResponse {
   const wide = width / height > 2;
   return new ImageResponse(
     (
-      <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: "100%", height: "100%", background: b.background, padding: pad, position: "relative" }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          width: "100%",
+          height: "100%",
+          background: kit ? `radial-gradient(circle at 100% 0%, ${withAlpha(b.primary, 0.13)} 0%, ${b.background} 60%)` : b.background,
+          padding: pad,
+          position: "relative",
+          ...ffam(kit?.body),
+        }}
+      >
         <div style={{ display: "flex", position: "absolute", left: 0, top: 0, bottom: 0, width: Math.round(16 * u), background: b.primary }} />
         <div style={{ display: "flex" }}>
-          <div style={{ display: "flex", padding: `${Math.round(8 * u)}px ${Math.round(20 * u)}px`, borderRadius: 999, background: b.primary, color: b.onPrimary, fontSize: Math.round(28 * u), fontWeight: 700 }}>
-            {clip(spec.productName, 40)}
-          </div>
+          <BrandMark name={spec.productName} b={b} kit={kit} size={Math.round(28 * u)} />
         </div>
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1, paddingTop: Math.round(16 * u), paddingBottom: Math.round(16 * u) }}>{content(spec, b, u, wide)}</div>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1, paddingTop: Math.round(16 * u), paddingBottom: Math.round(16 * u) }}>{content(spec, b, u, wide, family(kit?.heading))}</div>
+        {kit?.host ? (
+          <div style={{ display: "flex", position: "absolute", right: pad, bottom: Math.round(pad * 0.6), fontSize: Math.round(22 * u), fontWeight: 700, color: b.accent }}>{kit.host}</div>
+        ) : null}
       </div>
     ),
-    { width, height },
+    { width, height, fonts: opts.fonts },
   );
 }
 
-export async function renderOgPng(spec: OgSpec): Promise<{ bytes: Uint8Array; width: number; height: number }> {
-  const res = renderOgImage(spec);
+export async function renderOgPng(spec: OgSpec, kit?: BrandKit): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  const res = renderOgImage(spec, { kit, fonts: await renderFonts(kit) });
   const { width, height } = ASPECTS[spec.aspect];
   return { bytes: new Uint8Array(await res.arrayBuffer()), width, height };
 }

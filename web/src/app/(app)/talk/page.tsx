@@ -47,7 +47,7 @@ export default async function TalkPage() {
     workerAlive: !!lastBeat && now.getTime() - lastBeat.getTime() < 5 * 60_000,
   };
   return (
-    <div className="mx-auto max-w-7xl">
+    <div>
       <PageHeader title="Talk to the CMO" subtitle="Speak or type to the head of your AI marketing department, or ask for a brief of everything that happened." />
       <TalkChat agents={AGENTS} products={list} initial={initial} lastBrief={last?.toISOString() ?? null} glance={glance} />
     </div>

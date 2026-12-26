@@ -48,7 +48,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
   const canCheck = hasRole(role, "admin");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         title="Audience growth"
         subtitle="Followers on every connected account, and what Aura has learned about getting reach on each platform. Every post the agents write follows these playbooks."

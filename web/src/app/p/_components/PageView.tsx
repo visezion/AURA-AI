@@ -117,7 +117,7 @@ export default function PageView({ product, page, theme, related, attribution }:
         Skip to content
       </a>
       <header className="border-b border-[var(--site-accent)]/40 px-6 py-4">
-        <nav aria-label="Site" className="mx-auto flex max-w-3xl items-center justify-between">
+        <nav aria-label="Site" className="mx-auto flex max-w-5xl items-center justify-between">
           <a href={`/p/${product.slug}`} className="font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--site-link)]">
             {product.name}
           </a>
@@ -126,7 +126,7 @@ export default function PageView({ product, page, theme, related, attribution }:
           </a>
         </nav>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-3xl px-6 pb-16 outline-none">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-6 pb-16 outline-none">
         {!hasH1 && (
           <header className="pt-10">
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{page.title}</h1>

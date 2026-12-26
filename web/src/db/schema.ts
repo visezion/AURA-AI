@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { Brand } from "@/server/creative/brand";
 import {
   bigserial,
   bigint,
@@ -228,7 +229,7 @@ export const products = pgTable(
     /** Add utm_source/utm_medium/utm_campaign/utm_content (and aura_ref) to tracked-link redirects when missing. */
     appendUtm: boolean("append_utm").notNull().default(true),
     /** Brand template for generated assets and pages. */
-    brand: jsonb("brand").$type<{ primary?: string; accent?: string; background?: string; font?: string; logoAssetId?: number }>().notNull().default({}),
+    brand: jsonb("brand").$type<Brand>().notNull().default({}),
     createdAt: created(),
   },
   (t) => [index("products_org_idx").on(t.organizationId)],
@@ -1501,7 +1502,7 @@ export const decisions = pgTable(
   (t) => [index("decisions_org_created_idx").on(t.organizationId, t.createdAt)],
 );
 
-export const ASSET_KINDS = ["banner", "og_image", "infographic", "diagram", "screenshot", "video", "subtitle"] as const;
+export const ASSET_KINDS = ["banner", "og_image", "infographic", "diagram", "screenshot", "video", "subtitle", "logo", "brand_image"] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
 /** Generated or uploaded creative files. Files live in tenant-scoped storage: <data>/assets/<orgId>/<sha256>.<ext>. */

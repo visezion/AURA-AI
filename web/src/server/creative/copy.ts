@@ -116,3 +116,83 @@ export async function translateSlides(
   if (!slidesRespectNumbers(out.data.slides, source)) return { slides: null, costMicros: out.costMicros, note: "Translation changed numbers; discarded." };
   return { slides: out.data.slides, costMicros: out.costMicros };
 }
+
+/* ------------------------------------------------------------------ */
+/* Ad scripts                                                           */
+/* ------------------------------------------------------------------ */
+
+export type AdScene = { kind: "hook" | "problem" | "solution" | "feature" | "cta"; headline: string; caption: string };
+
+/** Ad angles: each new ad opens differently, so a product's videos do not repeat themselves. */
+export const AD_ANGLES: Record<string, string> = {
+  pain: "Open on the everyday frustration the audience has, then show how the product removes it.",
+  outcome: "Open on the result the audience wants, then show how the product gets them there.",
+  curiosity: "Open with an intriguing, honest statement about the audience's situation that makes them want the next scene.",
+  howto: "Open with a quick promise to show how something works, then walk through it in plain steps.",
+  identity: "Open by naming who this is for in the audience's own words, so the right people stop scrolling.",
+};
+
+/** Plain scenes from the product's own words (fallback when AI is unavailable or its copy fails the checks). */
+export function fallbackAdScenes(p: Pick<Product, "name" | "tagline" | "description" | "audience" | "url">, features: string[] = []): AdScene[] {
+  const slides = fallbackSlides(p, features);
+  return slides.map((s, i) => ({
+    kind: i === 0 ? "hook" : i === slides.length - 1 ? "cta" : s.headline === "What you get" ? "feature" : s.headline === "Who it is for" ? "problem" : "solution",
+    headline: s.headline,
+    caption: s.caption,
+  }));
+}
+
+/** First scene is the hook, last is the call to action, whatever the AI labelled them. */
+export function normalizeScenes(scenes: AdScene[]): AdScene[] {
+  return scenes.map((s, i) => ({ ...s, kind: i === 0 ? "hook" : i === scenes.length - 1 ? "cta" : s.kind === "hook" || s.kind === "cta" ? "solution" : s.kind }));
+}
+
+const AdSchema = z.object({
+  scenes: z
+    .array(z.object({ kind: z.enum(["hook", "problem", "solution", "feature", "cta"]), headline: z.string().min(2).max(70), caption: z.string().min(4).max(140) }))
+    .min(4)
+    .max(6),
+});
+
+/**
+ * One AI call for a short ad: hook, problem, solution, features, call to action, written for this product's audience
+ * in its tone and from verified facts only. Falls back to plain scenes on any problem.
+ */
+export async function writeAdScript(
+  db: Db,
+  input: { organizationId: number; product: Product; features: string[]; angle?: string },
+): Promise<{ scenes: AdScene[]; usedAi: boolean; costMicros: number; angle: string; note?: string }> {
+  const { organizationId, product, features } = input;
+  const angle = input.angle && AD_ANGLES[input.angle] ? input.angle : "pain";
+  const fallback = fallbackAdScenes(product, features);
+  const brief = await productBrief(db, organizationId, product);
+  let host = "";
+  try {
+    host = product.url ? new URL(product.url).host.replace(/^www\./, "") : "";
+  } catch {
+    host = "";
+  }
+  const out = await runAI(db, {
+    organizationId,
+    productId: product.id,
+    agent: "creative",
+    purpose: "creative.ad_script",
+    system:
+      `You write the on-screen text for a short silent video ad for ${product.name}. It plays muted in social feeds, so every scene must work as text alone. ` +
+      `Write for this audience: ${product.audience || "the people described in the brief"}. Tone: ${product.tone}. Sound like the product's maker talking to one person, not like an ad agency. ` +
+      "Use ONLY facts in the product brief (items marked [verified], the description and tagline). No invented claims, numbers, prices, testimonials, awards, customer names or comparisons. No superlatives like 'best' or '#1', no hype words like 'revolutionary' or 'game-changing'. " +
+      `Structure: 4 to 6 scenes. Scene 1 kind "hook": stops the scroll in at most 6 words. Then "problem" and/or "solution", then 1 or 2 "feature" scenes with concrete benefits, and the last kind "cta": a clear next step${host ? ` that mentions ${host}` : ""}. ` +
+      "Headline at most 7 words; caption at most 18 words and adds something the headline does not say. Plain words, no hashtags, no emoji.",
+    prompt: `${brief}\n\nAngle for this ad: ${AD_ANGLES[angle]}\n\nReturn JSON: {"scenes":[{"kind":"hook","headline":"","caption":""}]}`,
+    schema: AdSchema,
+    maxTokens: 900,
+    temperature: 0.7,
+  });
+  if (!out.ok) return { scenes: fallback, usedAi: false, costMicros: out.costMicros, angle, note: `AI unavailable (${out.message}); used plain scenes.` };
+  const facts = `${await verifiedFactText(db, organizationId, product)}\n${product.name.toLowerCase()}\n${host}`;
+  const scenes = normalizeScenes(out.data.scenes);
+  if (!slidesRespectNumbers(scenes, facts)) {
+    return { scenes: fallback, usedAi: true, costMicros: out.costMicros, angle, note: "AI copy contained numbers that are not in verified facts; used plain scenes." };
+  }
+  return { scenes, usedAi: true, costMicros: out.costMicros, angle };
+}

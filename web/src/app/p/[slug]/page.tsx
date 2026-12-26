@@ -45,7 +45,7 @@ export default async function LandingPage({ params, searchParams }: { params: Pr
     <div className="min-h-screen bg-stone-50 text-stone-900">
       <main>
         <section className="bg-gradient-to-b from-teal-50 to-stone-50 px-6 py-20 text-center sm:py-28">
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto max-w-5xl">
             <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">{product.name}</h1>
             {product.tagline && <p className="mt-5 text-lg text-stone-600 sm:text-xl">{product.tagline}</p>}
             {product.url && (
@@ -63,7 +63,7 @@ export default async function LandingPage({ params, searchParams }: { params: Pr
         </section>
 
         {(product.description || product.audience) && (
-          <section className="mx-auto grid max-w-4xl gap-10 px-6 py-14 sm:grid-cols-2">
+          <section className="mx-auto grid max-w-6xl gap-10 px-6 py-14 sm:grid-cols-2">
             {product.description && (
               <div>
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">About</h2>

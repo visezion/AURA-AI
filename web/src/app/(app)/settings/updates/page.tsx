@@ -18,7 +18,7 @@ export default async function UpdatesPage() {
   const canInstall = hasRole(role, "admin");
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         title="Updates"
         subtitle="New versions of Aura are published as GitHub releases. Install them here; the server backs up its database first and goes back to the previous version if the new one does not start."

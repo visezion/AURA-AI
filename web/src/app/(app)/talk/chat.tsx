@@ -539,7 +539,7 @@ export function TalkChat({
               </div>
             </div>
           ) : (
-            <ol className="mx-auto max-w-3xl space-y-5">
+            <ol className="mx-auto max-w-5xl space-y-5">
               {msgs.map((m) =>
                 m.role === "user" ? (
                   <li key={m.id} className="flex justify-end">

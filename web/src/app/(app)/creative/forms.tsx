@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/client";
 import { btnPrimary, btnSecondary, input, label } from "@/components/ui";
-import { generateOne, makeVideo, queueKit, saveBrand, type StudioState } from "./actions";
+import { generateOne, importBrand, makeVideo, queueKit, saveBrand, type StudioState } from "./actions";
 
 function Msg({ s }: { s: StudioState }) {
   if (!s) return null;
@@ -35,6 +35,19 @@ export function BrandForm({ productId, brand, fonts }: { productId: number; bran
         <SubmitButton className={btnPrimary} pendingText="Saving…">Save brand</SubmitButton>
         <Msg s={state} />
       </div>
+    </form>
+  );
+}
+
+export function ImportBrandForm({ productId }: { productId: number }) {
+  const [state, action] = useActionState(importBrand, null);
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="productId" value={productId} />
+      <SubmitButton className={btnSecondary} pendingText="Reading the website…">
+        Import from website
+      </SubmitButton>
+      <Msg s={state} />
     </form>
   );
 }
