@@ -113,4 +113,19 @@ describe("socialCadence", () => {
     expect(r.created).toBe(0);
     expect(r.skipped.join(" ")).toContain("figures not in verified facts");
   });
+
+  it("shortens an over-long draft once instead of dropping it", async () => {
+    const { org } = await setup();
+    runAI.mockImplementation(async (_db: Db, call: { purpose: string }) => {
+      n++;
+      const text = call.purpose.endsWith("(shorten)") ? `Short ${words[n % words.length]} ${words[(n * 5) % words.length]} take ${n}` : `${words[n % words.length]} `.repeat(400);
+      return { ok: true, data: text, text, model: "m", provider: "p", costMicros: 100 };
+    });
+    const r = await socialCadence(db, noon, { organizationId: org.id });
+    expect(r.created).toBeGreaterThan(0);
+    expect(r.skipped.join(" ")).not.toContain("too long");
+    expect(runAI.mock.calls.some((c) => (c[1] as { purpose: string }).purpose === "cadence bluesky post (shorten)")).toBe(true);
+    const saved = await db.select({ body: posts.body }).from(posts).where(eq(posts.organizationId, org.id));
+    expect(saved.every((p) => p.body.startsWith("Short "))).toBe(true);
+  });
 });

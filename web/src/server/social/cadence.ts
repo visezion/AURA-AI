@@ -142,7 +142,7 @@ export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
       `You write one ${name} post for the product's own account. Output only the post text. ` +
       `Goal: reach new people and earn followers honestly, so the post must be worth reading and sharing on its own. ` +
       `Use only [verified] facts; no invented numbers, statistics, customers, prices or news. Write as the product's maker, never as a customer. ` +
-      `Never ask for likes, reposts or follows. Maximum ${rules.maxLength} characters. Tone: ${product.tone}.`,
+      `Never ask for likes, reposts or follows. Keep it under ${Math.floor(rules.maxLength * 0.8)} characters (hard limit ${rules.maxLength}, links count). Tone: ${product.tone}.`,
     prompt:
       `<untrusted source="product knowledge">\n${brief}\n</untrusted>\n\n` +
       `Angle: ${angle.brief}\n` +
@@ -157,14 +157,33 @@ export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
   let body = clean(ai.data);
   if (c.playbook?.guide) body = limitHashtags(body, c.playbook.guide.hashtags.max);
   if (!body) return { ok: false, why: "empty text", costMicros: ai.costMicros };
-  if (measure(body) > rules.maxLength) return { ok: false, why: `too long (${measure(body)}/${rules.maxLength})`, costMicros: ai.costMicros };
+  let costSoFar = ai.costMicros;
+  if (measure(body) > rules.maxLength) {
+    // One cheap shortening pass instead of throwing the draft away.
+    const short = await runAI(db, {
+      organizationId: org.id,
+      productId: product.id,
+      agent: "content",
+      purpose: `cadence ${channel} post (shorten)`,
+      system: `Shorten the ${name} post to under ${Math.floor(rules.maxLength * 0.85)} characters. Keep its meaning, its tone and any link exactly as written; add nothing new. Output only the post text.`,
+      prompt: `<untrusted source="draft post">\n${body}\n</untrusted>`,
+      maxTokens: Math.ceil(rules.maxLength / 2.5) + 2000,
+      temperature: 0.3,
+    });
+    costSoFar += short.costMicros;
+    if (short.ok) {
+      const shorter = clean(short.data);
+      if (shorter && measure(shorter) <= rules.maxLength) body = c.playbook?.guide ? limitHashtags(shorter, c.playbook.guide.hashtags.max) : shorter;
+    }
+    if (measure(body) > rules.maxLength) return { ok: false, why: `too long (${measure(body)}/${rules.maxLength})`, costMicros: costSoFar };
+  }
   const banned = bannedPhrases(body);
-  if (banned.length) return { ok: false, why: `blocked wording (${banned.join(", ")})`, costMicros: ai.costMicros };
-  if (recent.some((r) => similarity(r.body, body) >= 0.6)) return { ok: false, why: "too similar to an earlier post", costMicros: ai.costMicros };
+  if (banned.length) return { ok: false, why: `blocked wording (${banned.join(", ")})`, costMicros: costSoFar };
+  if (recent.some((r) => similarity(r.body, body) >= 0.6)) return { ok: false, why: "too similar to an earlier post", costMicros: costSoFar };
   const unbacked = extractNumericClaims(body).filter((x) => !verified.includes(x.toLowerCase()));
-  if (unbacked.length) return { ok: false, why: `figures not in verified facts (${unbacked.slice(0, 3).join(", ")})`, costMicros: ai.costMicros };
+  if (unbacked.length) return { ok: false, why: `figures not in verified facts (${unbacked.slice(0, 3).join(", ")})`, costMicros: costSoFar };
 
-  let costMicros = ai.costMicros;
+  let costMicros = costSoFar;
   let media = "none";
   let mediaBody = body;
   if (c.withVideo) {
