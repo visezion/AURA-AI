@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { readableOn, resolveBrand, type Brand, type ResolvedBrand } from "./brand";
 import { family, ffam, renderFonts, type BrandKit } from "./kit";
-import { ASPECTS, BrandMark, withAlpha, type AspectKey } from "./og";
+import { ASPECTS, Arrow, BrandMark, Check, withAlpha, type AspectKey } from "./og";
 
 /**
  * Ad scenes for short product videos. Each scene has its own layout in the product's colours, logo, typefaces and
@@ -132,6 +132,25 @@ function sceneBody(f: SceneFrame, b: ResolvedBrand, dims: { W: number; H: number
   }
 
   if (scene.kind === "feature") {
+    // Back-to-back feature scenes alternate between the brand colour and the background, so the video keeps its rhythm.
+    if (f.index % 2 === 1) {
+      return {
+        background: b.background,
+        fg: b.text,
+        layer: null,
+        main: (
+          <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1, gap: Math.round(22 * u) }}>
+            <div
+              style={{ display: "flex", alignItems: "center", justifyContent: "center", width: Math.round(84 * u), height: Math.round(84 * u), borderRadius: 999, background: b.primary, color: onPrimary, fontSize: Math.round(48 * u), fontWeight: 800 }}
+            >
+              <Check size={Math.round(48 * u)} color={onPrimary} />
+            </div>
+            <div style={{ display: "flex", fontSize: hSize(portrait ? 78 : 66), fontWeight: 800, lineHeight: 1.06, color: b.text, ...(heading ? { fontFamily: heading } : {}) }}>{headline}</div>
+            <div style={{ display: "flex", fontSize: Math.round(32 * u), lineHeight: 1.35, color: b.text, opacity: showCaption ? 0.85 : 0 }}>{caption}</div>
+          </div>
+        ),
+      };
+    }
     return {
       background: b.primary,
       fg: onPrimary,
@@ -141,7 +160,7 @@ function sceneBody(f: SceneFrame, b: ResolvedBrand, dims: { W: number; H: number
           <div
             style={{ display: "flex", alignItems: "center", justifyContent: "center", width: Math.round(84 * u), height: Math.round(84 * u), borderRadius: 999, background: b.background, color: b.primary, fontSize: Math.round(48 * u), fontWeight: 800 }}
           >
-            ✓
+            <Check size={Math.round(48 * u)} color={b.primary} />
           </div>
           <div style={{ display: "flex", fontSize: hSize(portrait ? 78 : 66), fontWeight: 800, lineHeight: 1.06, color: onPrimary, ...(heading ? { fontFamily: heading } : {}) }}>{headline}</div>
           <div style={{ display: "flex", fontSize: Math.round(32 * u), lineHeight: 1.35, color: onPrimary, opacity: showCaption ? 0.9 : 0 }}>{caption}</div>
@@ -174,7 +193,8 @@ function sceneBody(f: SceneFrame, b: ResolvedBrand, dims: { W: number; H: number
           <div
             style={{ display: "flex", alignItems: "center", gap: Math.round(12 * u), padding: `${Math.round(16 * u)}px ${Math.round(34 * u)}px`, borderRadius: 999, background: b.background, color: b.text, fontSize: Math.round(34 * u), fontWeight: 800, opacity: showCaption ? 1 : 0 }}
           >
-            {kit.host} →
+            {kit.host}
+            <Arrow size={Math.round(32 * u)} color={b.text} />
           </div>
         ) : null}
       </div>
@@ -201,7 +221,7 @@ export async function renderSceneFrame(f: SceneFrame): Promise<Uint8Array> {
             {showMark && f.kit?.host ? <div style={{ display: "flex", fontSize: Math.round(22 * u), fontWeight: 700, color: body.fg, opacity: 0.8 }}>{f.kit.host}</div> : null}
           </div>
           {body.main}
-          <Progress index={f.index} total={f.total} color={f.scene.kind === "feature" || f.scene.kind === "cta" ? body.fg : b.primary} track={withAlpha(body.fg.startsWith("#") ? body.fg : "#888888", 0.22)} u={u} />
+          <Progress index={f.index} total={f.total} color={body.background === b.primary || f.scene.kind === "cta" ? body.fg : b.primary} track={withAlpha(body.fg.startsWith("#") ? body.fg : "#888888", 0.22)} u={u} />
         </div>
       </div>
     ),

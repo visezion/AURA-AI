@@ -102,13 +102,31 @@ function content(spec: OgSpec, b: ResolvedBrand, u: number, wide: boolean, headi
                 fontWeight: 800,
               }}
             >
-              {numbered ? String(i + 1) : "✓"}
+              {numbered ? String(i + 1) : <Check size={Math.round(28 * u)} color={b.onPrimary} />}
             </div>
             <div style={{ display: "flex", fontSize: itemSize, color: b.text, lineHeight: 1.2 }}>{clip(item, 80)}</div>
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+/** A check mark drawn as a shape (the bundled font has no ✓ glyph). */
+export function Check({ size, color }: { size: number; color: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <path d="M5 12.5l4.5 4.5L19 7.5" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** A right arrow drawn as a shape (not every brand font has →). */
+export function Arrow({ size, color }: { size: number; color: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <path d="M4 12h15M13 6l6 6-6 6" stroke={color} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

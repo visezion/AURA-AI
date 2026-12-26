@@ -143,6 +143,16 @@ export function VideoForm({ productId, languages, ffmpeg }: { productId: number;
         </select>
       </div>
       <div>
+        <label className={label} htmlFor="v-angle">Opening</label>
+        <select id="v-angle" name="angle" className={input} defaultValue="pain">
+          <option value="pain">The problem it solves</option>
+          <option value="outcome">The result people want</option>
+          <option value="curiosity">A curious hook</option>
+          <option value="howto">How it works</option>
+          <option value="identity">Who it is for</option>
+        </select>
+      </div>
+      <div>
         <label className={label} htmlFor="v-lang">Language</label>
         <select id="v-lang" name="language" className={input}>
           {languages.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
