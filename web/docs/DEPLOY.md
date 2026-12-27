@@ -49,6 +49,20 @@ values are never overwritten. `.env` and `secrets/` are git-ignored and mode 600
 **Back up `.env` (or `secrets/`) to a password manager immediately.** Without `AURA_SECRET_KEY` the database backups cannot
 decrypt saved AI keys, connector tokens and 2FA secrets.
 
+## Behind another proxy (Nginx Proxy Manager, Cloudflare Tunnel)
+
+When another proxy on the network already owns ports 80/443 and holds the public certificate, install AURA on free
+ports (`--http-port 8180 --https-port 8543`) and in `web/.env` set:
+
+```
+AURA_PROXIED_DOMAIN=aura.example.com
+AURA_PUBLIC_URL=https://aura.example.com
+```
+
+then `docker compose up -d`. In the other proxy, forward `aura.example.com` with scheme **https** to this server's
+address and the HTTPS port (8543). AURA's Caddy answers for that name with an internal certificate (the other proxy
+does not check it), so it never requests a public certificate it could not obtain. Updates keep both settings.
+
 ## Secrets: `.env` or files
 
 - Default: `AURA_SECRET_KEY` and `POSTGRES_PASSWORD` in `.env`.

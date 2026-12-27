@@ -144,6 +144,7 @@ services:
       AURA_DOMAIN: ${AURA_DOMAIN:-localhost}
       AURA_HTTP_PORT: ${AURA_HTTP_PORT:-80}
       AURA_HTTPS_PORT: ${AURA_HTTPS_PORT:-443}
+      AURA_PROXIED_DOMAIN: ${AURA_PROXIED_DOMAIN:-proxied.invalid}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data

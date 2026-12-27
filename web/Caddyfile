@@ -15,7 +15,7 @@ http://:{$AURA_HTTP_PORT:80} {
 	redir https://{host}:{$AURA_HTTPS_PORT:443}{uri} permanent
 }
 
-{$AURA_DOMAIN:localhost} {
+(aura_site) {
 	encode zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -32,4 +32,16 @@ http://:{$AURA_HTTP_PORT:80} {
 		output stdout
 		format console
 	}
+}
+
+{$AURA_DOMAIN:localhost} {
+	import aura_site
+}
+
+# Behind another proxy (Nginx Proxy Manager, Cloudflare Tunnel) that holds the public certificate: set
+# AURA_PROXIED_DOMAIN to the public name and forward it to this HTTPS port (scheme https). Caddy answers for that
+# name with its own internal certificate, so it never asks Let's Encrypt for a domain whose ports 80/443 it does not own.
+{$AURA_PROXIED_DOMAIN:proxied.invalid} {
+	tls internal
+	import aura_site
 }
