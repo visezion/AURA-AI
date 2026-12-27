@@ -16,6 +16,32 @@ export function SubmitButton({ children, className, pendingText }: { children: R
   );
 }
 
+/** Copies text; on a plain-HTTP page (no secure context, so no navigator.clipboard) it falls back to a hidden textarea. */
+async function copyText(text: string): Promise<boolean> {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // fall through to the fallback
+    }
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
 export function CopyButton({ text, className }: { text: string; className: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -23,7 +49,7 @@ export function CopyButton({ text, className }: { text: string; className: strin
       type="button"
       className={className}
       onClick={async () => {
-        await navigator.clipboard.writeText(text);
+        if (!(await copyText(text))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}

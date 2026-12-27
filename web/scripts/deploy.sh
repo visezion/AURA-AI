@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # First install / re-run on a fresh Ubuntu 24.04 server. Idempotent: never overwrites an existing .env value.
 #   ./scripts/deploy.sh [--domain aura.example.com] [--http-port 80] [--https-port 443] [--tag 1.0.0] [--secrets]
+#                       [--http-only | --https]   (--http-only: plain HTTP, no certificate; for a private network or behind
+#                       a proxy that adds HTTPS. The choice is kept in .env; --https switches back.)
 # It does NOT install Docker for you (it prints the official command to run). It never commits secrets:
 # .env and ./secrets are git-ignored and written with mode 600.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-DOMAIN=""; TAG=""; USE_SECRETS=0; HTTP_PORT=""; HTTPS_PORT=""
+DOMAIN=""; TAG=""; USE_SECRETS=0; HTTP_PORT=""; HTTPS_PORT=""; HTTP_ONLY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) DOMAIN="${2:-}"; shift 2 ;;
@@ -14,7 +16,9 @@ while [ $# -gt 0 ]; do
     --http-port) HTTP_PORT="${2:-}"; shift 2 ;;
     --https-port) HTTPS_PORT="${2:-}"; shift 2 ;;
     --secrets) USE_SECRETS=1; shift ;;
-    -h|--help) sed -n 2,6p "$0"; exit 0 ;;
+    --http-only) HTTP_ONLY=true; shift ;;
+    --https) HTTP_ONLY=false; shift ;;
+    -h|--help) sed -n 2,8p "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -66,8 +70,21 @@ set_env METRICS_TOKEN "$(openssl rand -hex 24)"
 put_env() { if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi; }
 [ -z "$HTTP_PORT" ] || put_env AURA_HTTP_PORT "$HTTP_PORT"
 [ -z "$HTTPS_PORT" ] || put_env AURA_HTTPS_PORT "$HTTPS_PORT"
-hp="$(get_env AURA_HTTPS_PORT)"; port_suffix=""; [ -z "$hp" ] || [ "$hp" = 443 ] || port_suffix=":$hp"
-[ -z "$DOMAIN" ] || { put_env AURA_DOMAIN "$DOMAIN"; put_env AURA_PUBLIC_URL "https://$DOMAIN$port_suffix"; }
+[ -z "$HTTP_ONLY" ] || put_env AURA_HTTP_ONLY "$HTTP_ONLY"
+[ -z "$DOMAIN" ] || put_env AURA_DOMAIN "$DOMAIN"
+if [ "$(get_env AURA_HTTP_ONLY)" = true ]; then
+  # Plain HTTP: Caddy serves the HTTP port without a certificate or redirect, and cookies drop the Secure flag.
+  put_env AURA_CADDYFILE Caddyfile.http
+  put_env AURA_INSECURE_COOKIES true
+  p="$(get_env AURA_HTTP_PORT)"; port_suffix=""; [ -z "$p" ] || [ "$p" = 80 ] || port_suffix=":$p"
+  d="$(get_env AURA_DOMAIN)"; [ -z "$d" ] || put_env AURA_PUBLIC_URL "http://$d$port_suffix"
+  echo "NOTE: plain-HTTP mode. Passwords and sessions cross the network unencrypted: use it only on a private"
+  echo "      network (LAN, Tailscale) or behind a proxy that adds HTTPS. Switch back with --https."
+else
+  if [ "$HTTP_ONLY" = false ]; then put_env AURA_CADDYFILE Caddyfile; put_env AURA_INSECURE_COOKIES false; fi
+  hp="$(get_env AURA_HTTPS_PORT)"; port_suffix=""; [ -z "$hp" ] || [ "$hp" = 443 ] || port_suffix=":$hp"
+  [ -z "$DOMAIN" ] || put_env AURA_PUBLIC_URL "https://$DOMAIN$port_suffix"
+fi
 if [ -n "$TAG" ]; then sed -i '/^AURA_IMAGE_TAG=/d' .env; echo "AURA_IMAGE_TAG=$TAG" >> .env; fi
 
 domain="$(get_env AURA_DOMAIN)"

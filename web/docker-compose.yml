@@ -13,6 +13,8 @@ x-app-env: &app_env
   AURA_SECRET_KEY: ${AURA_SECRET_KEY:-}
   AURA_SECRET_KEY_FILE: ${AURA_SECRET_KEY_FILE:-}
   AURA_PUBLIC_URL: ${AURA_PUBLIC_URL:-http://localhost:3000}
+  # true only in plain-HTTP mode (deploy.sh --http-only): sign-in cookies then work without HTTPS.
+  AURA_INSECURE_COOKIES: ${AURA_INSECURE_COOKIES:-}
   AURA_SETUP_TOKEN: ${AURA_SETUP_TOKEN:-}
   AURA_DATA_DIR: /data
   # Row-level security: the app switches to role aura_app per connection, so DATABASE_URL may use the
@@ -145,7 +147,8 @@ services:
       AURA_HTTP_PORT: ${AURA_HTTP_PORT:-80}
       AURA_HTTPS_PORT: ${AURA_HTTPS_PORT:-443}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Caddyfile.http in plain-HTTP mode (deploy.sh --http-only).
+      - ./${AURA_CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddydata:/data
       - caddyconfig:/config
     deploy:

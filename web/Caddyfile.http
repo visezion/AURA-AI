@@ -1,0 +1,23 @@
+# Plain-HTTP mode (deploy.sh --http-only): no certificate, no HTTPS redirect, no HSTS.
+# Use it only on a private network (LAN, VPN such as Tailscale) or behind a proxy/tunnel that adds HTTPS.
+# Security headers (CSP, frame options, referrer policy...) are still set by the app itself.
+{
+	http_port {$AURA_HTTP_PORT:80}
+	auto_https off
+}
+
+:{$AURA_HTTP_PORT:80} {
+	encode zstd gzip
+	header -Server
+	# /api/metrics is protected by METRICS_TOKEN in the app; hide it from the network by default.
+	@metrics path /api/metrics
+	respond @metrics 404
+	reverse_proxy web:3000 {
+		health_uri /api/health?live=1
+		health_interval 15s
+	}
+	log {
+		output stdout
+		format console
+	}
+}

@@ -18,6 +18,8 @@
 #                     another web server already uses 80/443 on this machine
 #   --tag TAG         image tag for this build (AURA_IMAGE_TAG), e.g. 2026-12-24; keeps older images for rollback
 #   --secrets         keep POSTGRES_PASSWORD / AURA_SECRET_KEY in ./secrets files (Docker secrets) instead of .env
+#   --http-only       plain HTTP on the HTTP port, no certificate (private network or behind an HTTPS proxy only);
+#                     kept for later updates. --https switches back.
 #   --no-docker       do not install Docker automatically (fail if it is missing)
 set -euo pipefail
 
@@ -28,6 +30,7 @@ DOMAIN="${AURA_DOMAIN:-}"
 TOKEN="${GITHUB_TOKEN:-}"
 TAG="${AURA_IMAGE_TAG:-}"
 SECRETS=0
+HTTP_MODE=""
 INSTALL_DOCKER=1
 HTTP_PORT="${AURA_HTTP_PORT:-}"
 HTTPS_PORT="${AURA_HTTPS_PORT:-}"
@@ -42,8 +45,10 @@ while [ $# -gt 0 ]; do
     --http-port) HTTP_PORT="${2:-}"; shift 2 ;;
     --https-port) HTTPS_PORT="${2:-}"; shift 2 ;;
     --secrets) SECRETS=1; shift ;;
+    --http-only) HTTP_MODE=--http-only; shift ;;
+    --https) HTTP_MODE=--https; shift ;;
     --no-docker) INSTALL_DOCKER=0; shift ;;
-    -h|--help) sed -n 2,22p "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n 2,24p "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -143,6 +148,7 @@ args=(--domain "$DOMAIN")
 [ -z "$HTTP_PORT" ] || args+=(--http-port "$HTTP_PORT")
 [ -z "$HTTPS_PORT" ] || args+=(--https-port "$HTTPS_PORT")
 [ "$SECRETS" = 0 ] || args+=(--secrets)
+[ -z "$HTTP_MODE" ] || args+=("$HTTP_MODE")
 cd "$DIR/web"
 # The Update button in Settings > Updates: a systemd unit installs new GitHub releases on request.
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
