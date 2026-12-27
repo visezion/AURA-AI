@@ -131,8 +131,8 @@ fi
 
 # ---------------------------------------------------------------- port check
 for p in "${HTTP_PORT:-80}" "${HTTPS_PORT:-443}"; do
-  if command -v ss >/dev/null 2>&1 && ss -ltnH "sport = :$p" 2>/dev/null | grep -q . && ! docker ps --format '{{.Names}} {{.Ports}}' | grep -q ":$p->"; then
-    die "port $p is already used by another program (e.g. nginx). Re-run with --http-port 8080 --https-port 8443."
+  if command -v ss >/dev/null 2>&1 && ss -ltnH "sport = :$p" 2>/dev/null | grep -q . && ! docker ps --format '{{.Names}} {{.Ports}}' | grep -E '^aura-' | grep -q ":$p->"; then
+    die "port $p is already used by another program or container (e.g. nginx). Re-run with --http-port 8180 --https-port 8543 (any free ports)."
   fi
 done
 
