@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -72,13 +73,18 @@ const readJson = async <T,>(file: string): Promise<T | null> => {
 
 async function writeAtomic(file: string, body: string, mode = 0o644): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   await fs.writeFile(tmp, body, { mode });
   await fs.rename(tmp, file);
 }
 
-async function writeStatus(st: MigrateStatus): Promise<void> {
-  await writeAtomic(statusFile(), `${JSON.stringify({ ...st, by: "app", updatedAt: new Date().toISOString() })}\n`);
+/** Status writes run one after another, so a late progress update never overwrites a newer state. */
+let statusChain: Promise<void> = Promise.resolve();
+function writeStatus(st: MigrateStatus): Promise<void> {
+  const body = `${JSON.stringify({ ...st, by: "app", updatedAt: new Date().toISOString() })}\n`;
+  const next = statusChain.then(() => writeAtomic(statusFile(), body));
+  statusChain = next.catch(() => {});
+  return next;
 }
 
 /** Migrations shipped with this build (drizzle/meta/_journal.json). A backup with more comes from a newer Aura. */
@@ -351,11 +357,12 @@ export async function prepareRestore(passphrase: string, requestedBy: string, op
     const total = (await fs.stat(uploadPath())).size || 1;
     let processed = 0;
     let lastReport = 0;
+    let reporting = true; // progress stops once the file is read, before the states that follow
     const src = createReadStream(uploadPath());
     opened.push(src);
     src.on("data", (c) => {
       processed += c.length;
-      if (Date.now() - lastReport > 2000) {
+      if (reporting && Date.now() - lastReport > 2000) {
         lastReport = Date.now();
         void writeStatus({ ...base, state: "running", message: `Checking and unpacking the backup (${Math.min(99, Math.floor((processed / total) * 100))}%)` }).catch(() => {});
       }
@@ -383,6 +390,7 @@ export async function prepareRestore(passphrase: string, requestedBy: string, op
       }
       return null;
     });
+    reporting = false;
     const m = meta as BundleMeta | null;
     if (!m || !names.includes("db.dump")) throw new BundleError("The backup file has no database in it.");
 
