@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import type { Db } from "@/db";
 import { businesses, organizations, outreachMessages, products, type Connector, type Organization, type OutreachMessage } from "@/db/schema";
@@ -121,6 +121,9 @@ async function block(db: Db, org: Organization, m: OutreachMessage, ev: Pick<Out
   });
 }
 
+/** Most waiting messages looked at per organisation in one run. */
+const MAX_SCAN = 2000;
+
 /**
  * Sends outreach that is due. Nothing leaves unless readiness passes; per message the pure policy
  * (suppression, daily limit, steps, countries, bounce rate, wording) and the autonomy authorization both apply.
@@ -151,14 +154,31 @@ export async function sendDueOutreach(db: Db, deps: SendDeps = {}): Promise<Send
       senders.set(productId, sender);
       return sender;
     };
-    const pending = await db
-      .select()
-      .from(outreachMessages)
-      .where(and(eq(outreachMessages.organizationId, org.id), inArray(outreachMessages.status, ["draft", "approved"])))
-      .orderBy(outreachMessages.id)
-      .limit(100);
-    for (const m of pending) {
-      if (m.scheduledAt && m.scheduledAt > now) continue;
+    // Pages through every waiting message (up to MAX_SCAN): messages held for the recipient's business hours, an
+    // approval or a mailbox must not hide the ones behind them that can go now.
+    async function* waiting() {
+      let lastId = 0;
+      for (let scanned = 0; scanned < MAX_SCAN; ) {
+        const page = await db
+          .select()
+          .from(outreachMessages)
+          .where(
+            and(
+              eq(outreachMessages.organizationId, org.id),
+              inArray(outreachMessages.status, ["draft", "approved"]),
+              gt(outreachMessages.id, lastId),
+              or(isNull(outreachMessages.scheduledAt), lte(outreachMessages.scheduledAt, now)),
+            ),
+          )
+          .orderBy(outreachMessages.id)
+          .limit(100);
+        yield* page;
+        if (page.length < 100) return;
+        lastId = page[page.length - 1]!.id;
+        scanned += page.length;
+      }
+    }
+    for await (const m of waiting()) {
       const sender = await senderFor(m.productId);
       if (!sender) continue;
       const { readiness, connector, transport } = sender;

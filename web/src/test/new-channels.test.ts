@@ -349,4 +349,19 @@ describe("per-product accounts and article republishing", () => {
     expect(await syndicatePage(db, org.id, { ...page, id: 992, kind: "landing" }, "https://aura.example/p/mb/y")).toBeNull();
     expect(syndicationBody(page, "http://localhost:3000/p/mb/x")).not.toContain("canonical");
   });
+
+  it("does not copy an article back onto the WordPress site it was published to", async () => {
+    const org = await makeOrg(db);
+    const p = await makeProduct(db, org.id, { name: "WP" });
+    const [wp] = await db
+      .insert(connectors)
+      .values({ organizationId: org.id, kind: "wordpress", name: "Blog", status: "operational", config: { siteUrl: "https://blog.example.com/", username: "u" } })
+      .returning();
+    const page = { id: 993, productId: p.id, kind: "article" as const, title: "How to", body: "Text.", faq: [] };
+    expect(await syndicatePage(db, org.id, page, "https://blog.example.com/how-to", new Date(), wp!)).toBeNull();
+    // A second connection to the same site counts as the same blog.
+    expect(await syndicatePage(db, org.id, page, "https://blog.example.com/how-to", new Date(), { ...wp!, id: wp!.id + 1000, config: { siteUrl: "https://BLOG.example.com" } })).toBeNull();
+    // Published elsewhere (Aura's own site): the WordPress copy is made.
+    expect(await syndicatePage(db, org.id, page, "https://aura.example/p/wp/how-to", new Date(), null)).toBeTruthy();
+  });
 });

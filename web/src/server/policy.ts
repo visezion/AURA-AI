@@ -46,6 +46,11 @@ export function canRunExperiments(org: OrgState): boolean {
 /** Channels known to charge per post; an unknown cost on these fails closed in zero-budget mode. */
 export const PAID_POST_CHANNELS = ["x"] as const;
 
+/** True when a post on this channel would cost money while zero-budget mode is on, so planners must not schedule it. */
+export function paidChannelBlocked(org: Pick<OrgState, "zeroBudget" | "mode">, channel: string): boolean {
+  return (org.zeroBudget ?? true) && org.mode !== "safe_test" && (PAID_POST_CHANNELS as readonly string[]).includes(channel);
+}
+
 export type PublishFacts = {
   text: string;
   channel: string;

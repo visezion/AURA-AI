@@ -144,6 +144,7 @@ export async function publishPage(db: Db, organizationId: number, pageId: number
   let url = "";
   let externalId = page.externalId;
   let connectorId: number | null = null;
+  let usedRow: Connector | null = null;
   const [product] = await db.select().from(products).where(and(eq(products.id, page.productId), eq(products.organizationId, organizationId)));
   if (!product) return refuse("Product not found.");
   try {
@@ -155,6 +156,7 @@ export async function publishPage(db: Db, organizationId: number, pageId: number
       const row = await pickConnector(db, organizationId, page.target, page.connectorId);
       if (!row) return refuse(`No operational ${page.target} connection. Connect and test it in Settings › Connections.`);
       connectorId = row.id;
+      usedRow = row;
       if (page.target === "wordpress") {
         ({ externalId, url } = await publishWordPress(row, page));
       } else if (page.target === "github") {
@@ -186,7 +188,7 @@ export async function publishPage(db: Db, organizationId: number, pageId: number
     .where(and(eq(pages.id, page.id), eq(pages.organizationId, organizationId)));
   await refreshInternalLinks(db, organizationId, page.productId);
   // Republish the article on the product's blog network (DEV, Hashnode, WordPress) so searchers find it there too.
-  await syndicatePage(db, organizationId, page, url, now).catch(() => null);
+  await syndicatePage(db, organizationId, page, url, now, usedRow).catch(() => null);
   await recordDecision(db, {
     organizationId,
     productId: page.productId,

@@ -28,6 +28,23 @@ describe("time zones", () => {
     expect(planSlots("linkedin", "west_africa", day, { bestHourUtc: 15, hourSource: "measured" }, [])).toMatchObject({ bestUtc: 15, source: "measured" });
     expect(planSlots("linkedin", "west_africa", new Date("2026-12-26T00:00:00Z"), undefined, []).isWeekend).toBe(true);
   });
+
+  it("judges the weekend by the audience's local day when the post goes out (zones east of UTC)", () => {
+    // Sydney is UTC+11 in December: 8:00 local is 21:00 UTC on the previous UTC day.
+    const at = (utcDay: string) => {
+      const day = new Date(`${utcDay}T00:00:00Z`);
+      const s = planSlots("linkedin", "australia", day, undefined, []);
+      const when = new Date(day.getTime() + s.bestUtc * 3_600_000);
+      return { s, local: localParts(when, "Australia/Sydney") };
+    };
+    const thu = at("2026-12-24"); // Thursday UTC -> Friday 08:00 in Sydney
+    expect(thu.s.isWeekend).toBe(false);
+    expect(thu.local).toMatchObject({ hour: 8, weekday: 5 });
+    expect(at("2026-12-25").s.isWeekend).toBe(true); // Friday UTC -> Saturday in Sydney
+    const sun = at("2026-12-27"); // Sunday UTC -> Monday 08:00 in Sydney
+    expect(sun.s.isWeekend).toBe(false);
+    expect(sun.local).toMatchObject({ hour: 8, weekday: 1 });
+  });
 });
 
 describe("email timing", () => {

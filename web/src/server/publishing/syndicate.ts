@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
-import { posts, type Page } from "@/db/schema";
+import { posts, type Connector, type Page } from "@/db/schema";
 import { channelConnector } from "../connectors/registry";
 import { localOnlyLinks } from "../policy";
 
@@ -43,9 +43,13 @@ export async function syndicatePage(
   page: Pick<Page, "id" | "productId" | "kind" | "title" | "body" | "faq">,
   originalUrl: string,
   now = new Date(),
+  publishedVia: Pick<Connector, "id" | "kind" | "config"> | null = null,
 ): Promise<number | null> {
   if (!SYNDICATED_KINDS.includes(page.kind)) return null;
-  if (!(await channelConnector(db, organizationId, "blog", page.productId))) return null;
+  const blog = await channelConnector(db, organizationId, "blog", page.productId);
+  if (!blog) return null;
+  // The article already lives on that blog (published to the same WordPress site): a copy would be a duplicate.
+  if (publishedVia && sameSite(blog, publishedVia)) return null;
   const topic = `syndicate:page:${page.id}`;
   const [done] = await db
     .select({ id: posts.id })
@@ -68,4 +72,9 @@ export async function syndicatePage(
     })
     .returning({ id: posts.id });
   return row?.id ?? null;
+}
+
+const siteOf = (c: Pick<Connector, "kind" | "config">) => `${c.kind}:${String((c.config as Record<string, unknown> | null)?.siteUrl ?? "").trim().toLowerCase().replace(/\/+$/, "")}`;
+function sameSite(a: Pick<Connector, "id" | "kind" | "config">, b: Pick<Connector, "id" | "kind" | "config">): boolean {
+  return a.id === b.id || (a.kind === "wordpress" && b.kind === "wordpress" && siteOf(a) === siteOf(b) && siteOf(a) !== "wordpress:");
 }

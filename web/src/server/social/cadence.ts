@@ -15,8 +15,8 @@ import type { VideoFormat } from "../creative/video";
 import { VISUAL_CHANNELS, bodyWithImage, pickPostImage } from "../creative/post-media";
 import { productBrief, verifiedFactText } from "../agents/framework";
 import { isPublicBase, publicBase } from "../agents/util";
-import { CHANNEL_RULES, autonomyOf, bannedPhrases, extractNumericClaims, similarity } from "../policy";
-import { planSlots, zoneOf } from "../timing";
+import { CHANNEL_RULES, autonomyOf, bannedPhrases, extractNumericClaims, paidChannelBlocked, similarity } from "../policy";
+import { isLocalWeekend, planSlots, zoneOf } from "../timing";
 import { editPost } from "./editor";
 import { PLATFORM_GUIDE, limitHashtags, loadPlaybooks, playbookPrompt, type ChannelPlaybook } from "./playbook";
 
@@ -301,7 +301,8 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
     const live = await db.select({ kind: connectors.kind, config: connectors.config }).from(connectors).where(and(eq(connectors.organizationId, org.id), eq(connectors.status, "operational")));
     // A product posts on a channel only through its own account there or a shared one, never another product's.
     const canPost = (ch: Channel, productId: number) => live.some((r) => CHANNEL_KINDS[ch].includes(r.kind) && usableByProduct(r, productId));
-    const channels = (Object.keys(DAILY_POSTS) as Channel[]).filter((ch) => prods.some((p) => canPost(ch, p.id)));
+    // Zero-budget mode never schedules a post that would cost money (X charges per post); publishing would refuse it anyway.
+    const channels = (Object.keys(DAILY_POSTS) as Channel[]).filter((ch) => prods.some((p) => canPost(ch, p.id)) && !paidChannelBlocked(org, ch));
     if (!channels.length) continue;
     run.orgs++;
     const playbooks = await loadPlaybooks(db, org.id, channels, now).catch(() => new Map<Channel, ChannelPlaybook>());
@@ -354,7 +355,9 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
           const plan = plans.get(product.id)!;
           const taken = [...existing.map((e) => new Date(e.at).getUTCHours()), ...tried];
           const soon = (h: number) => dayStart.getTime() + h * 3_600_000 < now.getTime() + 30 * 60_000;
-          const h = slotHours(plan.bestUtc, plan.guideUtc, 24, taken).find((x) => !soon(x));
+          // On channels quiet at weekends, an hour that lands on the audience's local Saturday or Sunday is not used.
+          const offDay = (h: number) => plan.weekend === "skip" && isLocalWeekend(new Date(dayStart.getTime() + h * 3_600_000), plan.tz);
+          const h = slotHours(plan.bestUtc, plan.guideUtc, 24, taken).find((x) => !soon(x) && !offDay(x));
           if (h == null) break;
           tried.push(h);
           const when = new Date(dayStart.getTime() + h * 3_600_000 + ((i * 7) % 30) * 60_000);

@@ -6,7 +6,7 @@ import { runAI } from "../ai/gateway";
 import { createTrackedLink } from "../analytics";
 import { VISUAL_CHANNELS, bodyWithImage, pickPostImage } from "../creative/post-media";
 import { PermanentError } from "../jobs/worker";
-import { CHANNEL_RULES, bannedPhrases, extractNumericClaims, similarity } from "../policy";
+import { CHANNEL_RULES, bannedPhrases, extractNumericClaims, paidChannelBlocked, similarity } from "../policy";
 import { PLATFORM_GUIDE, limitHashtags, loadPlaybooks, playbookPrompt, type ChannelPlaybook } from "../social/playbook";
 import { planSlots } from "../timing";
 import { loadOrgProduct, productBrief, verifiedFactText, withRun } from "./framework";
@@ -143,6 +143,10 @@ export async function runContent(db: Db, input: AgentInput) {
         const label = `${CHANNEL_NAMES[p.channel] ?? p.channel} "${p.topic}"`;
         if (done.has(`${p.channel}|${p.topic}`)) {
           skipped++;
+          continue;
+        }
+        if (paidChannelBlocked(org, p.channel)) {
+          discarded.push(`${label}: zero-budget mode is on and posting there costs money`);
           continue;
         }
         const rules = CHANNEL_RULES[p.channel] ?? { maxLength: 2000, dailyLimit: 3 };

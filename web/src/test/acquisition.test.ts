@@ -446,6 +446,21 @@ describe("sendDueOutreach", () => {
     expect(acts).toContain("outreach.block");
   });
 
+  it("reaches an approved message behind more than 100 waiting ones", async () => {
+    const { org, product } = await setup({ level: 3 });
+    const filler = await makeBusiness(org.id, product.id);
+    await db.insert(outreachMessages).values(
+      Array.from({ length: 105 }, (_, i) => ({ organizationId: org.id, productId: product.id, businessId: filler.id, step: 1, toAddress: `info@filler${i}.example.com`, subject: "s", body: "x", idempotencyKey: `fill:${org.id}:${i}` })),
+    );
+    const b = await makeBusiness(org.id, product.id);
+    const msg = await makeMessage(org, product.id, b.id);
+    await setOutreachStatus(db, org.id, msg.id, ["draft"], "approved");
+    const t = fakeTransport();
+    const r = await sendDueOutreach(db, { now: BIZ, organizationId: org.id, makeTransport: t.make, readiness: readyReadiness });
+    expect(t.sent.map((x) => x.to)).toEqual([msg.toAddress]);
+    expect(r.sent).toBe(1);
+  });
+
   it("respects the daily limit", async () => {
     const { org, product } = await setup({ level: 5, allowPolicy: true, settings: { dailyLimit: 2 } });
     for (let i = 0; i < 4; i++) {

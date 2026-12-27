@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { and, eq } from "drizzle-orm";
 import { createTestDb, makeOrg, makeProduct } from "./db";
 import type { Db } from "@/db";
-import { connectors, decisions, posts, products } from "@/db/schema";
+import { connectors, decisions, organizations, posts, products } from "@/db/schema";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -137,6 +137,20 @@ describe("socialCadence", () => {
     // Rendering is mocked to fail, so YouTube gets nothing rather than a text post.
     expect(rows.filter((p) => p.channel === "youtube")).toHaveLength(0);
     expect(r.skipped.join(" ")).toMatch(/youtube: no video|YouTube Shorts needs a video/);
+  });
+
+  it("schedules no X posts in zero-budget mode (X charges per post), and does once a budget is allowed", async () => {
+    const org = await makeOrg(db, { autonomyLevel: 5, mode: "autonomous" });
+    await makeProduct(db, org.id, { url: "", autonomous: true });
+    await db.insert(connectors).values({ organizationId: org.id, kind: "x", name: "X", status: "operational", config: {} });
+    expect(org.zeroBudget).toBe(true);
+    const r = await socialCadence(db, noon, { organizationId: org.id });
+    expect(r.created).toBe(0);
+    expect(await db.select().from(posts).where(eq(posts.organizationId, org.id))).toHaveLength(0);
+    await db.update(organizations).set({ zeroBudget: false }).where(eq(organizations.id, org.id));
+    await socialCadence(db, noon, { organizationId: org.id });
+    const xs = await db.select().from(posts).where(and(eq(posts.organizationId, org.id), eq(posts.channel, "x")));
+    expect(xs.length).toBeGreaterThan(0);
   });
 
   it("counts posts already planned by the marketing cycle", async () => {

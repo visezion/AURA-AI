@@ -126,12 +126,19 @@ export function planSlots(channel: Channel, zoneKey: string | null | undefined, 
   const zone = zoneOf(zoneKey);
   const timing = CHANNEL_TIMING[channel];
   const weekend = timing?.weekend ?? "normal";
-  const middayLocal = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 12));
-  const wd = zone.tz ? localParts(middayLocal, zone.tz).weekday : middayLocal.getUTCDay();
-  const isWeekend = wd === 0 || wd === 6;
   const guideUtc = zone.tz && timing ? timing.localHours.map((h) => localToUtcHour(h, zone.tz!, day)) : worldwideUtc;
-  if (measured?.hourSource === "measured") return { bestUtc: measured.bestHourUtc, guideUtc, weekend, isWeekend, source: "measured", tz: zone.tz };
-  return { bestUtc: guideUtc[0] ?? 9, guideUtc, weekend, isWeekend, source: zone.tz ? "zone" : "worldwide", tz: zone.tz };
+  const bestUtc = measured?.hourSource === "measured" ? measured.bestHourUtc : (guideUtc[0] ?? 9);
+  // The weekend is the audience's local day at the moment the post goes out: east of UTC an early local hour
+  // falls on the previous UTC day, so judging the UTC day would post on a local Saturday and skip a local Monday.
+  const dayStart = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
+  const isWeekend = isLocalWeekend(new Date(dayStart + bestUtc * 3_600_000), zone.tz);
+  return { bestUtc, guideUtc, weekend, isWeekend, source: measured?.hourSource === "measured" ? "measured" : zone.tz ? "zone" : "worldwide", tz: zone.tz };
+}
+
+/** Whether a moment falls on Saturday or Sunday in the time zone (UTC when there is none). */
+export function isLocalWeekend(at: Date, tz: string | null | undefined): boolean {
+  const wd = tz ? localParts(at, tz).weekday : at.getUTCDay();
+  return wd === 0 || wd === 6;
 }
 
 export type EmailKind = "outreach" | "nurture";

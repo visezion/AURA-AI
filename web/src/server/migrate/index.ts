@@ -396,8 +396,15 @@ export async function prepareRestore(passphrase: string, requestedBy: string, op
 
     let files = 0;
     if (names.includes("assets.tar")) {
-      await writeStatus({ ...base, state: "running", message: "Unpacking the generated pictures and videos" });
-      files = await unpackAssets(path.join(dir, "assets.tar"));
+      const unpacking = { ...base, state: "running" as const, message: "Unpacking the generated pictures and videos" };
+      await writeStatus(unpacking);
+      // Keep the status fresh while tar works: a large media library takes longer than the stale limit.
+      const alive = setInterval(() => void writeStatus(unpacking).catch(() => {}), 30_000);
+      try {
+        files = await unpackAssets(path.join(dir, "assets.tar"));
+      } finally {
+        clearInterval(alive);
+      }
       await fs.rm(path.join(dir, "assets.tar"), { force: true });
     }
     const { secretKey, ...info } = m;

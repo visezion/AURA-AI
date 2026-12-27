@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, lte, lt } from "drizzle-orm";
+import { and, asc, eq, isNotNull, lte, lt } from "drizzle-orm";
 import { emailWindow, recipientTz } from "../timing";
 import { z } from "zod";
 import type { Db } from "@/db";
@@ -351,13 +351,15 @@ export async function runFollowUps(db: Db): Promise<{ followUps: number }> {
         eq(organizations.emergencyStop, false),
       ),
     )
-    .limit(50);
+    .orderBy(asc(leads.nextFollowUpAt))
+    .limit(2000);
 
   const groups = new Map<string, typeof due>();
   const now = new Date();
-  for (const row of due) {
-    // Nurture email goes out in daytime for the audience; outside it the follow-up simply waits for a later run.
-    if (!emailWindow(recipientTz(null, row.product.audienceZone), now, "nurture").ok) continue;
+  // Nurture email goes out in daytime for the audience; outside it the follow-up simply waits for a later run.
+  // The window is applied before the batch limit, so leads waiting for night to end elsewhere never block these.
+  const sendable = due.filter((row) => emailWindow(recipientTz(null, row.product.audienceZone), now, "nurture").ok).slice(0, 50);
+  for (const row of sendable) {
     const k = `${row.org.id}:${row.product.id}`;
     groups.set(k, [...(groups.get(k) ?? []), row]);
   }
