@@ -49,20 +49,6 @@ values are never overwritten. `.env` and `secrets/` are git-ignored and mode 600
 **Back up `.env` (or `secrets/`) to a password manager immediately.** Without `AURA_SECRET_KEY` the database backups cannot
 decrypt saved AI keys, connector tokens and 2FA secrets.
 
-## Plain HTTP (private network)
-
-On a machine shared with other web apps, or reached only over a LAN or VPN (for example Tailscale), AURA can serve
-plain HTTP on any free port, without a certificate:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/visezion/AURA-AI/main/install.sh   | sudo bash -s -- --domain 100.91.192.95 --http-port 8180 --https-port 8543 --http-only
-```
-
-`--http-only` is saved in `.env` (`AURA_HTTP_ONLY=true`, Caddy uses `Caddyfile.http`, cookies drop the Secure flag,
-`AURA_PUBLIC_URL` becomes `http://…:8180`) and is kept by later updates. Passwords and sessions then cross the network
-unencrypted, so use it only on a private network or behind a proxy or tunnel that adds HTTPS (Nginx Proxy Manager,
-Cloudflare Tunnel). Re-run with `--https` to switch back.
-
 ## Secrets: `.env` or files
 
 - Default: `AURA_SECRET_KEY` and `POSTGRES_PASSWORD` in `.env`.
