@@ -287,4 +287,12 @@ export const CHANNEL_RULES: Record<string, { maxLength: number; dailyLimit: numb
   tiktok: { maxLength: 2200, dailyLimit: 3 },
   email: { maxLength: 20000, dailyLimit: 1 },
   blog: { maxLength: 40000, dailyLimit: 2 },
+  threads: { maxLength: 500, dailyLimit: 4 },
+  youtube: { maxLength: 5000, dailyLimit: 1 },
+  pinterest: { maxLength: 500, dailyLimit: 3 },
+  // Telegram captions on a photo or video stop at 1,024 characters.
+  telegram: { maxLength: 1000, dailyLimit: 2 },
+  // Only in the owner's own subreddit; one thoughtful post a day at most.
+  reddit: { maxLength: 3000, dailyLimit: 1 },
+  google_business: { maxLength: 1500, dailyLimit: 1 },
 };

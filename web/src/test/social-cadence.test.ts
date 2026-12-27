@@ -120,6 +120,25 @@ describe("socialCadence", () => {
     expect(rows.some((p) => p.body.includes("9,000"))).toBe(false);
   });
 
+  it("posts a product only on its own or a shared account, and refuses video-only channels without a video", async () => {
+    const org = await makeOrg(db, { autonomyLevel: 5, mode: "autonomous" });
+    const a = await makeProduct(db, org.id, { name: "Alpha", url: "", autonomous: true });
+    const b = await makeProduct(db, org.id, { name: "Beta", url: "", autonomous: true });
+    await db.insert(connectors).values([
+      { organizationId: org.id, kind: "mastodon", name: "Beta's Mastodon", status: "operational", config: { productId: b.id } },
+      { organizationId: org.id, kind: "youtube", name: "YT", status: "operational", config: {} },
+    ]);
+    const r = await socialCadence(db, noon, { organizationId: org.id });
+    const rows = await db.select().from(posts).where(eq(posts.organizationId, org.id));
+    const masto = rows.filter((p) => p.channel === "mastodon");
+    expect(masto.length).toBeGreaterThan(0);
+    expect(masto.every((p) => p.productId === b.id)).toBe(true);
+    expect(rows.some((p) => p.productId === a.id && p.channel === "mastodon")).toBe(false);
+    // Rendering is mocked to fail, so YouTube gets nothing rather than a text post.
+    expect(rows.filter((p) => p.channel === "youtube")).toHaveLength(0);
+    expect(r.skipped.join(" ")).toMatch(/youtube: no video|YouTube Shorts needs a video/);
+  });
+
   it("counts posts already planned by the marketing cycle", async () => {
     const { org, product } = await setup();
     await db.insert(posts).values(

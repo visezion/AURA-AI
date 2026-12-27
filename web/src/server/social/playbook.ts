@@ -88,6 +88,54 @@ export const PLATFORM_GUIDE: Partial<Record<Channel, PlatformGuide>> = {
     hashtags: { min: 0, max: 0, style: "none in the text (tags are set separately)" },
     tips: ["A specific, searchable title wins long-term views.", "Answer one question completely."],
   },
+  threads: {
+    name: "Threads",
+    bestHoursUtc: [12, 18],
+    hashtags: { min: 0, max: 1, style: "Threads links one topic tag per post; pick the single most specific one" },
+    tips: ["Conversational, opinionated first lines get replies; replies drive reach on Threads.", "Short paragraphs; no walls of text.", "Ask a real question only when you want answers."],
+  },
+  youtube: {
+    name: "YouTube Shorts",
+    bestHoursUtc: [15, 19],
+    hashtags: { min: 1, max: 3, style: "#Shorts plus one or two topic tags in the description" },
+    tips: [
+      "The first line becomes the video title (under 100 characters): make it a searchable promise, not a slogan.",
+      "The description explains what the viewer learns and where to go next.",
+      "Search drives Shorts discovery: use the words people type, such as the problem and the tool names.",
+    ],
+  },
+  pinterest: {
+    name: "Pinterest",
+    bestHoursUtc: [20, 14],
+    hashtags: { min: 0, max: 0, style: "none: Pinterest ranks by keywords in the title and description" },
+    tips: [
+      "Pinterest is a search engine: the first line is the Pin title, so put the main keyword there.",
+      "Describe what the person will get from clicking, in natural keyword-rich sentences.",
+      "Every Pin links to a page; the link is the point.",
+    ],
+  },
+  telegram: {
+    name: "Telegram",
+    bestHoursUtc: [9, 18],
+    hashtags: { min: 0, max: 2, style: "optional; channels are followed directly, so tags matter little" },
+    tips: ["Subscribers chose to follow: give them news, a tip or an update worth getting a notification for.", "Keep it scannable: one idea, a short list, one link."],
+  },
+  reddit: {
+    name: "Reddit",
+    bestHoursUtc: [13, 16],
+    hashtags: { min: 0, max: 0, style: "none: hashtags look like spam on Reddit" },
+    tips: [
+      "The first line is the post title: plain, specific and honest, never clickbait.",
+      "This is the product's own community: share updates, how-tos and questions for users, and say plainly that you make the product.",
+      "No marketing tone; Reddit readers reward detail and candour.",
+    ],
+  },
+  google_business: {
+    name: "Google Business Profile",
+    bestHoursUtc: [9, 11],
+    hashtags: { min: 0, max: 0, style: "none" },
+    tips: ["Lead with what is new or useful for local customers.", "Keep it under 300 words; the first 100 characters show in search.", "One clear next step (visit, learn more, book)."],
+  },
 };
 
 /** Things AURA never does to gain followers: they break platform rules and get accounts limited or banned. */

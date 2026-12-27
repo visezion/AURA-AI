@@ -85,6 +85,12 @@ export const CHANNEL_NAMES: Record<string, string> = {
   tiktok: "TikTok",
   email: "Email",
   blog: "Blog",
+  threads: "Threads",
+  youtube: "YouTube",
+  pinterest: "Pinterest",
+  telegram: "Telegram",
+  reddit: "Reddit",
+  google_business: "Google Business Profile",
 };
 export function ChannelTag({ channel }: { channel: string }) {
   return (

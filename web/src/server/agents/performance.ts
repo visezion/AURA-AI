@@ -23,10 +23,11 @@ export async function collectMetrics(db: Db): Promise<{ checked: number; updated
   const cache = new Map<string, LoadedConnector["publishing"] | null>();
   const stats = { checked: 0, updated: 0, missing: 0, errors: 0 };
   for (const { post } of rows) {
-    const key = `${post.organizationId}:${post.channel}`;
+    // Read numbers from the account the post went out on; older posts without one use the product's account.
+    const key = post.connectorId ? `c${post.connectorId}` : `${post.organizationId}:${post.productId}:${post.channel}`;
     if (!cache.has(key)) {
-      const row = await channelConnector(db, post.organizationId, post.channel);
-      const loaded = row ? await loadConnector(db, post.organizationId, row.id) : null;
+      const id = post.connectorId ?? (await channelConnector(db, post.organizationId, post.channel, post.productId))?.id;
+      const loaded = id ? await loadConnector(db, post.organizationId, id) : null;
       cache.set(key, loaded?.publishing ?? null);
     }
     const connector = cache.get(key);

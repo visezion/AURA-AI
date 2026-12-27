@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { parseCanonical } from "../publishing/syndicate";
 import type { Db } from "@/db";
 import { actions, emailMessages, leads, organizations, posts, products } from "@/db/schema";
 import { audit } from "../audit";
@@ -12,6 +13,9 @@ import { proposeAction, verifiedFactText } from "./framework";
 import { resolveLocalTrackedLinks } from "../analytics";
 import { errMessage, isPublicBase, publicBase } from "./util";
 
+
+/** Channels that refuse a post without this kind of media. */
+const MEDIA_KIND_REQUIRED: Partial<Record<string, "image" | "video">> = { tiktok: "video", youtube: "video", pinterest: "image" };
 
 /** X charges per post (more with a link); every other supported channel is free. See connector-specs. */
 export function estimatePostCostMicros(channel: string, body: string, config?: Record<string, unknown> | null): number {
@@ -89,7 +93,7 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
       verified = await verifiedFactText(db, org.id, product);
       verifiedCache.set(product.id, verified);
     }
-    const connector = await channelConnector(db, org.id, post.channel);
+    const connector = await channelConnector(db, org.id, post.channel, post.productId);
     const recent = await db
       .select({ body: posts.body })
       .from(posts)
@@ -134,7 +138,7 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
     let policy = evaluatePublish(
       { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop, autonomyLevel: org.autonomyLevel, zeroBudget: org.zeroBudget },
       {
-        text: parsePostMedia(post.body).text,
+        text: parseCanonical(parsePostMedia(post.body).text).text,
         channel: post.channel,
         connectorOperational: !!connector,
         channelSupportsApi: API_CHANNELS.includes(post.channel),
@@ -142,7 +146,10 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
         postsToday: Number(todayRows[0]?.n ?? 0),
         monthlyCapReached: capReached,
         dailyLimit: rules.dailyLimit,
-        unverifiedClaims: extractNumericClaims(parsePostMedia(post.body).text).filter((c) => !verified!.includes(c.toLowerCase())),
+        // A republished article already passed the page fact check (facts, originality, compliance) before it went live.
+        unverifiedClaims: post.topic.startsWith("syndicate:page:")
+          ? []
+          : extractNumericClaims(parsePostMedia(post.body).text).filter((c) => !verified!.includes(c.toLowerCase())),
         maxLength: rules.maxLength,
         estimatedCostMicros: estimatePostCostMicros(post.channel, post.body, connector?.config),
       },
@@ -256,7 +263,7 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
     return { status: "done" };
   }
 
-  const row = await channelConnector(db, post.organizationId, post.channel);
+  const row = await channelConnector(db, post.organizationId, post.channel, post.productId);
   const loaded = row ? await loadConnector(db, post.organizationId, row.id) : null;
   const connector = loaded?.publishing;
   if (!row || !connector) {
@@ -286,7 +293,7 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
 
   // A previous attempt may have succeeded without us seeing the answer: look before publishing again.
   if (post.publishAttempts > 0 && connector.findByIdempotency) {
-    const found = await connector.findByIdempotency(parsePostMedia(post.body).text);
+    const found = await connector.findByIdempotency(parseCanonical(parsePostMedia(post.body).text).text);
     if (found) return record(found, true);
   }
   await db
@@ -295,15 +302,17 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
     .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
   try {
     // Media comes from Creative Studio storage, referenced by [[image:<id>]] / [[video:<id>]] in the text or payload.assetId.
-    // TikTok is video-only and cannot post without it; every other channel posts text-only when the media cannot be used.
+    // TikTok and YouTube need a video, Pinterest a picture and Instagram either: they cannot post without it. Every
+    // other channel posts text-only when the media cannot be used.
     const parsed = parsePostMedia(post.body);
-    const text = parsed.text;
+    const { text, canonicalUrl } = parseCanonical(parsed.text);
     let media: PublishMedia | undefined;
     let mediaNote: string | undefined;
     const payloadAsset = Number((action.payload as { assetId?: unknown }).assetId);
     const assetId = Number.isInteger(payloadAsset) && payloadAsset > 0 ? payloadAsset : parsed.assetId;
     if (assetId) {
-      if (post.channel === "tiktok") media = await loadPostMedia(db, post.organizationId, assetId, "video");
+      const only = MEDIA_KIND_REQUIRED[post.channel];
+      if (only || post.channel === "instagram") media = await loadPostMedia(db, post.organizationId, assetId, only);
       else {
         try {
           media = await loadPostMedia(db, post.organizationId, assetId);
@@ -312,7 +321,7 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
         }
       }
     }
-    const result = await connector.publish({ text, idempotencyKey: `aura-post-${post.id}`, media }, signal);
+    const result = await connector.publish({ text, idempotencyKey: `aura-post-${post.id}`, media, ...(canonicalUrl ? { canonicalUrl } : {}) }, signal);
     const note = result.mediaNote ?? mediaNote;
     return await record(result, false, note);
   } catch (err) {
@@ -373,7 +382,7 @@ async function executeEmail(db: Db, action: ActionRow): Promise<{ status: string
     return { status: "blocked" };
   }
 
-  const row = await channelConnector(db, action.organizationId, "email");
+  const row = await channelConnector(db, action.organizationId, "email", lead.productId);
   const loaded = row ? await loadConnector(db, action.organizationId, row.id) : null;
   if (!loaded?.smtp) {
     await setAction(db, action.id, { status: "manual", error: "No working email connection." });

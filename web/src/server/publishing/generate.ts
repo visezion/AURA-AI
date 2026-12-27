@@ -68,6 +68,29 @@ export async function pickTargets(db: Db, organizationId: number, productId: num
     });
   } else if (questions.length) skipped.push(`${questions.length} question(s) — a FAQ page needs at least 4`);
 
+  // Questions people asked in public communities (found by the community agent): each becomes an article that
+  // answers it, so people with the same question find the answer in search. AURA never replies in the threads.
+  const asked = await db
+    .select()
+    .from(findings)
+    .where(and(eq(findings.organizationId, organizationId), eq(findings.productId, productId), eq(findings.category, "community"), ne(findings.status, "dismissed")))
+    .orderBy(desc(findings.createdAt))
+    .limit(20);
+  const seenQ = new Set<string>();
+  for (const f of asked) {
+    const q = (f.quote || f.title.replace(/^Reply opportunity:\s*/i, "")).replace(/\s+/g, " ").trim().slice(0, 200);
+    if (q.length < 12 || isCovered(q) || seenQ.has(norm(q))) continue;
+    seenQ.add(norm(q));
+    out.push({
+      kind: HOW_TO.test(q) ? "tutorial" : "article",
+      keyword: q,
+      segment: "",
+      priority: 60 + Math.round(f.confidence / 10),
+      sources: [{ type: "finding", id: f.id, url: f.sourceUrl || undefined }],
+      angle: `A real person asked this in public: "${q}". Write the article that answers it completely, for everyone with the same question. Mention ${productName} only where the facts show it helps.`,
+    });
+  }
+
   const alts = await db
     .select()
     .from(findings)

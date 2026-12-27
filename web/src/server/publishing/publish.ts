@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { syndicatePage } from "./syndicate";
 import type { Db } from "@/db";
 import { connectors, organizations, pages, products, type Connector, type Page, type PublishTarget } from "@/db/schema";
 import { addDays, publicBase } from "../agents/util";
@@ -184,6 +185,8 @@ export async function publishPage(db: Db, organizationId: number, pageId: number
     .set({ status: "published", publishedAt: page.publishedAt ?? now, publishedUrl: url, externalId, connectorId, jsonLd, freshUntil: addDays(now, FRESH_DAYS), lastCheckedAt: now, updatedAt: now })
     .where(and(eq(pages.id, page.id), eq(pages.organizationId, organizationId)));
   await refreshInternalLinks(db, organizationId, page.productId);
+  // Republish the article on the product's blog network (DEV, Hashnode, WordPress) so searchers find it there too.
+  await syndicatePage(db, organizationId, page, url, now).catch(() => null);
   await recordDecision(db, {
     organizationId,
     productId: page.productId,

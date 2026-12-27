@@ -236,7 +236,7 @@ describe("connector status", () => {
     expect(m.get("mastodon")).toBe("live");
     expect(m.get("bluesky")).toBe("tested");
     expect(m.get("linkedin")).toBe("awaiting configuration");
-    expect(m.get("instagram")).toBe("draft only");
+    expect(m.get("instagram")).toBe("awaiting configuration"); // Instagram is supported now (Reels from storage)
     expect(emailMessages).toBeDefined();
   });
 });

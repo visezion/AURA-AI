@@ -2,7 +2,7 @@ import { resolveTxt } from "node:dns/promises";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { connectors, type Organization } from "@/db/schema";
-import { channelConnector } from "../connectors/registry";
+import { channelConnector, connectorProductId } from "../connectors/registry";
 import { isPublicBase, publicBase } from "../agents/util";
 import { OUTREACH_CHECKLIST, dailyLimitOf, settingsOf } from "./settings";
 
@@ -57,12 +57,16 @@ const short = (s: string) => (s.length > 120 ? `${s.slice(0, 117)}...` : s);
  * Whether live outreach may run. Everything must pass: the owner's identity, postal address and legal
  * confirmations, an operational SMTP connector, a public AURA_PUBLIC_URL, and SPF/DKIM/DMARC for the sending domain (checked live).
  */
-export async function computeReadiness(db: Db, org: Pick<Organization, "id" | "outreach">): Promise<Readiness> {
+export async function computeReadiness(db: Db, org: Pick<Organization, "id" | "outreach">, productId?: number | null): Promise<Readiness> {
   const s = settingsOf(org);
   const checks: ReadinessCheck[] = [];
   const add = (key: string, label: string, ok: boolean, detail: string, fix: string, required = true) => checks.push({ key, label, ok, detail, fix, required });
 
-  add("sender_name", "Sender name", !!s.senderName?.trim(), s.senderName?.trim() ?? "not set", "Enter the name recipients will see (your name or company).");
+  // Each product can have its own mailbox (Settings > Connections, "Used for"), so its emails show its own domain.
+  const smtp = await channelConnector(db, org.id, "email", productId);
+  const ownSender = !!smtp && connectorProductId(smtp) !== null;
+  const senderName = (ownSender ? String(smtp.config.fromName ?? "").trim() : "") || s.senderName?.trim() || "";
+  add("sender_name", "Sender name", !!senderName, senderName || "not set", "Enter the name recipients will see (your name or company), or a From name on the product's mailbox.");
   add("postal_address", "Physical postal address", (s.postalAddress ?? "").trim().length >= 10, s.postalAddress?.trim() || "not set", "Add your physical postal address. CAN-SPAM requires it in every commercial email.");
   const confirmed = new Set(s.checklist ?? []);
   const missing = OUTREACH_CHECKLIST.filter((c) => !confirmed.has(c.key));
@@ -78,8 +82,13 @@ export async function computeReadiness(db: Db, org: Pick<Organization, "id" | "o
   const limit = dailyLimitOf(s);
   add("daily_limit", "Daily limit", true, `${limit} per day`, "", true);
 
-  const smtp = await channelConnector(db, org.id, "email");
-  add("smtp", "Operational SMTP connector", !!smtp, smtp ? `${smtp.name} (${String(smtp.config.fromAddress ?? "no sender address")})` : "none operational", "Connect an SMTP server in Settings > Connectors and run its health check.");
+  add(
+    "smtp",
+    ownSender ? "Product mailbox (SMTP)" : "Operational SMTP connector",
+    !!smtp,
+    smtp ? `${smtp.name} (${String(smtp.config.fromAddress ?? "no sender address")})` : "none operational",
+    "Connect an SMTP mailbox in Settings > Connections (choose the product under “Used for” to send from its own domain) and run its health check.",
+  );
   add("public_url", "Public AURA_PUBLIC_URL", isPublicBase(), publicBase(), "Set AURA_PUBLIC_URL to the public https address of AURA so unsubscribe links work for recipients.");
 
   const from = String(smtp?.config.fromAddress ?? "");
@@ -89,13 +98,14 @@ export async function computeReadiness(db: Db, org: Pick<Organization, "id" | "o
       add(k, l, false, "no sending domain", "Set a sender address (fromAddress) on the SMTP connector.");
     }
   } else {
-    const [spf, dkim, dmarc] = await Promise.all([checkSpf(domain), checkDkim(domain, s.dkimSelector?.trim() || undefined), checkDmarc(domain)]);
+    const selector = String(smtp?.config.dkimSelector ?? "").trim() || s.dkimSelector?.trim() || undefined;
+    const [spf, dkim, dmarc] = await Promise.all([checkSpf(domain), checkDkim(domain, selector), checkDmarc(domain)]);
     add("spf", `SPF record (${domain})`, spf.ok, spf.record ? short(spf.record) : "no v=spf1 TXT record", `Publish a TXT record on ${domain} starting with "v=spf1" that authorises your mail server.`);
     add(
       "dkim",
       `DKIM record (${domain})`,
       dkim.ok,
-      dkim.ok ? `${dkim.selector}._domainkey: ${short(dkim.record)}` : `none found for ${s.dkimSelector?.trim() ? s.dkimSelector.trim() : DKIM_SELECTORS.join(", ")}`,
+      dkim.ok ? `${dkim.selector}._domainkey: ${short(dkim.record)}` : `none found for ${selector ?? DKIM_SELECTORS.join(", ")}`,
       "Enable DKIM signing at your mail provider and publish its key. If your selector is unusual, enter it in the settings.",
     );
     add("dmarc", `DMARC record (${domain})`, dmarc.ok, dmarc.record ? short(dmarc.record) : `no DMARC TXT record at _dmarc.${domain}`, `Publish a TXT record at _dmarc.${domain}, for example "v=DMARC1; p=none; rua=mailto:you@${domain}".`);

@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { assets, type Asset } from "@/db/schema";
-import { assetFilePath } from "@/server/creative/storage";
+import { assetFilePath, publicUrl } from "@/server/creative/storage";
+import { isPublicBase, publicBase } from "@/server/agents/util";
 import { ConnectorError, type PublishMedia } from "./types";
 
 const MARKER = /\[\[\s*(?:video|image|asset)\s*:\s*(\d{1,10})\s*\]\]/i;
@@ -54,6 +55,7 @@ export async function loadPostMedia(db: Db, organizationId: number, assetId: num
     width: a.width,
     height: a.height,
     durationMs: a.durationMs,
+    ...(isPublicBase() ? { publicUrl: `${publicBase()}${publicUrl(a)}` } : {}),
     async read(start, end) {
       const h = await fs.open(file, "r");
       try {

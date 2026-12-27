@@ -148,7 +148,7 @@ async function queueEmail(
     .onConflictDoNothing({ target: emailMessages.idempotencyKey })
     .returning({ id: emailMessages.id });
   if (!email) return "exists";
-  const connector = await channelConnector(db, org.id, "email");
+  const connector = await channelConnector(db, org.id, "email", product.id);
   const policy = evaluateEmail(
     { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop, autonomyLevel: org.autonomyLevel, zeroBudget: org.zeroBudget },
     {

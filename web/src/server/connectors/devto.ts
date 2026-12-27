@@ -45,7 +45,9 @@ export function createDevtoConnector(opts: { apiKey: string; tags?: string; cano
       const { title, body } = input.title ? { title: input.title, body: input.text } : splitTitle(input.text, "Update");
       const article: Record<string, unknown> = { title, body_markdown: body, published: true };
       if (tags) article.tags = tags;
-      if (opts.canonicalBase) article.canonical_url = opts.canonicalBase;
+      // The article's own original address wins; the configured site is only a fallback.
+      if (input.canonicalUrl) article.canonical_url = input.canonicalUrl;
+      else if (opts.canonicalBase) article.canonical_url = opts.canonicalBase;
       const res = await connectorFetch(SERVICE, `${API}/articles`, {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },

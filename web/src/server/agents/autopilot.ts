@@ -65,8 +65,8 @@ export const AUTOPILOT_DECISIONS = [
 
 /** Never automated, at any level. */
 export const ALWAYS_A_PERSON = [
-  "Posting replies in communities (platform rules forbid automated promotion)",
-  "Submitting directory listings and creating accounts",
+  "Replying in other people's communities: platform rules forbid automated promotion, so AURA answers the questions it finds in its own articles instead",
+  "Directory listings and creating accounts on other sites (AURA does not do these; it publishes on connected accounts only)",
   "Connecting accounts (OAuth sign-ins) and entering credentials",
   "Anything that costs money: purchases, paid promotion, paid channels in zero-budget mode",
   "Changing the autonomy level, zero-budget mode or emergency stop",
@@ -346,7 +346,7 @@ async function createCampaignFromStrategy(c: Ctx): Promise<number> {
   const usable: string[] = [];
   for (const ch of strategy.channels.map((x) => x.channel)) {
     if (usable.includes(ch) || !(ch in CHANNEL_KINDS) || ch === "email") continue;
-    if (await channelConnector(db, org.id, ch as Channel)) usable.push(ch);
+    if (await channelConnector(db, org.id, ch as Channel, productId)) usable.push(ch);
   }
   const inputs = { strategyId: strategy.id, requestedChannels: strategy.channels.map((x) => x.channel), usableChannels: usable };
   if (usable.length === 0) {

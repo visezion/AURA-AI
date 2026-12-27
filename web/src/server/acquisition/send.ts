@@ -6,7 +6,7 @@ import { businesses, organizations, outreachMessages, products, type Connector, 
 import { audit } from "../audit";
 import { authorize } from "../autonomy/authorize";
 import { recordDecision } from "../autonomy/decisions";
-import { channelConnector } from "../connectors/registry";
+import { channelConnector, connectorProductId } from "../connectors/registry";
 import { decryptSecret } from "../crypto";
 import { hostOf, normalizeCountry } from "./contacts";
 import { recipientTz } from "../timing";
@@ -34,7 +34,7 @@ export type SendDeps = {
   /** Test seam: build the mail transport (default: nodemailer from the SMTP connector). */
   makeTransport?: (row: Connector) => MailTransport;
   /** Test seam: readiness (default: live checks). */
-  readiness?: (db: Db, org: Organization) => Promise<Readiness>;
+  readiness?: (db: Db, org: Organization, productId?: number | null) => Promise<Readiness>;
 };
 
 export type SendSummary = { organizations: number; sent: number; waitingForApproval: number; blocked: number; deferred: number; failed: number; notes: string[] };
@@ -132,18 +132,25 @@ export async function sendDueOutreach(db: Db, deps: SendDeps = {}): Promise<Send
   const orgs = (await db.select().from(organizations)).filter((o) => settingsOf(o).enabled === true && (!deps.organizationId || o.id === deps.organizationId));
   for (const org of orgs) {
     sum.organizations++;
-    const readiness = await (deps.readiness ?? computeReadiness)(db, org);
-    if (!readiness.ready) {
-      sum.notes.push(`${org.name}: not ready (${readiness.blockers[0] ?? "unknown"})`);
-      continue;
-    }
-    const connector = await channelConnector(db, org.id, "email");
-    if (!connector) {
-      sum.notes.push(`${org.name}: no operational SMTP connector`);
-      continue;
-    }
-    const transport = (deps.makeTransport ?? smtpTransport)(connector);
     const s = settingsOf(org);
+    // Each product sends from its own mailbox when it has one, so the recipient sees that product's domain.
+    type Sender = { readiness: Readiness; connector: Connector; transport: MailTransport; fromName: string };
+    const senders = new Map<number, Sender | null>();
+    const senderFor = async (productId: number): Promise<Sender | null> => {
+      if (senders.has(productId)) return senders.get(productId)!;
+      let sender: Sender | null = null;
+      const readiness = await (deps.readiness ?? computeReadiness)(db, org, productId);
+      const connector = readiness.ready ? await channelConnector(db, org.id, "email", productId) : null;
+      if (!readiness.ready) sum.notes.push(`${org.name} (product ${productId}): not ready (${readiness.blockers[0] ?? "unknown"})`);
+      else if (!connector) sum.notes.push(`${org.name} (product ${productId}): no operational SMTP connector`);
+      else {
+        const own = connectorProductId(connector) !== null;
+        const fromName = (own ? String(connector.config.fromName ?? "").trim() : "") || (s.senderName ?? "").trim();
+        sender = { readiness, connector, transport: (deps.makeTransport ?? smtpTransport)(connector), fromName };
+      }
+      senders.set(productId, sender);
+      return sender;
+    };
     const pending = await db
       .select()
       .from(outreachMessages)
@@ -152,6 +159,9 @@ export async function sendDueOutreach(db: Db, deps: SendDeps = {}): Promise<Send
       .limit(100);
     for (const m of pending) {
       if (m.scheduledAt && m.scheduledAt > now) continue;
+      const sender = await senderFor(m.productId);
+      if (!sender) continue;
+      const { readiness, connector, transport } = sender;
       const ev = evaluateOutreach(await gatherFacts(db, org, m, readiness, now), now);
       if (ev.pause) {
         await pauseOutreach(db, org, ev.reasons.find((r) => r.startsWith("Bounce rate")) ?? "Bounce rate above 5%.");
@@ -192,7 +202,7 @@ export async function sendDueOutreach(db: Db, deps: SendDeps = {}): Promise<Send
       const messageId = `<${crypto.randomUUID()}@${fromAddress.split("@")[1] ?? "localhost"}>`;
       try {
         await transport.sendMail({
-          from: { name: s.senderName!.trim(), address: fromAddress },
+          from: { name: sender.fromName, address: fromAddress },
           to: m.toAddress,
           subject: m.subject,
           text: m.body,

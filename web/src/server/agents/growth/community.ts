@@ -152,7 +152,7 @@ export async function runCommunityScout(db: Db, input: IntelInput): Promise<Inte
         category: "community",
         claimType: "inference",
         title: `Reply opportunity: ${clipText(e.title, 200)}`,
-        detail: `Why it fits: ${j.reason}\n\nEtiquette: ${etiquette}\n\nA person must read the discussion and post this reply themselves. AURA never posts it.`,
+        detail: `Why it fits: ${j.reason}\n\nEtiquette: ${etiquette}\n\nAURA never replies in other people's communities. It answers this question in its own article (the content engine picks it up) and publishes that on the connected blog networks.`,
         quote: question,
         evidence: [e],
         confidence: j.relevance,
@@ -164,7 +164,7 @@ export async function runCommunityScout(db: Db, input: IntelInput): Promise<Inte
       created++;
     }
     return {
-      summary: `${created} reply suggestion${created === 1 ? "" : "s"} from ${fresh.length} recent discussions${rejected ? ` (${rejected} drafts rejected: no disclosure, too long or product named twice)` : ""}. Nothing is posted automatically.`,
+      summary: `${created} question${created === 1 ? "" : "s"} worth answering from ${fresh.length} recent discussions${rejected ? ` (${rejected} drafts rejected: no disclosure, too long or product named twice)` : ""}. AURA answers them in its own articles; it never replies in the threads.`,
       created,
       usedAi: true,
       costMicros: ai.costMicros,

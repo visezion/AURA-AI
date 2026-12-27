@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { ConfirmButton, SubmitButton } from "@/components/client";
 import { Card, CardTitle, Empty, PageHeader, btnDanger, btnGhost, formatDateTime } from "@/components/ui";
 import { getDb } from "@/db";
-import { connectors } from "@/db/schema";
+import { connectors, products } from "@/db/schema";
 import { requireSession } from "@/server/auth";
 import { CONNECTOR_SPECS, FORM_KINDS } from "@/lib/connector-specs";
 import { CONNECTOR_CATALOG } from "@/server/connectors/registry";
@@ -29,6 +29,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const db = await getDb();
   const rows = await db.select().from(connectors).where(eq(connectors.organizationId, s.organization.id)).orderBy(asc(connectors.id));
+  const productList = await db.select({ id: products.id, name: products.name }).from(products).where(eq(products.organizationId, s.organization.id)).orderBy(asc(products.name));
   const [matrix, real] = await Promise.all([connectorMatrix(db, s.organization.id), lastRealSuccessByChannel(db, s.organization.id)]);
   const matrixOf = new Map(matrix.map((m) => [m.channel, m]));
   const h = await headers();
@@ -135,7 +136,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                   {spec.costNote && <span className="ml-2 text-xs font-normal text-amber-700 dark:text-amber-300">{spec.costNote}</span>}
                 </summary>
                 <div className="mt-4">
-                  <SpecForm spec={spec} steps={stepsFor(kind)} action={connectSpec.bind(null, kind)} />
+                  <SpecForm spec={spec} steps={stepsFor(kind)} action={connectSpec.bind(null, kind)} products={productList} />
                 </div>
               </details>
             </Card>
@@ -143,11 +144,11 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         })}
         <Card>
           <CardTitle>Connect Mastodon</CardTitle>
-          <MastodonForm />
+          <MastodonForm products={productList} />
         </Card>
         <Card>
           <CardTitle>Connect email (SMTP)</CardTitle>
-          <SmtpForm />
+          <SmtpForm products={productList} />
         </Card>
       </div>
     </>

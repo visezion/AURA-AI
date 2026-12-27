@@ -369,7 +369,7 @@ async function BusinessesTab({ orgId, productId, canAct }: { orgId: number; prod
 
 async function OutreachTab({ org, productId, canAct, isOwner }: { org: Awaited<ReturnType<typeof requireSession>>["organization"]; productId: number; canAct: boolean; isOwner: boolean }) {
   const db = await getDb();
-  const readiness = await computeReadiness(db, org);
+  const readiness = await computeReadiness(db, org, productId);
   const st = settingsOf(org);
   const msgs = await db
     .select({ m: outreachMessages, name: businesses.name })

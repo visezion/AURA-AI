@@ -21,6 +21,12 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
   facebook: "Facebook",
   email: "Email",
   blog: "Blog",
+  threads: "Threads",
+  youtube: "YouTube",
+  pinterest: "Pinterest",
+  telegram: "Telegram",
+  reddit: "Reddit",
+  google_business: "Google Business Profile",
 };
 
 export const CHANNEL_LIMITS: Record<Channel, number> = {
@@ -33,6 +39,12 @@ export const CHANNEL_LIMITS: Record<Channel, number> = {
   facebook: 5000,
   email: 5000,
   blog: 20000,
+  threads: 500,
+  youtube: 5000,
+  pinterest: 500,
+  telegram: 1000,
+  reddit: 3000,
+  google_business: 1500,
 };
 
 export type Generated = { body: string; source: "ai" | "template" };
@@ -119,5 +131,15 @@ ${hashtags(product)}`.trim(), CHANNEL_LIMITS.tiktok);
         "## Getting started",
         product.url ? `Start at ${product.url}.` : "How to try it.",
       ].join("\n");
+    case "threads":
+    case "telegram":
+      return clamp(`${hook}${angle === "question" ? ` ${name} is our answer.` : ""}${link}`, CHANNEL_LIMITS[channel]);
+    case "youtube":
+    case "pinterest":
+    case "reddit":
+      // The first line is the title on these platforms; the rest is the description.
+      return clamp([tagline, "", desc, product.url ? `\n${product.url}` : ""].join("\n").trim(), CHANNEL_LIMITS[channel]);
+    case "google_business":
+      return clamp([hook, "", desc, product.url ? `\nLearn more: ${product.url}` : ""].join("\n").trim(), CHANNEL_LIMITS.google_business);
   }
 }

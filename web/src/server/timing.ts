@@ -107,6 +107,12 @@ export const CHANNEL_TIMING: Partial<Record<Channel, ChannelTiming>> = {
   bluesky: { localHours: [9, 13, 18], weekend: "normal", note: "morning, lunchtime and early evening" },
   mastodon: { localHours: [10, 14, 19], weekend: "normal", note: "late morning, afternoon and early evening" },
   blog: { localHours: [9], weekend: "skip", note: "weekday mornings, so the article is fresh for the working day" },
+  threads: { localHours: [8, 12, 19], weekend: "normal", note: "morning commute, lunchtime and evening" },
+  youtube: { localHours: [15, 18, 20], weekend: "normal", note: "afternoon upload so the video is picked up for the evening peak" },
+  pinterest: { localHours: [20, 14, 21], weekend: "normal", note: "evenings and weekends, when people plan and browse" },
+  telegram: { localHours: [9, 13, 19], weekend: "light", note: "morning, lunchtime and early evening" },
+  reddit: { localHours: [8, 12, 17], weekend: "light", note: "weekday mornings, when posts collect votes before the day peaks" },
+  google_business: { localHours: [9, 11], weekend: "skip", note: "weekday mornings, when people search for local businesses" },
 };
 
 export type SlotPlan = { bestUtc: number; guideUtc: number[]; weekend: WeekendRule; isWeekend: boolean; source: "measured" | "zone" | "worldwide"; tz: string | null };

@@ -8,8 +8,11 @@ import { brandSignature, generateImage } from "./index";
 import { loadBrandKit } from "./kit";
 import { ensureSiteBrand } from "./site-brand";
 
-/** Channels whose posts get a picture automatically (Instagram and TikTok already require media and are handled by people). */
-export const VISUAL_CHANNELS: readonly string[] = ["mastodon", "bluesky", "linkedin", "facebook"];
+/**
+ * Channels whose posts get a picture automatically. Threads and Google Business Profile fetch it by URL and fall back
+ * to text without a public address; Instagram gets videos (pictures only with a public address, see the cadence).
+ */
+export const VISUAL_CHANNELS: readonly string[] = ["mastodon", "bluesky", "linkedin", "facebook", "pinterest", "threads", "telegram", "google_business"];
 
 const IMAGE_MIME = new Set(["image/png", "image/jpeg"]);
 const KIND_RANK: Record<string, number> = { og_image: 0, brand_image: 1, infographic: 2, diagram: 3, screenshot: 4, banner: 5 };

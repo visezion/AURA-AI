@@ -469,6 +469,41 @@ describe("sendDueOutreach", () => {
     expect((await db.select().from(outreachMessages).where(eq(outreachMessages.id, msg.id)))[0]!.status).toBe("blocked");
   });
 
+  it("each product sends from its own mailbox when it has one; others use the shared one, never another product's", async () => {
+    const { org, product } = await setup({ level: 5, allowPolicy: true });
+    const own = await makeProduct(db, org.id, { name: "MailBridge", audience: "IT teams", url: "https://mailbridge.example" });
+    await db.insert(connectors).values({
+      organizationId: org.id,
+      kind: "smtp",
+      name: "SMTP · MailBridge",
+      status: "operational",
+      config: { host: "smtp.mailbridge.example", port: 587, fromAddress: "hello@mailbridge.example", fromName: "MailBridge", productId: own.id },
+    });
+    const third = await makeProduct(db, org.id, { name: "Other", audience: "x" });
+    const a = await makeMessage(org, product.id, (await makeBusiness(org.id, product.id)).id);
+    const m2 = await makeMessage(org, own.id, (await makeBusiness(org.id, own.id)).id);
+    const m3 = await makeMessage(org, third.id, (await makeBusiness(org.id, third.id)).id);
+    const made: string[] = [];
+    const t = fakeTransport();
+    const seen: { productId?: number | null }[] = [];
+    const r = await sendDueOutreach(db, {
+      now: BIZ,
+      organizationId: org.id,
+      makeTransport: (row) => (made.push(String(row.config.host)), t.make()),
+      readiness: async (_db, _org, productId) => (seen.push({ productId }), { ready: true, checks: [], senderDomain: "", blockers: [] }),
+    });
+    expect(r.sent).toBe(3);
+    const byTo = new Map(t.sent.map((x) => [x.to, x]));
+    expect(byTo.get(m2.toAddress)!.from).toEqual({ name: "MailBridge", address: "hello@mailbridge.example" });
+    expect(byTo.get(m2.toAddress)!.messageId).toMatch(/@mailbridge\.example>$/);
+    // Products without their own mailbox use the shared one with the organisation's sender name.
+    expect(byTo.get(a.toAddress)!.from).toEqual({ name: "Ada Sender", address: "ada@send.example.org" });
+    expect(byTo.get(m3.toAddress)!.from.address).toBe("ada@send.example.org");
+    // Readiness is checked per product, and one transport is built per product.
+    expect(seen.map((x) => x.productId).sort()).toEqual([product.id, own.id, third.id].sort());
+    expect(made.filter((h) => h === "smtp.mailbridge.example")).toHaveLength(1);
+  });
+
   it("auto-pauses outreach when the bounce rate is above 5%", async () => {
     const { org, product } = await setup({ level: 5, allowPolicy: true });
     const old = await makeBusiness(org.id, product.id, { status: "contacted" });

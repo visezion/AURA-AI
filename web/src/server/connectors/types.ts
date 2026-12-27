@@ -9,6 +9,11 @@ export type PublishMedia = {
   width?: number | null;
   height?: number | null;
   durationMs?: number | null;
+  /**
+   * Address where the internet can fetch this file (AURA's /media route), set only when AURA_PUBLIC_URL is a public
+   * address. Instagram images, Threads and Google Business Profile can only attach media by URL.
+   */
+  publicUrl?: string;
   /** Bytes [start, end) of the file. */
   read(start: number, end: number): Promise<Uint8Array>;
 };
@@ -21,6 +26,8 @@ export type PublishInput = {
   title?: string;
   /** Image or video to attach. Visual channels fall back to text-only when its upload fails (see PublishResult.mediaNote). */
   media?: PublishMedia;
+  /** The original address of an article that is republished elsewhere (blogs set it as the canonical link). */
+  canonicalUrl?: string;
 };
 export type PublishResult = {
   externalId: string;

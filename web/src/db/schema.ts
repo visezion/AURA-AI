@@ -20,7 +20,7 @@ import {
 /* Constants shared by the schema, services and UI                      */
 /* ------------------------------------------------------------------ */
 
-export const CHANNELS = ["x", "linkedin", "instagram", "facebook", "mastodon", "bluesky", "tiktok", "email", "blog"] as const;
+export const CHANNELS = ["x", "linkedin", "instagram", "facebook", "mastodon", "bluesky", "tiktok", "email", "blog", "threads", "youtube", "pinterest", "telegram", "reddit", "google_business"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 export const POST_STATUSES = [
@@ -101,7 +101,7 @@ export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number];
 export const KNOWLEDGE_STATUSES = ["verified", "assumption", "recommendation", "unknown"] as const;
 export type KnowledgeStatus = (typeof KNOWLEDGE_STATUSES)[number];
 
-export const CONNECTOR_KINDS = ["mastodon", "smtp", "bluesky", "linkedin", "facebook", "x", "tiktok", "devto", "wordpress", "github", "webhook", "imap", "search_console", "manual"] as const;
+export const CONNECTOR_KINDS = ["mastodon", "smtp", "bluesky", "linkedin", "facebook", "x", "tiktok", "devto", "wordpress", "github", "webhook", "imap", "search_console", "manual", "instagram", "threads", "youtube", "pinterest", "telegram", "hashnode", "reddit", "google_business"] as const;
 export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });

@@ -104,7 +104,7 @@ export async function runOutreachPlanner(db: Db, input: IntelInput): Promise<Int
       const researchLine = researched ? `${researched} organisation(s) researched${newlyQualified ? `, ${newlyQualified} newly qualified` : ""}` : "";
 
       // 2. Proposals and follow-ups, only when outreach is ready.
-      const readiness = await computeReadiness(db, org);
+      const readiness = await computeReadiness(db, org, product.id);
       if (!readiness.ready) {
         const summary = `Outreach is off: ${readiness.blockers.slice(0, 3).join(" | ")}${researchLine ? ` (meanwhile ${researchLine})` : ""}`;
         return { summary, status: "blocked", usedAi, costMicros: cost, value: { summary, created: 0, usedAi, costMicros: cost, blocked: summary } };

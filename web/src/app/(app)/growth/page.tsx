@@ -63,7 +63,7 @@ export default async function GrowthPage({ searchParams }: { searchParams: Promi
   const requested = parseId(sp.product);
   const product = productList.find((p) => p.id === requested) ?? productList[0];
 
-  const header = <PageHeader title="Growth Lab - Organic" subtitle="Zero-budget growth: keywords, directory listings and community questions. Everything here comes from public sources and is posted or submitted by a person, never by Aura." />;
+  const header = <PageHeader title="Growth Lab - Organic" subtitle="Zero-budget growth: keywords, the questions people ask in public, and directories. Aura turns keywords and questions into articles it publishes on your own site and connected blogs; it never posts in other people's communities." />;
   if (!product) {
     return (
       <>
@@ -191,8 +191,8 @@ async function DirectoriesTab({ orgId, productId, canEdit }: { orgId: number; pr
   return (
     <Card>
       <CardTitle action={canEdit ? <RunButton productId={productId} task="directories" label="Find directories" /> : undefined}>Directories and lists</CardTitle>
-      <Callout tone="teal" title="You submit, Aura prepares">
-        Aura prepares listing copy from your product facts only. You submit it yourself on each site; Aura never submits or creates accounts. Costs are as published on each site, check before paying anything.
+      <Callout tone="teal" title="Reference only: Aura does not submit these">
+        Directory sites need an account and a person, and most forbid automated submissions, so Aura does not use them. The listing copy below is ready if you ever choose to submit one; Aura&apos;s own growth runs through connected accounts and articles. Costs are as published on each site.
       </Callout>
       <div className="mt-4 space-y-4">
         {rows.length === 0 && <Empty>No targets yet. Run the directory search.</Empty>}
@@ -256,8 +256,8 @@ async function CommunityTab({ orgId, productId, canEdit }: { orgId: number; prod
   return (
     <Card>
       <CardTitle action={canEdit ? <RunButton productId={productId} task="community" label="Find questions" /> : undefined}>Community questions</CardTitle>
-      <Callout tone="amber" title="A person posts these, never Aura">
-        These are real, recent public questions your product may genuinely answer. Read the discussion and the community rules, edit the draft in your own words, and post it yourself only if it helps. Do not post the same reply in many places.
+      <Callout tone="teal" title="Aura answers these in its own articles">
+        These are real, recent public questions your product may genuinely answer. Aura never replies in other people&apos;s communities (their rules forbid automated promotion). Instead the content engine writes an article answering each question, verifies it and publishes it on your site and connected blogs (DEV, Hashnode, WordPress), so people with the same question find it in search. Dismiss a question to leave it out.
       </Callout>
       <div className="mt-4 space-y-4">
         {rows.length === 0 && <Empty>No suggestions yet. Run the search to look for recent questions.</Empty>}
@@ -270,7 +270,7 @@ async function CommunityTab({ orgId, productId, canEdit }: { orgId: number; prod
             {f.quote && <blockquote className="mt-2 border-l-4 border-stone-300 pl-3 text-sm italic dark:border-stone-700">{f.quote}</blockquote>}
             <div className="mt-3 rounded-lg bg-stone-50 p-3 dark:bg-stone-950/50">
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">Draft reply (you post it)</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">Suggested answer</span>
                 <CopyButton text={f.recommendedAction} className={btnSecondary} />
               </div>
               <p className="whitespace-pre-wrap text-sm">{f.recommendedAction}</p>
@@ -282,7 +282,6 @@ async function CommunityTab({ orgId, productId, canEdit }: { orgId: number; prod
                   Open discussion <ExternalLink className="size-4" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
                 </a>
               )}
-              {canEdit && <StatusButton action={setCommunityStatus} id={f.id} status="accepted" label="I posted it - done" />}
               {canEdit && <StatusButton action={setCommunityStatus} id={f.id} status="dismissed" label="Dismiss" />}
             </div>
           </article>

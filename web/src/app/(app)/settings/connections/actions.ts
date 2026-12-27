@@ -12,7 +12,7 @@ import { OAUTH_COOKIE, authorizeUrl, newPending, redirectUriFor, type OAuthKind 
 type FormKind = (typeof FORM_KINDS)[number];
 import { z } from "zod";
 import { getDb } from "@/db";
-import { connectors } from "@/db/schema";
+import { connectors, products } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { requireSession } from "@/server/auth";
 import type { SessionContext } from "@/server/auth-core";
@@ -24,6 +24,19 @@ const refresh = () => revalidatePath("/settings/connections");
 const str = (max: number) => z.string().trim().max(max);
 
 export type ConnectState = { ok: boolean; message: string } | null;
+
+/** The product chosen under "Used for", checked against the organisation; null = shared by every product. */
+async function chosenProduct(orgId: number, formData: FormData): Promise<{ ok: true; product: { id: number; name: string } | null } | { ok: false; message: string }> {
+  const raw = String(formData.get("productId") ?? "").trim();
+  if (!raw) return { ok: true, product: null };
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, message: "Choose a product from the list." };
+  const db = await getDb();
+  const [p] = await db.select({ id: products.id, name: products.name }).from(products).where(and(eq(products.id, id), eq(products.organizationId, orgId)));
+  return p ? { ok: true, product: p } : { ok: false, message: "That product was not found." };
+}
+
+const forProduct = (name: string, p: { name: string } | null) => (p ? `${name} · ${p.name}` : name);
 
 async function describe(orgId: number, id: number): Promise<ConnectState> {
   const db = await getDb();
@@ -43,14 +56,16 @@ export async function connectMastodon(_prev: ConnectState, formData: FormData): 
   const parsed = mastodonSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the form" };
   const { instanceUrl, accessToken } = parsed.data;
+  const chosen = await chosenProduct(s.organization.id, formData);
+  if (!chosen.ok) return chosen;
   const db = await getDb();
   const [row] = await db
     .insert(connectors)
     .values({
       organizationId: s.organization.id,
       kind: "mastodon",
-      name: `Mastodon (${new URL(instanceUrl).host})`,
-      config: { instanceUrl: instanceUrl.replace(/\/+$/, "") },
+      name: forProduct(`Mastodon (${new URL(instanceUrl).host})`, chosen.product),
+      config: { instanceUrl: instanceUrl.replace(/\/+$/, ""), ...(chosen.product ? { productId: chosen.product.id } : {}) },
       encryptedSecret: encryptSecret(JSON.stringify({ accessToken })),
       status: "not_configured",
     })
@@ -68,6 +83,13 @@ const smtpSchema = z.object({
   password: str(500),
   fromAddress: z.email("Enter a valid from address").max(254),
   fromName: str(120),
+  dkimSelector: z
+    .string()
+    .trim()
+    .max(63)
+    .regex(/^[A-Za-z0-9._-]*$/, "The DKIM selector may only contain letters, digits, dots, dashes and underscores")
+    .optional()
+    .default(""),
 });
 
 export async function connectSmtp(_prev: ConnectState, formData: FormData): Promise<ConnectState> {
@@ -76,19 +98,29 @@ export async function connectSmtp(_prev: ConnectState, formData: FormData): Prom
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the form" };
   const d = parsed.data;
   const secure = formData.get("secure") === "on";
+  const chosen = await chosenProduct(s.organization.id, formData);
+  if (!chosen.ok) return chosen;
   const db = await getDb();
   const [row] = await db
     .insert(connectors)
     .values({
       organizationId: s.organization.id,
       kind: "smtp",
-      name: `SMTP (${d.host})`,
-      config: { host: d.host, port: d.port, secure, fromAddress: d.fromAddress, fromName: d.fromName },
+      name: forProduct(`SMTP (${d.fromAddress})`, chosen.product),
+      config: {
+        host: d.host,
+        port: d.port,
+        secure,
+        fromAddress: d.fromAddress,
+        fromName: d.fromName,
+        ...(d.dkimSelector ? { dkimSelector: d.dkimSelector } : {}),
+        ...(chosen.product ? { productId: chosen.product.id } : {}),
+      },
       encryptedSecret: encryptSecret(JSON.stringify({ user: d.username, pass: d.password })),
       status: "not_configured",
     })
     .returning({ id: connectors.id });
-  await audit(db, s.organization.id, who(s), "connector.created", `connector:${row.id}`, { kind: "smtp", host: d.host });
+  await audit(db, s.organization.id, who(s), "connector.created", `connector:${row.id}`, { kind: "smtp", host: d.host, productId: chosen.product?.id ?? null });
   const result = await describe(s.organization.id, row.id);
   refresh();
   return result;
@@ -141,6 +173,9 @@ export async function connectSpec(kind: FormKind, _prev: ConnectState, formData:
   const parsed = parseSpec(kind, formData);
   if (!parsed.ok) return parsed;
   const { config, secrets, transient } = parsed.value;
+  const chosen = await chosenProduct(s.organization.id, formData);
+  if (!chosen.ok) return chosen;
+  if (chosen.product && kind !== "search_console") config.productId = chosen.product.id;
   const db = await getDb();
   let name = spec.title;
 
@@ -157,8 +192,12 @@ export async function connectSpec(kind: FormKind, _prev: ConnectState, formData:
   } else if (kind === "bluesky") name = `Bluesky (@${String(config.handle).replace(/^@/, "")})`;
   else if (kind === "wordpress") name = `WordPress (${new URL(String(config.siteUrl)).host})`;
   else if (kind === "devto") name = "DEV (dev.to)";
+  else if (kind === "telegram") name = `Telegram (${String(config.chatId)})`;
+  else if (kind === "reddit") name = `Reddit (r/${String(config.subreddit).replace(/^\/?r\//i, "")})`;
+  else if (kind === "hashnode") name = `Hashnode (${String(config.host)})`;
   else if (kind === "tiktok" && config.postingMode !== "direct") config.postingMode = "inbox";
 
+  name = forProduct(name, kind === "search_console" ? null : chosen.product);
   const [row] = await db
     .insert(connectors)
     .values({ organizationId: s.organization.id, kind, name, config, encryptedSecret: encryptSecret(JSON.stringify(secrets)), status: "not_configured" })

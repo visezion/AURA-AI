@@ -5,6 +5,33 @@ import { btnPrimary, input, label } from "@/components/ui";
 import type { ConnectorSpec } from "@/lib/connector-specs";
 import { connectMastodon, connectSmtp, type ConnectState } from "./actions";
 
+export type ProductChoice = { id: number; name: string };
+
+/** Which product a connection belongs to: shared by all products, or one product's own account or mailbox. */
+function ProductSelect({ products, idPrefix, email = false }: { products: ProductChoice[]; idPrefix: string; email?: boolean }) {
+  if (products.length < 2) return null;
+  return (
+    <div className="sm:col-span-2">
+      <label htmlFor={`${idPrefix}-product`} className={label}>
+        Used for
+      </label>
+      <select id={`${idPrefix}-product`} name="productId" defaultValue="" className={input}>
+        <option value="">All products (shared)</option>
+        {products.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name} only
+          </option>
+        ))}
+      </select>
+      <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+        {email
+          ? "Give each product its own mailbox on its own domain, so its proposals and emails show that product's address. A product without its own mailbox uses a shared one; it never uses another product's."
+          : "A product's own account is used for that product's posts; products without one use a shared account. Another product's account is never used."}
+      </p>
+    </div>
+  );
+}
+
 function Result({ state }: { state: ConnectState }) {
   if (!state) return null;
   return (
@@ -14,7 +41,7 @@ function Result({ state }: { state: ConnectState }) {
   );
 }
 
-export function MastodonForm() {
+export function MastodonForm({ products = [] }: { products?: ProductChoice[] }) {
   const [state, action, pending] = useActionState(connectMastodon, null);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
@@ -35,6 +62,7 @@ export function MastodonForm() {
         </label>
         <input id="m-token" name="accessToken" type="password" required autoComplete="off" className={input} />
       </div>
+      <ProductSelect products={products} idPrefix="m" />
       <div className="sm:col-span-2">
         <button type="submit" disabled={pending} className={btnPrimary}>
           {pending ? "Connecting…" : "Connect and test"}
@@ -45,7 +73,17 @@ export function MastodonForm() {
 }
 
 /** One form for any connector described in CONNECTOR_SPECS. */
-export function SpecForm({ spec, steps, action }: { spec: ConnectorSpec; steps: string[]; action: (prev: ConnectState, fd: FormData) => Promise<ConnectState> }) {
+export function SpecForm({
+  spec,
+  steps,
+  action,
+  products = [],
+}: {
+  spec: ConnectorSpec;
+  steps: string[];
+  action: (prev: ConnectState, fd: FormData) => Promise<ConnectState>;
+  products?: ProductChoice[];
+}) {
   const [state, run, pending] = useActionState(action, null);
   const id = (n: string) => `${spec.kind}-${n}`;
   return (
@@ -94,6 +132,7 @@ export function SpecForm({ spec, steps, action }: { spec: ConnectorSpec; steps: 
           </div>
         ),
       )}
+      {spec.kind !== "search_console" && <ProductSelect products={products} idPrefix={spec.kind} email={spec.channel === "email"} />}
       <div className="sm:col-span-2">
         <button type="submit" disabled={pending} className={btnPrimary}>
           {pending ? "Connecting…" : spec.oauth ? `Continue to ${spec.title}` : "Connect and test"}
@@ -103,7 +142,7 @@ export function SpecForm({ spec, steps, action }: { spec: ConnectorSpec; steps: 
   );
 }
 
-export function SmtpForm() {
+export function SmtpForm({ products = [] }: { products?: ProductChoice[] }) {
   const [state, action, pending] = useActionState(connectSmtp, null);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
@@ -150,6 +189,14 @@ export function SmtpForm() {
         </label>
         <input id="s-name" name="fromName" maxLength={120} className={input} />
       </div>
+      <div>
+        <label htmlFor="s-dkim" className={label}>
+          DKIM selector (optional)
+        </label>
+        <input id="s-dkim" name="dkimSelector" maxLength={63} placeholder="zmail, google, selector1…" className={input} />
+        <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">The name before ._domainkey in this domain&apos;s DKIM record. Leave empty to try the common ones.</p>
+      </div>
+      <ProductSelect products={products} idPrefix="s" email />
       <div className="sm:col-span-2">
         <button type="submit" disabled={pending} className={btnPrimary}>
           {pending ? "Connecting…" : "Connect and test"}

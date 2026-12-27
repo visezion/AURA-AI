@@ -14,6 +14,14 @@ import { createTikTokConnector } from "./tiktok";
 import { createDevtoConnector } from "./devto";
 import { createWordPressConnector } from "./wordpress";
 import { createGithubConnector, type GithubConnector } from "./github";
+import { createInstagramConnector } from "./instagram";
+import { createThreadsConnector } from "./threads";
+import { createYouTubeConnector } from "./youtube";
+import { createPinterestConnector } from "./pinterest";
+import { createTelegramConnector } from "./telegram";
+import { createHashnodeConnector } from "./hashnode";
+import { createRedditConnector } from "./reddit";
+import { createGoogleBusinessConnector } from "./google-business";
 import { createWebhookConnector, type WebhookConnector } from "./webhook";
 import { createSearchConsoleConnector, type SearchConsoleConnector } from "./search-console";
 import type { HealthResult, PersistSecrets, PublishingConnector } from "./types";
@@ -74,6 +82,53 @@ const FACTORIES: Partial<Record<ConnectorKind, (x: Settings) => PublishingConnec
     config.siteUrl && config.username && secrets.appPassword
       ? createWordPressConnector({ siteUrl: s(config.siteUrl), username: s(config.username), appPassword: secrets.appPassword })
       : undefined,
+  instagram: ({ secrets, persist }) => (secrets.accessToken ? createInstagramConnector({ accessToken: secrets.accessToken, refreshedAt: secrets.refreshedAt, persist }) : undefined),
+  threads: ({ secrets, persist }) => (secrets.accessToken ? createThreadsConnector({ accessToken: secrets.accessToken, refreshedAt: secrets.refreshedAt, persist }) : undefined),
+  youtube: ({ config, secrets, persist }) =>
+    config.clientId && secrets.clientSecret && secrets.refreshToken
+      ? createYouTubeConnector({
+          clientId: s(config.clientId),
+          clientSecret: secrets.clientSecret,
+          refreshToken: secrets.refreshToken,
+          accessToken: secrets.accessToken,
+          expiresAt: secrets.expiresAt,
+          privacy: config.privacy === "unlisted" ? "unlisted" : "public",
+          categoryId: s(config.categoryId) || undefined,
+          persist,
+        })
+      : undefined,
+  pinterest: ({ config, secrets, persist }) =>
+    secrets.accessToken && config.boardId
+      ? createPinterestConnector({
+          accessToken: secrets.accessToken,
+          boardId: s(config.boardId),
+          refreshToken: secrets.refreshToken || undefined,
+          clientId: s(config.clientId) || undefined,
+          clientSecret: secrets.clientSecret || undefined,
+          expiresAt: secrets.expiresAt,
+          persist,
+        })
+      : undefined,
+  telegram: ({ config, secrets }) => (secrets.botToken && config.chatId ? createTelegramConnector({ botToken: secrets.botToken, chatId: s(config.chatId) }) : undefined),
+  hashnode: ({ config, secrets }) => (secrets.token && config.host ? createHashnodeConnector({ token: secrets.token, host: s(config.host), tags: s(config.tags) }) : undefined),
+  reddit: ({ config, secrets }) =>
+    config.clientId && secrets.clientSecret && config.username && secrets.password && config.subreddit
+      ? createRedditConnector({ clientId: s(config.clientId), clientSecret: secrets.clientSecret, username: s(config.username), password: secrets.password, subreddit: s(config.subreddit) })
+      : undefined,
+  google_business: ({ config, secrets, persist }) =>
+    config.clientId && secrets.clientSecret && secrets.refreshToken && config.accountId && config.locationId
+      ? createGoogleBusinessConnector({
+          clientId: s(config.clientId),
+          clientSecret: secrets.clientSecret,
+          refreshToken: secrets.refreshToken,
+          accessToken: secrets.accessToken,
+          expiresAt: secrets.expiresAt,
+          accountId: s(config.accountId),
+          locationId: s(config.locationId),
+          language: s(config.language) || undefined,
+          persist,
+        })
+      : undefined,
 };
 
 /** Which connector kinds can publish to each channel (first operational one wins). */
@@ -84,9 +139,15 @@ export const CHANNEL_KINDS: Record<Channel, ConnectorKind[]> = {
   facebook: ["facebook"],
   x: ["x"],
   tiktok: ["tiktok"],
-  blog: ["devto", "wordpress"],
+  blog: ["devto", "hashnode", "wordpress"],
   email: ["smtp"],
-  instagram: [],
+  instagram: ["instagram"],
+  threads: ["threads"],
+  youtube: ["youtube"],
+  pinterest: ["pinterest"],
+  telegram: ["telegram"],
+  reddit: ["reddit"],
+  google_business: ["google_business"],
 };
 
 /** Channels that AURA can publish to by itself once a connector is operational. */
@@ -206,19 +267,38 @@ export async function checkConnector(db: Db, organizationId: number, connectorId
   return result;
 }
 
-export async function channelConnector(db: Db, organizationId: number, channel: Channel): Promise<Connector | null> {
+/** The product a connection belongs to (config.productId), or null when it is shared by every product. */
+export function connectorProductId(row: Pick<Connector, "config">): number | null {
+  const n = Number(row.config.productId);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * The account a product uses on a channel: its own connection first (for example MailBridge's own mailbox, so its
+ * emails show its own domain), else a shared one. Another product's account is never used. Without a product,
+ * only shared connections qualify.
+ */
+export function usableByProduct(row: Pick<Connector, "config">, productId: number): boolean {
+  const owner = connectorProductId(row);
+  return owner === null || owner === productId;
+}
+
+export async function channelConnector(db: Db, organizationId: number, channel: Channel, productId?: number | null): Promise<Connector | null> {
   const kinds = CHANNEL_KINDS[channel] ?? [];
   if (kinds.length === 0) return null;
-  const [row] = await db
+  const rows = await db
     .select()
     .from(connectors)
     .where(and(eq(connectors.organizationId, organizationId), inArray(connectors.kind, kinds), eq(connectors.status, "operational")))
-    .orderBy(connectors.id)
-    .limit(1);
-  return row ?? null;
+    .orderBy(connectors.id);
+  // The product's own account of any kind wins over a shared one; within each, the first listed kind (blogs: DEV,
+  // then Hashnode, then WordPress), then the oldest connection.
+  const ordered = kinds.flatMap((k) => rows.filter((r) => r.kind === k));
+  const own = productId ? ordered.find((r) => connectorProductId(r) === productId) : undefined;
+  return own ?? ordered.find((r) => connectorProductId(r) === null) ?? null;
 }
 
-export type CatalogEntry = { channel: Channel | "youtube"; label: string; support: "supported" | "manual"; note: string; kinds: ConnectorKind[] };
+export type CatalogEntry = { channel: Channel; label: string; support: "supported" | "manual"; note: string; kinds: ConnectorKind[] };
 
 const supported = (channel: Channel, label: string): CatalogEntry => {
   const kinds = CHANNEL_KINDS[channel];
@@ -237,12 +317,11 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
   supported("tiktok", "TikTok"),
   supported("blog", "Blog"),
   supported("email", "Email (SMTP)"),
-  {
-    channel: "instagram",
-    label: "Instagram",
-    support: "manual",
-    kinds: [],
-    note: "Manual publishing — Instagram only accepts posts with an image or video at a public address; AURA writes text and has no public address yet",
-  },
-  { channel: "youtube", label: "YouTube", support: "manual", kinds: [], note: "Manual publishing — YouTube is not connected; AURA drafts the text and a person uploads the videos made in Creative Studio" },
+  supported("instagram", "Instagram"),
+  supported("threads", "Threads"),
+  supported("youtube", "YouTube Shorts"),
+  supported("pinterest", "Pinterest"),
+  supported("telegram", "Telegram channel"),
+  supported("reddit", "Reddit (your own subreddit)"),
+  supported("google_business", "Google Business Profile"),
 ];

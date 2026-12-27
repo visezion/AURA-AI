@@ -16,7 +16,7 @@ import { checkFollowersNow } from "./actions";
 export const metadata: Metadata = { title: "Audience growth" };
 export const dynamic = "force-dynamic";
 
-const SOCIAL: Channel[] = ["bluesky", "mastodon", "linkedin", "facebook", "x", "tiktok", "blog"];
+const SOCIAL: Channel[] = ["bluesky", "mastodon", "threads", "linkedin", "facebook", "instagram", "x", "tiktok", "youtube", "pinterest", "telegram", "reddit", "blog"];
 const kindChannel = (kind: ConnectorKind): Channel | null => SOCIAL.find((c) => CHANNEL_KINDS[c].includes(kind)) ?? null;
 const hour = (h: number) => `${String(h).padStart(2, "0")}:00 UTC`;
 
@@ -33,7 +33,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
   const rows = await db
     .select({ id: connectors.id, kind: connectors.kind, name: connectors.name, status: connectors.status })
     .from(connectors)
-    .where(and(eq(connectors.organizationId, organization.id), inArray(connectors.kind, ["bluesky", "mastodon", "linkedin", "facebook", "x", "tiktok", "devto", "wordpress"])));
+    .where(and(eq(connectors.organizationId, organization.id), inArray(connectors.kind, ["bluesky", "mastodon", "threads", "linkedin", "facebook", "instagram", "x", "tiktok", "youtube", "pinterest", "telegram", "reddit", "devto", "hashnode", "wordpress"])));
   const accounts = rows.map((r) => ({ ...r, channel: kindChannel(r.kind) })).filter((r): r is typeof r & { channel: Channel } => r.channel !== null);
   const [audience, playbooks] = await Promise.all([
     audienceSummary(db, organization.id),

@@ -5,7 +5,7 @@ import { runAI } from "../ai/gateway";
 import { createTrackedLink } from "../analytics";
 import { authorize } from "../autonomy/authorize";
 import { recordDecision } from "../autonomy/decisions";
-import { CHANNEL_KINDS } from "../connectors/registry";
+import { CHANNEL_KINDS, usableByProduct } from "../connectors/registry";
 import { postMediaMarker } from "../connectors/media";
 import { brandSignature, generateVideo } from "../creative";
 import { nextAdAngle } from "../creative/ad-results";
@@ -26,10 +26,30 @@ import { PLATFORM_GUIDE, limitHashtags, loadPlaybooks, playbookPrompt, type Chan
  * written with the growth playbook and the market's current conversations, carry a picture or a video, and still pass
  * the social_publishing policy when they are published. It keeps going every day; the playbook adapts as results come in.
  */
-export const DAILY_POSTS: Partial<Record<Channel, number>> = { bluesky: 4, mastodon: 4, x: 3, facebook: 2, linkedin: 1, tiktok: 1 };
-/** Channels whose connectors upload video; the first post of the day there carries the product's explainer video. */
-export const VIDEO_CHANNELS: Channel[] = ["mastodon", "facebook", "tiktok"];
-const VIDEO_FORMAT: Partial<Record<Channel, VideoFormat>> = { tiktok: "9:16", mastodon: "1:1", facebook: "1:1" };
+export const DAILY_POSTS: Partial<Record<Channel, number>> = {
+  bluesky: 4,
+  mastodon: 4,
+  threads: 3,
+  x: 3,
+  facebook: 2,
+  pinterest: 2,
+  linkedin: 1,
+  tiktok: 1,
+  instagram: 1,
+  youtube: 1,
+  telegram: 1,
+  reddit: 1,
+  google_business: 1,
+};
+/** Channels whose connectors upload video; the first post of the day there carries the product's ad video. */
+export const VIDEO_CHANNELS: Channel[] = ["mastodon", "facebook", "tiktok", "instagram", "youtube", "telegram"];
+/** Channels where every post is a video (TikTok, YouTube Shorts, Instagram Reels). */
+export const EVERY_POST_VIDEO: Channel[] = ["tiktok", "youtube", "instagram"];
+/** Channels that refuse a post without a video. */
+export const VIDEO_ONLY: Channel[] = ["tiktok", "youtube"];
+/** Channels that refuse a post without a picture or video. */
+export const MEDIA_REQUIRED: Channel[] = ["tiktok", "youtube", "instagram", "pinterest"];
+const VIDEO_FORMAT: Partial<Record<Channel, VideoFormat>> = { tiktok: "9:16", youtube: "9:16", instagram: "9:16", mastodon: "1:1", facebook: "1:1", telegram: "1:1" };
 /** At most this many new posts per organisation per run, so one run never spends a day's budget at once. */
 export const MAX_NEW_PER_RUN = 8;
 /** A draft the editor scores this low, with no usable revision, is not published. */
@@ -234,16 +254,20 @@ export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
     if (v.id) {
       mediaBody = `${body.trimEnd()}\n\n${postMediaMarker("video", v.id)}`;
       media = "video";
-    } else if (channel === "tiktok") return { ok: false, why: v.note || "TikTok needs a video", costMicros };
+    } else if (VIDEO_ONLY.includes(channel)) return { ok: false, why: v.note || `${name} needs a video`, costMicros };
   }
-  if (channel === "tiktok" && media !== "video") return { ok: false, why: "TikTok needs a video", costMicros };
-  if (media === "none" && VISUAL_CHANNELS.includes(channel)) {
+  if (VIDEO_ONLY.includes(channel) && media !== "video") return { ok: false, why: `${name} needs a video`, costMicros };
+  // Instagram pictures are fetched by URL, so they need AURA's public address; its videos are uploaded directly.
+  const imageOk = VISUAL_CHANNELS.includes(channel) || (channel === "instagram" && isPublicBase());
+  if (media === "none" && imageOk) {
     const pick = await pickPostImage(db, org, product).catch(() => ({ media: null, note: "" }));
     if (pick.media) {
       mediaBody = bodyWithImage(body, pick.media.assetId);
       media = "image";
     }
   }
+
+  if (media === "none" && MEDIA_REQUIRED.includes(channel)) return { ok: false, why: `${name} needs a picture or video and none could be attached`, costMicros };
 
   const [row] = await db
     .insert(posts)
@@ -274,8 +298,10 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
     if (auth.decision === "deny") continue;
     const prods = await db.select().from(products).where(and(eq(products.organizationId, org.id), eq(products.autonomous, true))).orderBy(products.id);
     if (!prods.length) continue;
-    const kinds = (await db.select({ kind: connectors.kind }).from(connectors).where(and(eq(connectors.organizationId, org.id), eq(connectors.status, "operational")))).map((r) => r.kind);
-    const channels = (Object.keys(DAILY_POSTS) as Channel[]).filter((ch) => CHANNEL_KINDS[ch].some((k) => kinds.includes(k)));
+    const live = await db.select({ kind: connectors.kind, config: connectors.config }).from(connectors).where(and(eq(connectors.organizationId, org.id), eq(connectors.status, "operational")));
+    // A product posts on a channel only through its own account there or a shared one, never another product's.
+    const canPost = (ch: Channel, productId: number) => live.some((r) => CHANNEL_KINDS[ch].includes(r.kind) && usableByProduct(r, productId));
+    const channels = (Object.keys(DAILY_POSTS) as Channel[]).filter((ch) => prods.some((p) => canPost(ch, p.id)));
     if (!channels.length) continue;
     run.orgs++;
     const playbooks = await loadPlaybooks(db, org.id, channels, now).catch(() => new Map<Channel, ChannelPlaybook>());
@@ -295,10 +321,10 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
         const plans = new Map(prods.map((p) => [p.id, planSlots(channel, p.audienceZone, dayStart, pb, worldwideUtc)]));
         const open = prods.filter((p) => {
           const pl = plans.get(p.id)!;
-          return !(pl.isWeekend && pl.weekend === "skip");
+          return canPost(channel, p.id) && !(pl.isWeekend && pl.weekend === "skip");
         });
         if (!open.length) {
-          if (dayStart.getTime() === utcDay(now).getTime()) notes.push(`${channel}: weekend for the audience, no post (professional audiences are offline)`);
+          if (dayStart.getTime() === utcDay(now).getTime() && prods.some((p) => canPost(channel, p.id))) notes.push(`${channel}: weekend for the audience, no post (professional audiences are offline)`);
           continue;
         }
         const lightOnly = open.every((p) => plans.get(p.id)!.isWeekend && plans.get(p.id)!.weekend === "light");
@@ -335,7 +361,7 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
           if (when.getTime() < now.getTime() + 30 * 60_000) continue; // too soon to publish at a good moment
           if (!trendsByProduct.has(product.id)) trendsByProduct.set(product.id, await trendLines(db, org.id, product.id, now).catch(() => []));
           budget--;
-          const withVideo = VIDEO_CHANNELS.includes(channel) && !hasVideoToday;
+          const withVideo = EVERY_POST_VIDEO.includes(channel) || (VIDEO_CHANNELS.includes(channel) && !hasVideoToday);
           const r = await writeCadencePost({ db, org, product, channel, playbook: pb, trends: trendsByProduct.get(product.id)!, when, withVideo }).catch(
             (e: unknown): WriteResult => ({ ok: false, why: e instanceof Error ? e.message.slice(0, 160) : "error", costMicros: 0 }),
           );

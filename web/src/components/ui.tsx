@@ -78,6 +78,12 @@ const CHANNEL_STYLES: Record<Channel, string> = {
   facebook: "bg-blue-600 text-white",
   email: "bg-violet-600 text-white",
   blog: "bg-orange-600 text-white",
+  threads: "bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900",
+  youtube: "bg-red-600 text-white",
+  pinterest: "bg-red-700 text-white",
+  telegram: "bg-sky-600 text-white",
+  reddit: "bg-orange-500 text-white",
+  google_business: "bg-emerald-600 text-white",
 };
 
 export function ChannelBadge({ channel }: { channel: Channel }) {
