@@ -216,6 +216,17 @@ export async function readUpdateLog(maxLines = 80): Promise<string> {
   }
 }
 
+/** A backup or restore (src/server/migrate) is queued or running: the host handles one request at a time. */
+async function migrationBusy(): Promise<boolean> {
+  const dir = updateDir();
+  const req = await readJson<{ action?: string }>(path.join(dir, "request.json"));
+  if (req?.action) return true;
+  const st = await readJson<{ state?: string; updatedAt?: string; startedAt?: string }>(path.join(dir, "migrate", "status.json"));
+  if (st?.state !== "requested" && st?.state !== "running") return false;
+  const at = Date.parse(st.updatedAt ?? st.startedAt ?? "");
+  return Number.isFinite(at) && Date.now() - at < 2 * 3600_000; // a status that stopped moving hours ago does not block updates
+}
+
 export type RequestResult = { ok: true; tag: string } | { ok: false; message: string };
 
 /** Asks the host to install `tag`. Only the newest release, only when it is newer, never while an update runs. */
@@ -224,6 +235,7 @@ export async function requestUpdate(tag: string, requestedBy: string, fetchImpl?
   if (!ready.ok) return { ok: false, message: ready.why! };
   const st = await readUpdateStatus();
   if (st.state === "requested" || st.state === "running") return { ok: false, message: "An update is already in progress." };
+  if (await migrationBusy()) return { ok: false, message: "A backup or restore is running (Settings › Backup & move). Try again when it has finished." };
   const { release, error } = await latestRelease({ force: true, fetchImpl });
   if (!release) return { ok: false, message: error ? `Could not check GitHub: ${error}` : "There is no release to install." };
   if (release.tag !== tag) return { ok: false, message: `A newer release (${release.tag}) appeared. Reload the page and try again.` };

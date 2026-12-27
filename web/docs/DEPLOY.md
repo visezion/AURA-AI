@@ -100,6 +100,25 @@ script and credentials with a compose override), or, simpler, pull from the host
 `docker run --rm -v aura_backups:/b -v "$PWD/backups:/out" alpine cp -a /b/. /out/` then rclone/scp from the host cron.
 A backup that lives only on the same disk does not survive disk loss. See OPERATIONS.md for the restore drill.
 
+## Moving to a new server (Settings › Backup & move)
+
+For moving everything (for example from a test server to a live server with a public domain) without the command line:
+
+1. Install Aura on the new server with its domain (`install.sh --domain your-domain.com`; it also installs the updater),
+   finish `/setup` with any password, and update it to the same or a newer release than the old server.
+2. Old server, as the server owner (owner of the first organization): Settings › Backup & move › **Make backup**, then
+   **Download** with a passphrase (12+ characters). Tick "Pause Aura on this server" when moving, so both servers never post.
+3. New server: Settings › Backup & move › upload the `.aura` file, enter the passphrase, type REPLACE.
+4. Sign in on the new server with the old server's account. Switch the old server off once the new one works.
+
+The `.aura` file is one AES-256-GCM stream (scrypt key from the passphrase) holding a `pg_dump` of the whole database,
+`/data/assets` and the old `AURA_SECRET_KEY`, so saved account keys decrypt and signed unsubscribe links keep working. The
+host half is `scripts/migrate-host.sh`, started by the updater unit through `.update/request.json` (`"action": "export"` or
+`"restore"`). A restore first saves `update-backups/before-restore-<stamp>.dump` and `env-before-restore-<stamp>`, then
+drops and recreates the database, loads the dump, writes the old key into `web/.env` (and `secrets/aura_secret_key` when
+present), restarts web and worker, and waits for `/api/health`; on any failure it puts the safety copy and `.env` back.
+Progress: `.update/migrate/status.json` and `host.log`. A backup from a newer Aura (more migrations) is refused.
+
 ## Monitoring
 
 - Uptime monitor (UptimeRobot, Better Stack, Uptime Kuma): `https://<domain>/api/health`, expect 200. It returns 503 when the

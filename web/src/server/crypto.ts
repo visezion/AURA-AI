@@ -23,8 +23,11 @@ export function readSecretEnv(name: string): string | undefined {
   return process.env[name] || undefined;
 }
 
-function loadKey(): Buffer {
-  if (cachedKey) return cachedKey;
+/**
+ * The server's secret key as configured (AURA_SECRET_KEY, its _FILE, or the development key file). Only the
+ * migration export reads it directly, to carry it inside the passphrase-encrypted backup to the next server.
+ */
+export function secretKeyMaterial(): string {
   let secret = readSecretEnv("AURA_SECRET_KEY");
   if (!secret) {
     if (process.env.NODE_ENV === "production" && process.env.AURA_ALLOW_DEV_SECRET !== "true") {
@@ -36,6 +39,12 @@ function loadKey(): Buffer {
     secret = fs.readFileSync(file, "utf8").trim();
   }
   if (secret.length < 32) throw new Error("AURA_SECRET_KEY must be at least 32 characters.");
+  return secret;
+}
+
+function loadKey(): Buffer {
+  if (cachedKey) return cachedKey;
+  const secret = secretKeyMaterial();
   cachedKey = crypto.createHash("sha256").update(`aura-v1:${secret}`).digest();
   return cachedKey;
 }

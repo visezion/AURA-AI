@@ -18,5 +18,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map)$).*)"],
+  // api/migrate/upload is left out on purpose: the proxy buffers request bodies and cuts them off at 10 MB, and a
+  // backup upload is larger. That route checks the session itself.
+  matcher: ["/((?!api/migrate/upload|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map)$).*)"],
 };

@@ -22,7 +22,15 @@ flock -n 9 || exit 0
 
 tag="$(sed -n 's/.*"tag"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REQ" | head -n1)"
 by="$(sed -n 's/.*"requestedBy"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REQ" | head -n1 | tr -cd '[:alnum:]@._ -' | cut -c1-120)"
+action="$(sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' "$REQ" | head -n1)"
 rm -f "$REQ"
+
+# Backup & move requests (Settings > Backup & move) use the same request file and lock; the lock (fd 9) stays held.
+case "$action" in
+  export|restore) exec /bin/bash "$REPO_DIR/web/scripts/migrate-host.sh" "$action" "$by" ;;
+  "") ;;
+  *) exit 0 ;;
+esac
 
 git_() { git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" "$@"; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }

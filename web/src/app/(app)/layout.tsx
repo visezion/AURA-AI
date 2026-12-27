@@ -11,6 +11,7 @@ import {
   Radar,
   Search,
   Sprout,
+  DatabaseBackup,
   DownloadCloud,
   TrendingUp,
   Swords,
@@ -117,6 +118,7 @@ const NAV: NavGroup[] = [
       { href: "/audit", label: "Audit", icon: ScrollText },
       { href: "/health", label: "System Health", icon: HeartPulse },
       { href: "/settings/updates", label: "Updates", icon: DownloadCloud },
+      { href: "/settings/backup", label: "Backup & move", icon: DatabaseBackup },
     ],
   },
 ];
