@@ -27,7 +27,8 @@ export function formatBytes(n: number): string {
   }
   return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
 }
-const when = (iso: string) => new Date(iso).toLocaleString();
+/** Same text on the server and in the browser (a local format differs between them and breaks hydration). */
+const when = (iso: string) => `${new Date(iso).toISOString().replace("T", " ").slice(0, 16)} UTC`;
 
 function StatusLine({ st, offline }: { st: MigrateStatus; offline: boolean }) {
   if (offline) {

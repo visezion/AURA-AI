@@ -1,8 +1,7 @@
 import { Readable } from "node:stream";
 import { getDb } from "@/db";
-import { audit } from "@/server/audit";
 import { exportStream, organizationNames, pauseAllOrganizations } from "@/server/migrate";
-import { sameOrigin, serverOwnerSession } from "@/server/migrate/access";
+import { auditBackup, sameOrigin, serverOwnerSession } from "@/server/migrate/access";
 import { BundleError, passphraseProblem } from "@/server/migrate/bundle";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +32,7 @@ export async function POST(request: Request) {
     const { stream, filename } = await exportStream(passphrase, await organizationNames(db));
     const pause = form.get("pause") === "on";
     if (pause) await pauseAllOrganizations(db);
-    await audit(db, session.organization.id, { type: "user", id: String(session.user.id) }, "system.backup.downloaded", "server", { pausedThisServer: pause });
+    await auditBackup(session, "system.backup.downloaded", { pausedThisServer: pause });
     return new Response(Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>, {
       headers: {
         "Content-Type": "application/octet-stream",

@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/db";
-import { audit } from "@/server/audit";
 import { saveUpload } from "@/server/migrate";
-import { sameOrigin, serverOwnerSession } from "@/server/migrate/access";
+import { auditBackup, sameOrigin, serverOwnerSession } from "@/server/migrate/access";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +16,7 @@ export async function PUT(request: Request) {
   if (!request.body) return NextResponse.json({ ok: false, message: "No file was sent." }, { status: 400 });
   const r = await saveUpload(request.body as unknown as AsyncIterable<Uint8Array>);
   if (r.ok) {
-    await audit(await getDb(), session.organization.id, { type: "user", id: String(session.user.id) }, "system.backup.uploaded", "server", { bytes: r.size });
+    await auditBackup(session, "system.backup.uploaded", { bytes: r.size });
   }
   return NextResponse.json(r, { status: r.ok ? 200 : 400 });
 }
