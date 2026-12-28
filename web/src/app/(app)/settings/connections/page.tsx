@@ -56,6 +56,37 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           </p>
         )}
         <Card>
+          <CardTitle>For app registrations</CardTitle>
+          <p className="mb-3 text-sm text-stone-600 dark:text-stone-300">
+            Developer portals (TikTok, Meta, Google, LinkedIn, Pinterest, X…) ask for these when you create an app. They are public pages of this Aura.
+          </p>
+          <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[12rem_1fr]">
+            {[
+              ["Website / home page", `${origin}/about`],
+              ["Privacy Policy URL", `${origin}/privacy`],
+              ["Terms of Service URL", `${origin}/terms`],
+              ["Data deletion URL", `${origin}/data-deletion`],
+              ["App icon (1024×1024 PNG)", `${origin}/brand/aura-logo-1024.png`],
+              ["App icon (512×512 PNG)", `${origin}/brand/aura-logo-512.png`],
+              ["Logo (SVG)", `${origin}/brand/aura-logo.svg`],
+              ["TikTok redirect URI", redirectUriFor("tiktok", origin)],
+              ["LinkedIn redirect URL", redirectUriFor("linkedin", origin)],
+              ["X callback URL", redirectUriFor("x", origin127)],
+              ["Google redirect URI", redirectUriFor("search_console", origin)],
+            ].map(([label, url]) => (
+              <div key={label} className="contents">
+                <dt className="font-medium text-stone-700 dark:text-stone-200">{label}</dt>
+                <dd className="min-w-0 break-all font-mono text-xs leading-5">
+                  <a href={url} target="_blank" rel="noreferrer" className="text-teal-700 hover:underline dark:text-teal-400">
+                    {url}
+                  </a>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+
+        <Card>
           <CardTitle>Channels</CardTitle>
           <ul className="divide-y divide-stone-100 dark:divide-stone-800">
             {CONNECTOR_CATALOG.map((c) => {

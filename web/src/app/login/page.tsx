@@ -1,5 +1,6 @@
 import { Sparkles } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { getSession } from "@/server/auth";
@@ -26,6 +27,11 @@ export default async function LoginPage() {
       <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm dark:border-stone-800 dark:bg-stone-900">
         <LoginForm />
       </div>
+      <nav aria-label="Legal" className="mt-6 flex justify-center gap-4 text-xs text-stone-500 dark:text-stone-400">
+        <Link href="/about" className="hover:underline">About</Link>
+        <Link href="/privacy" className="hover:underline">Privacy</Link>
+        <Link href="/terms" className="hover:underline">Terms</Link>
+      </nav>
     </main>
   );
 }
