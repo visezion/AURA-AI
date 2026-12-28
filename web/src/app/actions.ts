@@ -1,5 +1,7 @@
 "use server";
 
+import { productBrief } from "@/server/agents/framework";
+
 import { and, eq } from "drizzle-orm";
 import { AUDIENCE_ZONES } from "@/server/timing";
 import { revalidatePath } from "next/cache";
@@ -245,7 +247,7 @@ export async function generateDraft(formData: FormData) {
     if (!c) throw new Error("Campaign not found");
     campaignId = c.id;
   }
-  const { body, source } = await generatePost(product, input.channel, input.angle, { db, organizationId: orgId });
+  const { body, source } = await generatePost(product, input.channel, input.angle, { db, organizationId: orgId, facts: await productBrief(db, orgId, product) });
   const [row] = await db
     .insert(posts)
     .values({

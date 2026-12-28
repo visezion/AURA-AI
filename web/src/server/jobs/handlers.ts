@@ -13,6 +13,7 @@ import { sendDueOutreach } from "../acquisition/send";
 import { runBusinessDiscovery } from "../acquisition/discover";
 import { IMPORT_BATCH, ImportedCandidateSchema } from "../acquisition/import";
 import { INTEL_TASKS } from "../intel/tasks";
+import { processTeachSource } from "../teach/ingest";
 import { PermanentError, type JobHandler } from "./worker";
 
 function parse<T>(schema: z.ZodType<T>, payload: unknown, kind: string): T {
@@ -35,6 +36,7 @@ const ImportPayload = z.object({
   productId: z.number().int().positive(),
   candidates: z.array(ImportedCandidateSchema).min(1).max(IMPORT_BATCH),
 });
+const TeachPayload = z.object({ sourceId: z.number().int().positive() });
 const AgentPayload = z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), agent: z.enum(AGENTS) });
 
 export const handlers: Record<string, JobHandler> = {
@@ -62,6 +64,8 @@ export const handlers: Record<string, JobHandler> = {
     const p = parse(ImportPayload, job.payload, job.kind);
     return runBusinessDiscovery(db, { organizationId: p.organizationId, productId: p.productId, jobId: job.id, signal, imported: p.candidates });
   },
+  // Teach Aura: reads one source (file, link, transcript) and proposes playbook points for approval.
+  "teach.extract": ({ db, job, signal }) => processTeachSource(db, parse(TeachPayload, job.payload, job.kind).sourceId, signal),
   "agent.run": async ({ db, job, signal }) => {
     const p = parse(AgentPayload, job.payload, job.kind);
     await runSingleAgent(db, { ...p, jobId: job.id, signal });
@@ -70,4 +74,4 @@ export const handlers: Record<string, JobHandler> = {
 };
 
 /** Maximum simultaneous jobs per kind. */
-export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1 };
+export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1, "teach.extract": 1 };

@@ -8,7 +8,7 @@ import { evidenceForPrompt, getEvidence } from "@/server/research/store";
 import { linkEntities, recordFinding } from "@/server/intel/findings";
 import type { IntelInput, IntelResult } from "@/server/intel/tasks";
 import { boundedList, boundedText, aiFallbackNote, clipText } from "../util";
-import { loadOrgProduct } from "../framework";
+import { loadOrgProduct, productBrief } from "../framework";
 import { notFound, parseEvidenceId, runGrowthTask, topWords } from "./shared";
 
 export const SIGNAL_NOTE = "Demand signals observed in public discussions — not search volume.";
@@ -128,9 +128,8 @@ export async function runSeoResearch(db: Db, input: IntelInput): Promise<IntelRe
       };
     }
 
-    const brief = [`Product: ${product.name}`, product.tagline && `Tagline: ${product.tagline}`, product.description && `Description: ${product.description}`, product.audience && `Audience: ${product.audience}`]
-      .filter(Boolean)
-      .join("\n");
+    // Same product brief as every other writer, so the owner's own knowledge reaches SEO too.
+    const brief = await productBrief(db, input.organizationId, product);
     const ai = await runAI(db, {
       organizationId: input.organizationId,
       productId: product.id,

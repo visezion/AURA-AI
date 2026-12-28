@@ -1,5 +1,6 @@
-import { CalendarClock, CheckCircle2, ExternalLink, Trash2, Undo2 } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, ThumbsDown, ThumbsUp, Trash2, Undo2 } from "lucide-react";
 import { deletePost, markPublished, schedulePost, setPostMedia, unschedulePost, updatePostBody } from "@/app/actions";
+import { markPostExample } from "@/app/(app)/teach/actions";
 import type { Post } from "@/db/schema";
 import { parsePostMedia } from "@/server/connectors/media";
 import type { MediaChoice, PostMediaView } from "@/server/creative/post-media-view";
@@ -21,7 +22,20 @@ const LOCKED = new Set<string>(["published", "simulated", "publishing"]);
 const CAN_SCHEDULE = new Set<string>(["draft", "scheduled", "manual", "failed"]);
 const CAN_MARK = new Set<string>(["draft", "scheduled", "manual"]);
 
-export function PostCard({ post, productName, media, choices = [] }: { post: Post; productName?: string; media?: PostMediaView; choices?: MediaChoice[] }) {
+/** `example`: whether the owner marked this post "more like this" (like) or "never like this" (dislike). */
+export function PostCard({
+  post,
+  productName,
+  media,
+  choices = [],
+  example = null,
+}: {
+  post: Post;
+  productName?: string;
+  media?: PostMediaView;
+  choices?: MediaChoice[];
+  example?: "like" | "dislike" | null;
+}) {
   const text = parsePostMedia(post.body).text;
   const options = choices.filter((c) => c.productId === post.productId || c.productId === null);
   const defaultWhen = post.scheduledAt ?? nextMorning();
@@ -149,6 +163,28 @@ export function PostCard({ post, productName, media, choices = [] }: { post: Pos
               <CheckCircle2 className="size-4" aria-hidden /> I posted it
             </SubmitButton>
           </form>
+        )}
+        {text.trim() && (
+          <>
+            <form action={markPostExample.bind(null, post.id, "like")}>
+              <SubmitButton
+                className={`${btnGhost} ${example === "like" ? "bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-200" : ""}`}
+                pressed={example === "like"}
+                title="Aura will copy the tone and structure of this post"
+              >
+                <ThumbsUp className="size-4" aria-hidden /> More like this
+              </SubmitButton>
+            </form>
+            <form action={markPostExample.bind(null, post.id, "dislike")}>
+              <SubmitButton
+                className={`${btnGhost} ${example === "dislike" ? "bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200" : ""}`}
+                pressed={example === "dislike"}
+                title="Aura will avoid writing like this"
+              >
+                <ThumbsDown className="size-4" aria-hidden /> Never like this
+              </SubmitButton>
+            </form>
+          </>
         )}
         <form action={deletePost.bind(null, post.id)} className="ml-auto">
           <ConfirmButton className={btnDanger} message="Delete this post?">

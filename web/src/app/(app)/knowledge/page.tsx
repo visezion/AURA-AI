@@ -162,6 +162,10 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
       {canEdit && productList.length > 0 && (
         <Card className="mt-6">
           <CardTitle>Add what you know</CardTitle>
+          <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
+            Facts about your product and customers; every AI writer reads them. For rules on how to write, use{" "}
+            <Link href="/teach" className="font-medium text-teal-700 underline dark:text-teal-400">Teach Aura</Link>.
+          </p>
           <form action={addKnowledgeManual} className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor="k-product" className={label}>Product</label>

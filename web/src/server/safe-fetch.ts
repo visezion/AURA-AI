@@ -136,7 +136,7 @@ export async function safeFetchBytes(rawUrl: string, opts: { types: string[]; ma
 }
 
 /** Fetches a public web page. The result is untrusted data, never instructions. */
-export async function safeFetch(rawUrl: string, opts: { signal?: AbortSignal; accept?: string } = {}): Promise<SafeFetchResult> {
+export async function safeFetch(rawUrl: string, opts: { signal?: AbortSignal; accept?: string; headers?: Record<string, string> } = {}): Promise<SafeFetchResult> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
   let current = rawUrl;
@@ -145,7 +145,7 @@ export async function safeFetch(rawUrl: string, opts: { signal?: AbortSignal; ac
     const res = await fetch(url, {
       redirect: "manual",
       signal,
-      headers: { "User-Agent": "AuraBot/1.0 (marketing research)", Accept: opts.accept ?? DEFAULT_ACCEPT },
+      headers: { "User-Agent": "AuraBot/1.0 (marketing research)", Accept: opts.accept ?? DEFAULT_ACCEPT, ...opts.headers },
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       await res.body?.cancel();

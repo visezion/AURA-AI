@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
   AGENTS,
@@ -11,6 +11,7 @@ import {
   decisions,
   findings,
   jobs,
+  knowledge,
   opportunities,
   organizations,
   outreachMessages,
@@ -234,6 +235,14 @@ export async function buildAssistantFacts(db: Db, organizationId: number, scope:
   add("connector errors", connectorRows.filter((c) => c.lastError).map((c) => `${c.kind} ${c.name} [${c.status}]: ${clip(c.lastError, 200)}`));
   add("audit log", auditRows.map((a) => `${a.at.toISOString()} ${a.actorType} ${a.action} ${clip(a.target, 80)}`));
   add("outreach blockers", blockers);
+  // What the owner taught Aura ("Add what you know"), so the CMO answers with it in mind.
+  const ownerKnowledge = await db
+    .select({ kind: knowledge.kind, title: knowledge.title, content: knowledge.content, status: knowledge.status })
+    .from(knowledge)
+    .where(and(eq(knowledge.organizationId, o), eq(knowledge.createdBy, "user"), pid != null ? or(eq(knowledge.productId, pid), isNull(knowledge.productId)) : undefined))
+    .orderBy(desc(knowledge.createdAt))
+    .limit(25);
+  add("what the owner told us", ownerKnowledge.map((k) => `(${k.kind}, ${k.status}) ${clip(k.title, 140)}${k.content && k.content !== k.title ? `: ${clip(k.content, 300)}` : ""}`));
 
   return {
     scope: { ...scope, productName, since: since.toISOString(), now: now.toISOString() },

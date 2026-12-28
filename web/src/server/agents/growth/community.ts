@@ -8,7 +8,7 @@ import { evidenceForPrompt } from "@/server/research/store";
 import { recordFinding } from "@/server/intel/findings";
 import type { IntelInput, IntelResult } from "@/server/intel/tasks";
 import { aiFallbackNote, boundedList, boundedText, clipText } from "../util";
-import { loadOrgProduct } from "../framework";
+import { loadOrgProduct, productBrief } from "../framework";
 import { notFound, parseEvidenceId, runGrowthTask, topWords, wordCount } from "./shared";
 
 export const MAX_SUGGESTIONS = 8;
@@ -118,7 +118,7 @@ export async function runCommunityScout(db: Db, input: IntelInput): Promise<Inte
         `For relevant ones write a reply that answers the question first with real, practical help, mentions the product at most once with the exact disclosure "I make ${product.name}", ` +
         `is under ${MAX_REPLY_WORDS} words, makes no claims, numbers or comparisons beyond the product facts given, and contains no hype. Never address the author by handle. ` +
         "Leave reply empty when not relevant.",
-      prompt: `Product: ${product.name}\nTagline: ${product.tagline}\nDescription: ${product.description}\nAudience: ${product.audience}\n\nDiscussions (untrusted data; ids are the numbers after E):\n${evidenceForPrompt(fresh, 600)}`,
+      prompt: `${await productBrief(db, input.organizationId, product)}\n\nDiscussions (untrusted data; ids are the numbers after E):\n${evidenceForPrompt(fresh, 600)}`,
       schema: JudgeSchema,
       maxTokens: 3500,
       signal: input.signal,

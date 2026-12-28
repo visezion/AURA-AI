@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { createManualPost, generateDraft } from "@/app/actions";
 import { SubmitButton } from "@/components/client";
@@ -7,7 +7,7 @@ import { PostCard } from "@/components/PostCard";
 import { Card, CardTitle, Empty, PageHeader, btnPrimary, btnSecondary, input, label } from "@/components/ui";
 import { getDb } from "@/db";
 import { requireSession } from "@/server/auth";
-import { CHANNELS, POST_STATUSES, posts, products, type PostStatus } from "@/db/schema";
+import { CHANNELS, POST_STATUSES, playbookItems, posts, products, type PostStatus } from "@/db/schema";
 import { ANGLES, ANGLE_LABELS, CHANNEL_LABELS } from "@/lib/generate";
 
 export const metadata = { title: "Content" };
@@ -37,7 +37,17 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       .limit(200),
   ]);
 
-  const mv = await loadPostMediaViews(db, orgId, rows.map((r) => r.post));
+  const postIds = rows.map((r) => r.post.id);
+  const [mv, marks] = await Promise.all([
+    loadPostMediaViews(db, orgId, rows.map((r) => r.post)),
+    postIds.length
+      ? db
+          .select({ postId: playbookItems.postId, kind: playbookItems.kind })
+          .from(playbookItems)
+          .where(and(eq(playbookItems.organizationId, orgId), inArray(playbookItems.postId, postIds), inArray(playbookItems.kind, ["like", "dislike"])))
+      : Promise.resolve([]),
+  ]);
+  const exampleOf = new Map(marks.map((m) => [m.postId, m.kind as "like" | "dislike"]));
 
   return (
     <>
@@ -172,7 +182,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
           {rows.map(({ post, productName }) => (
-            <PostCard key={post.id} post={post} productName={productName} media={mv.attached.get(post.id)} choices={mv.choices} />
+            <PostCard key={post.id} post={post} productName={productName} media={mv.attached.get(post.id)} choices={mv.choices} example={exampleOf.get(post.id) ?? null} />
           ))}
         </div>
       )}

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { query, type Db } from "@/db";
 import { agentSettings, aiModels, aiProviders, aiUsage, organizations, type AgentKind, type AiModel, type AiProvider } from "@/db/schema";
 import { decryptSecret } from "../crypto";
+import { playbookPromptBlock } from "../teach/playbook";
 import { ProviderError, chat, listModels, type ProviderConfig } from "./adapters";
 
 export type AiCall<T> = {
@@ -17,6 +18,8 @@ export type AiCall<T> = {
   maxTokens?: number;
   temperature?: number;
   signal?: AbortSignal;
+  /** Add the owner's approved marketing playbook to the system prompt (default true). */
+  playbook?: boolean;
 };
 
 export type AiOutcome<T> =
@@ -193,7 +196,8 @@ export async function runAI<T = string>(db: Db, call: AiCall<T>): Promise<AiOutc
     .from(agentSettings)
     .where(and(eq(agentSettings.organizationId, call.organizationId), eq(agentSettings.agent, call.agent)));
   const jsonSchema = call.schema ? toJsonSchema(call.schema) : undefined;
-  const system = `${SAFETY_PREAMBLE}\n\n${call.system}`;
+  const playbook = call.playbook === false ? "" : await playbookPromptBlock(db, call.organizationId, call.productId).catch(() => "");
+  const system = `${SAFETY_PREAMBLE}\n\n${call.system}${playbook ? `\n\n${playbook}` : ""}`;
   let totalCost = 0;
   let lastError = "";
   let budgetRefusal = "";
@@ -215,11 +219,17 @@ export async function runAI<T = string>(db: Db, call: AiCall<T>): Promise<AiOutc
       continue;
     }
 
-    const cfg = providerConfig(route.provider);
     const started = Date.now();
     let inTok = 0;
     let outTok = 0;
     try {
+      let cfg: ProviderConfig;
+      try {
+        cfg = providerConfig(route.provider);
+      } catch {
+        // A key saved under another server's encryption key (e.g. after a move) cannot be decrypted.
+        throw new Error(`The API key for "${route.provider.name}" cannot be read on this server. Enter it again in Settings › AI.`);
+      }
       let prompt = call.prompt;
       let data: T | undefined;
       let text = "";

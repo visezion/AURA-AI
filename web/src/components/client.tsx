@@ -6,10 +6,23 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
-export function SubmitButton({ children, className, pendingText }: { children: ReactNode; className: string; pendingText?: string }) {
+export function SubmitButton({
+  children,
+  className,
+  pendingText,
+  title,
+  pressed,
+}: {
+  children: ReactNode;
+  className: string;
+  pendingText?: string;
+  title?: string;
+  /** For toggle buttons: sets aria-pressed. */
+  pressed?: boolean;
+}) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className={className} disabled={pending} aria-busy={pending}>
+    <button type="submit" className={className} disabled={pending} aria-busy={pending} title={title} aria-pressed={pressed}>
       {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {pending && pendingText ? pendingText : children}
     </button>

@@ -522,6 +522,76 @@ export const knowledge = pgTable(
   ],
 );
 
+/* ------------------------------ Teach Aura ------------------------------ */
+
+/** file: an uploaded book/document; article: a web page; youtube: a video transcript; video: uploaded audio/video (speech-to-text); text: pasted text. */
+export const TEACH_SOURCE_TYPES = ["file", "article", "youtube", "video", "text"] as const;
+export type TeachSourceType = (typeof TEACH_SOURCE_TYPES)[number];
+export const TEACH_SOURCE_STATUSES = ["queued", "reading", "ready", "failed"] as const;
+export type TeachSourceStatus = (typeof TEACH_SOURCE_STATUSES)[number];
+
+/** Material the owner teaches Aura from. Aura reads it once and proposes playbook points. */
+export const teachSources = pgTable(
+  "teach_sources",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    productId: integer("product_id").references(() => products.id, { onDelete: "cascade" }),
+    type: text("type").$type<TeachSourceType>().notNull(),
+    title: text("title").notNull().default(""),
+    url: text("url").notNull().default(""),
+    fileName: text("file_name").notNull().default(""),
+    fileSize: integer("file_size").notNull().default(0),
+    status: text("status").$type<TeachSourceStatus>().notNull().default("queued"),
+    error: text("error").notNull().default(""),
+    /** Characters of text Aura read from the material. */
+    chars: integer("chars").notNull().default(0),
+    pointCount: integer("point_count").notNull().default(0),
+    createdByUserId: integer("created_by_user_id"),
+    createdAt: created(),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [index("teach_sources_org_idx").on(t.organizationId, t.createdAt)],
+);
+
+/** rule: something the owner told Aura; principle: learned from material; like/dislike: example posts. */
+export const PLAYBOOK_KINDS = ["rule", "principle", "like", "dislike"] as const;
+export type PlaybookKind = (typeof PLAYBOOK_KINDS)[number];
+/** pending: proposed from material, waiting for the owner; approved: every agent follows it. */
+export const PLAYBOOK_STATUSES = ["pending", "approved"] as const;
+export type PlaybookStatus = (typeof PLAYBOOK_STATUSES)[number];
+
+/** The owner's marketing playbook. Approved items are added to every AI prompt (see server/teach/playbook.ts). */
+export const playbookItems = pgTable(
+  "playbook_items",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** Null = applies to every product. */
+    productId: integer("product_id").references(() => products.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id").references(() => teachSources.id, { onDelete: "cascade" }),
+    postId: integer("post_id").references(() => posts.id, { onDelete: "set null" }),
+    kind: text("kind").$type<PlaybookKind>().notNull(),
+    status: text("status").$type<PlaybookStatus>().notNull().default("approved"),
+    /** The rule or principle, or the example post's text. */
+    text: text("text").notNull(),
+    /** Why, or how to apply it; for examples, the channel. */
+    detail: text("detail").notNull().default(""),
+    /** user | talk | material | example */
+    createdBy: text("created_by").notNull().default("user"),
+    createdByUserId: integer("created_by_user_id"),
+    createdAt: created(),
+  },
+  (t) => [index("playbook_items_org_idx").on(t.organizationId, t.status, t.kind), index("playbook_items_source_idx").on(t.sourceId)],
+);
+
+export type TeachSource = typeof teachSources.$inferSelect;
+export type PlaybookItem = typeof playbookItems.$inferSelect;
+
 /** An action an agent proposes; executors only run actions with an allowing policy decision. */
 export const actions = pgTable(
   "actions",

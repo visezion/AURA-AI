@@ -3,6 +3,7 @@ import { query, type Db } from "@/db";
 import {
   actions,
   agentRuns,
+  KNOWLEDGE_KINDS,
   knowledge,
   organizations,
   products,
@@ -145,13 +146,14 @@ export async function addKnowledge(
 /** Relevant, unexpired knowledge for a product (full-text ranked when `text` is given). */
 export async function findKnowledge(
   db: Db,
-  input: { organizationId: number; productId: number; kinds?: KnowledgeKind[]; statuses?: KnowledgeStatus[]; text?: string; limit?: number },
+  input: { organizationId: number; productId: number; kinds?: KnowledgeKind[]; statuses?: KnowledgeStatus[]; createdBy?: string; text?: string; limit?: number },
 ) {
   const conditions = [
     eq(knowledge.organizationId, input.organizationId),
     or(eq(knowledge.productId, input.productId), isNull(knowledge.productId)),
     or(isNull(knowledge.expiresAt), gt(knowledge.expiresAt, new Date())),
   ];
+  if (input.createdBy) conditions.push(eq(knowledge.createdBy, input.createdBy));
   if (input.kinds?.length) conditions.push(sql`${knowledge.kind} in (${sql.join(input.kinds.map((k) => sql`${k}`), sql`, `)})`);
   if (input.statuses?.length)
     conditions.push(sql`${knowledge.status} in (${sql.join(input.statuses.map((k) => sql`${k}`), sql`, `)})`);
@@ -172,12 +174,20 @@ export async function findKnowledge(
 
 /** Compact text block of a product's facts for prompts. Verified facts are labelled as such. */
 export async function productBrief(db: Db, organizationId: number, product: Product): Promise<string> {
-  const items = await findKnowledge(db, {
-    organizationId,
-    productId: product.id,
-    kinds: ["fact", "audience", "positioning", "brand", "lesson", "problem"],
-    limit: 40,
-  });
+  // What the owner added by hand ("Add what you know") always comes first and is never crowded out.
+  const ownerItems = (
+    await findKnowledge(db, { organizationId, productId: product.id, kinds: KNOWLEDGE_KINDS.filter((k) => k !== "source"), createdBy: "user", limit: 25 })
+  );
+  const seen = new Set(ownerItems.map((k) => k.id));
+  const agentItems = (
+    await findKnowledge(db, {
+      organizationId,
+      productId: product.id,
+      kinds: ["fact", "audience", "positioning", "brand", "lesson", "problem"],
+      limit: 40,
+    })
+  ).filter((k) => !seen.has(k.id));
+  const items = [...ownerItems, ...agentItems].slice(0, 50);
   const lines = [
     `Product: ${product.name}`,
     product.tagline && `Tagline: ${product.tagline}`,
@@ -187,7 +197,7 @@ export async function productBrief(db: Db, organizationId: number, product: Prod
     `Tone: ${product.tone}`,
     "",
     "Knowledge (status in brackets; only [verified] items may be stated as facts in public content):",
-    ...items.map((k) => `- [${k.status}] (${k.kind}) ${k.title}${k.content && k.content !== k.title ? ` — ${k.content.slice(0, 300)}` : ""}`),
+    ...items.map((k) => `- [${k.status}] (${k.kind}) ${k.title}${k.content && k.content !== k.title ? ` — ${k.content.slice(0, k.createdBy === "user" ? 600 : 300)}` : ""}`),
   ];
   return lines.filter((l): l is string => typeof l === "string" && l !== "").join("\n");
 }

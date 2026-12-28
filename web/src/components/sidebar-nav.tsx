@@ -4,7 +4,7 @@ import {
   BarChart3, Bot, CalendarDays, Cable, Coins, Compass, BookOpen, Network, Radar, Search, Sprout,
   DatabaseBackup, DownloadCloud, TrendingUp, Swords, Target, Building2, Cpu, HeartPulse, Home, Inbox,
   Kanban, Megaphone, Package, PenLine, ScrollText, Users, FlaskConical, KeyRound, Lightbulb, Wallet,
-  SearchCheck, Globe, Palette, Handshake, Route, MessagesSquare, History, ShieldCheck, ChevronDown, Menu,
+  SearchCheck, Globe, Palette, Handshake, Route, MessagesSquare, History, ShieldCheck, ChevronDown, Menu, GraduationCap,
   type LucideIcon,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -18,6 +18,7 @@ type NavGroup = { title: string; items: NavItem[] };
 const CORE: NavItem[] = [
   { href: "/", label: "Home", icon: Home },
   { href: "/talk", label: "Talk to the CMO", icon: MessagesSquare },
+  { href: "/teach", label: "Teach Aura", icon: GraduationCap },
   { href: "/approvals", label: "Approvals", icon: Inbox },
   { href: "/products", label: "Products", icon: Package },
   { href: "/content", label: "Content", icon: PenLine },
