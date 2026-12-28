@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { userCount } from "@/server/auth-core";
+import { ThemeStyle } from "@/components/brand";
+import { installationBrand } from "@/server/branding";
 import SetupForm from "./SetupForm";
 
 export const metadata: Metadata = { title: "Set up Aura" };
@@ -11,8 +13,10 @@ export const dynamic = "force-dynamic";
 export default async function SetupPage() {
   const db = await getDb();
   if ((await userCount(db)) > 0) redirect("/login");
+  const brand = await installationBrand();
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-12">
+      <ThemeStyle color={brand.color} />
       <div className="mb-6 flex items-center gap-2">
         <span className="grid size-9 place-items-center rounded-lg bg-teal-700 text-white">
           <Sparkles className="size-5" aria-hidden />

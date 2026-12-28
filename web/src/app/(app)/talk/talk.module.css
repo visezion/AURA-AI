@@ -5,8 +5,14 @@
   display: grid;
   place-items: center;
   border-radius: 9999px;
-  background: radial-gradient(circle at 30% 25%, #2dd4bf 0%, #0f766e 55%, #134e4a 100%);
-  box-shadow: 0 10px 30px -10px rgb(15 118 110 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  /* Follows the owner's brand colour (the --color-teal-* variables, with the default teal as fallback). */
+  background: radial-gradient(
+    circle at 30% 25%,
+    var(--color-teal-400, #2dd4bf) 0%,
+    var(--color-teal-700, #0f766e) 55%,
+    var(--color-teal-900, #134e4a) 100%
+  );
+  box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--color-teal-700, #0f766e) 60%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.25);
   color: white;
 }
 
@@ -30,7 +36,7 @@
   animation-delay: 1.2s;
 }
 .speaking .ring {
-  color: #2dd4bf;
+  color: var(--color-teal-400, #2dd4bf);
   animation: ring 2.4s ease-out infinite;
 }
 .speaking .ring:nth-child(2) {
