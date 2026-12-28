@@ -1,4 +1,5 @@
 import { asc } from "drizzle-orm";
+import type { Metadata } from "next";
 import { cache } from "react";
 import { getDb } from "@/db";
 import { organizations, SOCIAL_NETWORKS, type BrandingSettings, type SocialNetwork } from "@/db/schema";
@@ -59,17 +60,26 @@ export function resolveBrand(raw: BrandingSettings | null | undefined, orgName?:
  * Branding for pages without a session (sign-in, public legal pages, the logo route): the installation's first
  * organization. Falls back to Aura's defaults if the database is not reachable (for example during a build).
  */
-export const installationBrand = cache(async (): Promise<Brand & { raw: BrandingSettings }> => {
+export const installationBrand = cache(async (): Promise<Brand & { raw: BrandingSettings; organizationId: number | null }> => {
   try {
     const db = await getDb();
     const [org] = await runAsSystem(() =>
-      db.select({ name: organizations.name, branding: organizations.branding }).from(organizations).orderBy(asc(organizations.id)).limit(1),
+      db
+        .select({ id: organizations.id, name: organizations.name, branding: organizations.branding })
+        .from(organizations)
+        .orderBy(asc(organizations.id))
+        .limit(1),
     );
-    return { ...resolveBrand(org?.branding, org?.name), raw: org?.branding ?? {} };
+    return { ...resolveBrand(org?.branding, org?.name), raw: org?.branding ?? {}, organizationId: org?.id ?? null };
   } catch {
-    return { ...resolveBrand({}), raw: {} };
+    return { ...resolveBrand({}), raw: {}, organizationId: null };
   }
 });
+
+/** Browser-tab and home-screen icons: the uploaded logo when there is one, else Aura's (app/favicon.ico, icon.png). */
+export function brandIcons(brand: Brand): Metadata["icons"] | undefined {
+  return brand.customLogo ? { icon: [{ url: brand.logoUrl }], shortcut: [{ url: brand.logoUrl }], apple: [{ url: brand.logoUrl }] } : undefined;
+}
 
 /**
  * CSS that swaps Tailwind's teal palette (the app's accent everywhere) for the chosen colour. The chosen colour

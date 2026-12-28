@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandMark, ThemeStyle } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { SOCIAL_LABELS, installationBrand } from "@/server/branding";
+import { SOCIAL_LABELS, brandIcons, installationBrand } from "@/server/branding";
 
 // Branding comes from the database, so these pages are rendered per request.
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const brand = await installationBrand();
   return {
     title: { default: brand.appName, template: `%s · ${brand.appName}` },
-    ...(brand.customLogo ? { icons: { icon: brand.logoUrl, apple: brand.logoUrl } } : {}),
+    icons: brandIcons(brand),
   };
 }
 

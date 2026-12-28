@@ -153,8 +153,11 @@ export type BrandingSettings = {
   websiteUrl?: string;
   /** Where privacy and deletion requests go: an https URL or an email address. */
   contact?: string;
-  /** Uploaded logo (PNG, JPEG or WebP), base64, served at /brand/logo. */
-  logo?: { mime: string; data: string; updatedAt: string };
+  /**
+   * Uploaded logo (PNG, JPEG or WebP), served at /brand/logo. The image is a file in the organization's asset folder
+   * (kept out of this row, which is read on every request, and included in backups); `data` is a legacy inline copy.
+   */
+  logo?: { mime: string; file?: string; data?: string; updatedAt: string };
   /** The company's public profile links (network → https URL), shown on the public pages. */
   socialLinks?: Partial<Record<SocialNetwork, string>>;
 };

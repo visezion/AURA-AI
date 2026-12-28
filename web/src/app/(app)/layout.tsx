@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { BrandMark, ThemeStyle } from "@/components/brand";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { resolveBrand } from "@/server/branding";
+import { brandIcons, resolveBrand } from "@/server/branding";
 import { getDb } from "@/db";
 import { aiModels, type Mode } from "@/db/schema";
 import { getSession, requireSession } from "@/server/auth";
@@ -18,8 +18,8 @@ export const dynamic = "force-dynamic";
 /** Browser tab titles use the app name from Settings › Branding. */
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSession();
-  const name = resolveBrand(s?.organization.branding, s?.organization.name).appName;
-  return { title: { default: name, template: `%s · ${name}` } };
+  const brand = resolveBrand(s?.organization.branding, s?.organization.name);
+  return { title: { default: brand.appName, template: `%s · ${brand.appName}` }, icons: brandIcons(brand) };
 }
 
 const AUTONOMY_LABELS: Record<number, string> = {

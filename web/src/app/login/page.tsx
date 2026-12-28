@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BrandMark, ThemeStyle } from "@/components/brand";
-import { installationBrand } from "@/server/branding";
+import { brandIcons, installationBrand } from "@/server/branding";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
@@ -8,7 +8,10 @@ import { getSession } from "@/server/auth";
 import { userCount } from "@/server/auth-core";
 import LoginForm from "./LoginForm";
 
-export const metadata: Metadata = { title: "Sign in" };
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await installationBrand();
+  return { title: { absolute: `Sign in · ${brand.appName}` }, icons: brandIcons(brand) };
+}
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {

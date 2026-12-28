@@ -1,11 +1,14 @@
 "use server";
 
+import { promises as fs } from "node:fs";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
 import { SOCIAL_NETWORKS, organizations, type BrandingSettings } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { requireSession } from "@/server/auth";
+import { orgDir } from "@/server/creative/storage";
 
 export type BrandingState = { ok: boolean; message: string } | null;
 
@@ -14,6 +17,14 @@ const MAX_LOGO_BYTES = 700 * 1024;
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 const text = (v: FormDataEntryValue | null, max: number) => String(v ?? "").trim().slice(0, max);
+
+/** Checks the file's first bytes, so a renamed non-image is refused. */
+function looksLikeImage(b: Buffer, mime: string): boolean {
+  if (mime === "image/png") return b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mime === "image/jpeg") return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (mime === "image/webp") return b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP";
+  return false;
+}
 
 function httpsUrl(v: string): string | null {
   if (!v) return "";
@@ -53,8 +64,19 @@ export async function saveBranding(_prev: BrandingState, formData: FormData): Pr
   if (file instanceof File && file.size > 0) {
     if (!LOGO_TYPES.includes(file.type)) return { ok: false, message: "The logo must be a PNG, JPEG or WebP image." };
     if (file.size > MAX_LOGO_BYTES) return { ok: false, message: "The logo is too large: keep it under 700 KB (a 1024×1024 PNG usually is)." };
-    logo = { mime: file.type, data: Buffer.from(await file.arrayBuffer()).toString("base64"), updatedAt: new Date().toISOString() };
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (!looksLikeImage(bytes, file.type)) return { ok: false, message: "That file is not a valid PNG, JPEG or WebP image." };
+    const name = `brand-logo.${file.type.split("/")[1].replace("jpeg", "jpg")}`;
+    const dir = orgDir(s.organization.id);
+    await fs.mkdir(dir, { recursive: true });
+    // Write then rename, so a reader never sees half a file.
+    const tmp = path.join(dir, `.tmp-${name}`);
+    await fs.writeFile(tmp, bytes);
+    await fs.rename(tmp, path.join(dir, name));
+    logo = { mime: file.type, file: name, updatedAt: new Date().toISOString() };
   }
+  // Remove a replaced or removed logo file.
+  if (current.logo?.file && current.logo.file !== logo?.file) await fs.rm(path.join(orgDir(s.organization.id), current.logo.file), { force: true });
 
   const next: BrandingSettings = {
     appName: text(formData.get("appName"), 40) || undefined,
@@ -81,6 +103,8 @@ export async function saveBranding(_prev: BrandingState, formData: FormData): Pr
 export async function resetBranding(): Promise<void> {
   const s = await requireSession("admin");
   const db = await getDb();
+  const file = s.organization.branding?.logo?.file;
+  if (file) await fs.rm(path.join(orgDir(s.organization.id), file), { force: true });
   await db.update(organizations).set({ branding: {} }).where(eq(organizations.id, s.organization.id));
   await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "organization.branding.reset", "", {});
   revalidatePath("/", "layout");
