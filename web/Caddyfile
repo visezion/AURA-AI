@@ -21,6 +21,13 @@ http://:{$AURA_HTTP_PORT:80} {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
+	# no-transform: proxies and CDNs (Cloudflare email obfuscation, analytics injection) must not rewrite pages;
+	# rewritten HTML no longer matches what React rendered and breaks hydration (React error #418).
+	header {
+		Cache-Control "^(.*?)(, no-transform)?$" "$1, no-transform"
+		?Cache-Control "no-transform"
+		defer
+	}
 	# /api/metrics is protected by METRICS_TOKEN in the app; hide it from the public internet by default.
 	@metrics path /api/metrics
 	respond @metrics 404
