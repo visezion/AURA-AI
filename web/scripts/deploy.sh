@@ -82,6 +82,12 @@ mkdir -p ../.update
 
 say "Building and starting (first build takes several minutes)"
 "${COMPOSE[@]}" up -d --build
+# An update replaces the Caddyfile with a new file, but a running container keeps the old one it mounted:
+# restart Caddy when the file it serves differs, so proxy changes take effect.
+if ! "${COMPOSE[@]}" exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile; then
+  echo "Caddyfile changed: restarting the HTTPS proxy"
+  "${COMPOSE[@]}" restart caddy || true
+fi
 
 say "Waiting for the stack to become healthy (up to 5 minutes)"
 ok=0
