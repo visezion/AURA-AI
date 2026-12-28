@@ -1,24 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { installationBrand } from "@/server/branding";
 import { LegalPage, Section, linkClass } from "../legal";
 
 export const metadata: Metadata = { title: "Terms of Service" };
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const b = await installationBrand();
   return (
-    <LegalPage title="Terms of Service" updated="28 December 2026">
-      <Section title="1. What Aura is">
+    <LegalPage title="Terms of Service" updated="28 December 2026" brand={b}>
+      <Section title={`1. What ${b.appName} is`}>
         <p>
-          Aura is a private marketing tool run by Vicezion for its own products. It writes posts and articles, makes pictures and short videos, and
-          publishes them to social media accounts and websites that Vicezion owns or manages. It is not open to the public: only invited team members
+          {b.appName} is a private marketing tool run by {b.companyName} for its own products. It writes posts and articles, makes pictures and short videos, and
+          publishes them to social media accounts and websites that {b.companyName} owns or manages. It is not open to the public: only invited team members
           can sign in.
         </p>
       </Section>
       <Section title="2. Connected accounts">
         <p>
           When a team member connects an account (for example TikTok, Facebook, Instagram, Threads, LinkedIn, YouTube, Pinterest, X, Bluesky or
-          Mastodon), Aura uses only the access that person approves, and only to publish our own content to that account and to read how those posts
-          perform. Access can be removed at any time in Aura&apos;s settings or in the platform&apos;s own settings. See{" "}
+          Mastodon), {b.appName} uses only the access that person approves, and only to publish our own content to that account and to read how those posts
+          perform. Access can be removed at any time in {b.appName}&apos;s settings or in the platform&apos;s own settings. See{" "}
           <Link className={linkClass} href="/data-deletion">
             Data deletion
           </Link>
@@ -27,14 +29,14 @@ export default function TermsPage() {
       </Section>
       <Section title="3. Platform rules">
         <p>
-          Everything Aura publishes must follow the terms and community guidelines of the platform it is posted to. Aura posts only content about our
+          Everything {b.appName} publishes must follow the terms and community guidelines of the platform it is posted to. {b.appName} posts only content about our
           own products and never posts on behalf of other people or businesses.
         </p>
       </Section>
       <Section title="4. Acceptable use">
         <p>
-          Team members may not use Aura to send spam, to post misleading, unlawful or infringing content, or to get around any platform&apos;s limits.
-          Aura keeps its own posting limits and stops when a platform asks it to.
+          Team members may not use {b.appName} to send spam, to post misleading, unlawful or infringing content, or to get around any platform&apos;s limits.
+          {b.appName} keeps its own posting limits and stops when a platform asks it to.
         </p>
       </Section>
       <Section title="5. Personal data">

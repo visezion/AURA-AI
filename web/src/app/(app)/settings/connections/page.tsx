@@ -11,6 +11,8 @@ import { CONNECTOR_CATALOG } from "@/server/connectors/registry";
 import { STATE_TONE, accountState, connectorMatrix, lastRealSuccessByChannel } from "@/server/autonomy/connector-status";
 import { Pill } from "@/components/cc";
 import { redirectUriFor } from "@/server/oauth";
+import { resolveBrand } from "@/server/branding";
+import Link from "next/link";
 import { MastodonForm, SmtpForm, SpecForm } from "./ConnectForms";
 import { connectSpec, deleteConnector, reconnectOAuth, retestConnector } from "./actions";
 
@@ -26,6 +28,7 @@ const STATUS: Record<string, { label: string; className: string }> = {
 
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const s = await requireSession("admin");
+  const brand = resolveBrand(s.organization.branding, s.organization.name);
   const sp = await searchParams;
   const db = await getDb();
   const rows = await db.select().from(connectors).where(eq(connectors.organizationId, s.organization.id)).orderBy(asc(connectors.id));
@@ -59,6 +62,15 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           <CardTitle>For app registrations</CardTitle>
           <p className="mb-3 text-sm text-stone-600 dark:text-stone-300">
             Developer portals (TikTok, Meta, Google, LinkedIn, Pinterest, X…) ask for these when you create an app. They are public pages of this Aura.
+            Step-by-step help for every platform is in the{" "}
+            <Link href="/settings/connections/guide" className="font-medium text-teal-700 underline dark:text-teal-400">
+              Connection guide
+            </Link>
+            ; name, logo, colour and contact are set in{" "}
+            <Link href="/settings/branding" className="font-medium text-teal-700 underline dark:text-teal-400">
+              Branding
+            </Link>
+            .
           </p>
           <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[12rem_1fr]">
             {[
@@ -66,13 +78,17 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
               ["Privacy Policy URL", `${origin}/privacy`],
               ["Terms of Service URL", `${origin}/terms`],
               ["Data deletion URL", `${origin}/data-deletion`],
+              ...(brand.customLogo ? [["Your logo", `${origin}/brand/logo`]] : []),
               ["App icon (1024×1024 PNG)", `${origin}/brand/aura-logo-1024.png`],
               ["App icon (512×512 PNG)", `${origin}/brand/aura-logo-512.png`],
               ["Logo (SVG)", `${origin}/brand/aura-logo.svg`],
+              ["App domain", new URL(origin).hostname],
+              ...(brand.contact ? [["Contact", brand.contact.kind === "email" ? `mailto:${brand.contact.value}` : brand.contact.value]] : []),
               ["TikTok redirect URI", redirectUriFor("tiktok", origin)],
               ["LinkedIn redirect URL", redirectUriFor("linkedin", origin)],
               ["X callback URL", redirectUriFor("x", origin127)],
-              ["Google redirect URI", redirectUriFor("search_console", origin)],
+              ["Google redirect URI (Search Console)", redirectUriFor("search_console", origin)],
+              ["Google redirect URI (YouTube, Business Profile)", "https://developers.google.com/oauthplayground"],
             ].map(([label, url]) => (
               <div key={label} className="contents">
                 <dt className="font-medium text-stone-700 dark:text-stone-200">{label}</dt>

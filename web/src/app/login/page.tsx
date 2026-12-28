@@ -1,5 +1,6 @@
-import { Sparkles } from "lucide-react";
 import type { Metadata } from "next";
+import { BrandMark, ThemeStyle } from "@/components/brand";
+import { installationBrand } from "@/server/branding";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
@@ -14,13 +15,12 @@ export default async function LoginPage() {
   const db = await getDb();
   if ((await userCount(db)) === 0) redirect("/setup");
   if (await getSession()) redirect("/");
+  const brand = await installationBrand();
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-5 py-12">
-      <div className="mb-6 flex items-center gap-2">
-        <span className="grid size-9 place-items-center rounded-lg bg-teal-700 text-white">
-          <Sparkles className="size-5" aria-hidden />
-        </span>
-        <span className="text-xl font-semibold tracking-tight">Aura</span>
+      <ThemeStyle color={brand.color} />
+      <div className="mb-6">
+        <BrandMark brand={brand} />
       </div>
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Sign in</h1>
       <p className="mb-6 text-sm text-stone-500 dark:text-stone-400">Use the account for your organization.</p>

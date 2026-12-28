@@ -1,25 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LegalPage, Section, linkClass } from "../legal";
+import { installationBrand } from "@/server/branding";
+import { ContactLink, LegalPage, Section, linkClass } from "../legal";
 
 export const metadata: Metadata = { title: "Data deletion" };
 
 /** Meta (Facebook, Instagram, Threads) and others ask for a page that tells people how to remove their data. */
-export default function DataDeletionPage() {
+export default async function DataDeletionPage() {
+  const b = await installationBrand();
   return (
-    <LegalPage title="Data deletion" updated="28 December 2026">
+    <LegalPage title="Data deletion" updated="28 December 2026" brand={b}>
       <p>
-        You can remove Aura&apos;s access to your accounts and have your data deleted at any time. Aura is a private tool, so only people on our team
+        You can remove {b.appName}&apos;s access to your accounts and have your data deleted at any time. {b.appName} is a private tool, so only people on our team
         connect accounts to it.
       </p>
       <Section title="Remove a connected social account">
         <ol className="list-decimal space-y-1 pl-5">
-          <li>Sign in to Aura and open Settings › Connections.</li>
-          <li>Press Disconnect next to the account. Aura deletes the stored access token immediately.</li>
+          <li>Sign in to {b.appName} and open Settings › Connections.</li>
+          <li>Press Disconnect next to the account. {b.appName} deletes the stored access token immediately.</li>
         </ol>
       </Section>
       <Section title="Remove access from the platform itself">
-        <p>You can also revoke access without signing in to Aura:</p>
+        <p>You can also revoke access without signing in to {b.appName}:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
             <strong>TikTok:</strong> Settings and privacy › Security › Apps and services permissions › remove the app.
@@ -39,14 +41,12 @@ export default function DataDeletionPage() {
             the account settings › remove the app.
           </li>
         </ul>
-        <p>Once access is revoked, the token Aura held stops working at once and Aura can no longer post or read anything. Press Disconnect in Aura as well to delete the stored token.</p>
+        <p>Once access is revoked, the token {b.appName} held stops working at once and {b.appName} can no longer post or read anything. Press Disconnect in {b.appName} as well to delete the stored token.</p>
       </Section>
       <Section title="Ask us to delete everything">
         <p>
           To have all personal data we hold about you deleted (for example contact details or account information), contact us through{" "}
-          <a className={linkClass} href="https://vicezion.com/">
-            vicezion.com
-          </a>{" "}
+          <ContactLink brand={b} />{" "}
           and say which account or email address the request is about. We confirm when it is done, normally within 30 days.
         </p>
       </Section>

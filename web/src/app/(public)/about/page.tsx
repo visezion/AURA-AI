@@ -1,32 +1,33 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandMark } from "@/components/brand";
+import { installationBrand } from "@/server/branding";
 import { linkClass } from "../legal";
 
-export const metadata: Metadata = { title: "About Aura" };
+export const metadata: Metadata = { title: "About" };
 
 /** Public home page for app registrations (Google, TikTok and Meta reviewers need a page that explains the app without signing in). */
-export default function AboutPage() {
+export default async function AboutPage() {
+  const b = await installationBrand();
   return (
     <article className="space-y-6 text-sm leading-6">
-      <div className="flex items-center gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/aura-logo.svg" alt="Aura logo" width={64} height={64} className="size-16 rounded-2xl" />
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Aura</h1>
-          <p className="text-stone-500 dark:text-stone-400">Marketing assistant by Vicezion</p>
-        </div>
+      <div className="space-y-1">
+        <BrandMark brand={b} size="lg" />
+        <p className="text-stone-500 dark:text-stone-400">
+          {b.tagline} by {b.companyName}
+        </p>
       </div>
       <p>
-        Aura is the marketing tool Vicezion uses for its own products. It writes posts and articles, makes pictures and short vertical videos, and
-        publishes them on a schedule to the social media accounts and websites we own, so our team does not have to upload each one by hand.
+        {b.appName} is the marketing tool {b.companyName} uses for its own products. It writes posts and articles, makes pictures and short vertical
+        videos, and publishes them on a schedule to the social media accounts and websites we own, so our team does not have to upload each one by hand.
       </p>
       <section className="space-y-2">
         <h2 className="font-semibold">How it uses social media platforms</h2>
         <ul className="list-disc space-y-1 pl-5">
-          <li>A team member signs in to Aura and connects one of our accounts with the platform&apos;s official sign-in (OAuth) and approves access.</li>
-          <li>Aura publishes our own posts and videos to that account through the platform&apos;s official API, within its posting limits.</li>
-          <li>Aura reads the results of those posts (views, likes, comments) to learn what works and plan the next ones.</li>
-          <li>Access can be removed at any time in Aura or in the platform&apos;s settings.</li>
+          <li>A team member signs in to {b.appName} and connects one of our accounts with the platform&apos;s official sign-in (OAuth) and approves access.</li>
+          <li>{b.appName} publishes our own posts and videos to that account through the platform&apos;s official API, within its posting limits.</li>
+          <li>{b.appName} reads the results of those posts (views, likes, comments) to learn what works and plan the next ones.</li>
+          <li>Access can be removed at any time in {b.appName} or in the platform&apos;s settings.</li>
         </ul>
       </section>
       <section className="space-y-2">
@@ -34,7 +35,7 @@ export default function AboutPage() {
         <p>TikTok, YouTube Shorts, Instagram, Facebook Pages, Threads, LinkedIn, Pinterest, X, Bluesky, Mastodon, Telegram, our blog and email.</p>
       </section>
       <p>
-        Aura is private: only invited team members can{" "}
+        {b.appName} is private: only invited team members can{" "}
         <Link className={linkClass} href="/login">
           sign in
         </Link>

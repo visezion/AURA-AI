@@ -67,8 +67,8 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
     channel: "facebook",
     title: "Facebook Page",
     steps: [
-      "At developers.facebook.com create an app (type Business or “Other”); you are its admin, so no App Review is needed to post to your own Page.",
-      "Open Tools › Graph API Explorer, pick your app, add the permissions pages_show_list, pages_manage_posts and pages_read_engagement, and press Generate Access Token.",
+      "At developers.facebook.com create an app and pick the use case “Manage everything on your Page”. In App settings › Basic fill in the Privacy Policy URL, Terms URL, User data deletion URL, app icon and contact email (Settings › Connections lists Aura's URLs). You are the app's admin, so posting to your own Page needs no App Review while the app stays in Development mode.",
+      "Open Tools › Graph API Explorer, pick your app, add the permissions pages_show_list, pages_manage_posts, pages_read_engagement and pages_read_user_engagement (plus publish_video for videos), press Generate Access Token and tick your Page.",
       "Paste the App ID, App secret and that (short-lived) token below. AURA exchanges it for a Page token that does not expire and forgets the rest.",
     ],
     fields: [

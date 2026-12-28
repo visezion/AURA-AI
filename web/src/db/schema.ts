@@ -139,8 +139,28 @@ export const organizations = pgTable("organizations", {
     .default({}),
   /** Opportunity scoring weights (criterion → weight). Empty = defaults. */
   scoringWeights: jsonb("scoring_weights").$type<Record<string, number>>().notNull().default({}),
+  /** White-label branding (Settings › Branding): name, company, colour, logo, contact. Empty = Aura defaults. */
+  branding: jsonb("branding").$type<BrandingSettings>().notNull().default({}),
   createdAt: created(),
 });
+
+export type BrandingSettings = {
+  appName?: string;
+  companyName?: string;
+  tagline?: string;
+  /** Accent colour as #rrggbb; it replaces the teal accent everywhere. */
+  primaryColor?: string;
+  websiteUrl?: string;
+  /** Where privacy and deletion requests go: an https URL or an email address. */
+  contact?: string;
+  /** Uploaded logo (PNG, JPEG or WebP), base64, served at /brand/logo. */
+  logo?: { mime: string; data: string; updatedAt: string };
+  /** The company's public profile links (network → https URL), shown on the public pages. */
+  socialLinks?: Partial<Record<SocialNetwork, string>>;
+};
+
+export const SOCIAL_NETWORKS = ["tiktok", "instagram", "facebook", "youtube", "x", "linkedin", "threads", "pinterest", "bluesky", "mastodon", "telegram"] as const;
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
