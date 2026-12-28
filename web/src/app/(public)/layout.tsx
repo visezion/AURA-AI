@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandMark, ThemeStyle } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { SOCIAL_LABELS, installationBrand } from "@/server/branding";
 
 // Branding comes from the database, so these pages are rendered per request.
@@ -25,9 +26,12 @@ export default async function PublicLayout({ children }: { children: React.React
           <Link href="/about">
             <BrandMark brand={brand} size="sm" />
           </Link>
-          <Link href="/login" className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400">
-            Sign in
-          </Link>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <Link href="/login" className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400">
+              Sign in
+            </Link>
+          </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10">{children}</main>

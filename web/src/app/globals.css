@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark mode follows the .dark class on <html>: set before paint from the saved choice or the computer's setting
+   (see THEME_INIT_SCRIPT in lib/theme.ts), switched with the top-bar button. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
@@ -8,7 +10,11 @@
 }
 
 html {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 body {

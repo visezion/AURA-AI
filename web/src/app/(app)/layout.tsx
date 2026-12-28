@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandMark, ThemeStyle } from "@/components/brand";
 import { SidebarNav } from "@/components/sidebar-nav";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { resolveBrand } from "@/server/branding";
 import { getDb } from "@/db";
 import { aiModels, type Mode } from "@/db/schema";
@@ -115,6 +116,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-xs font-semibold text-amber-950">Paused</span>
           ) : null}
           <div className="ml-auto flex items-center gap-3 text-stone-600 dark:text-stone-300">
+            <ThemeToggle />
             <Link href="/settings/account" className="rounded-lg px-2 py-1 hover:bg-stone-100 dark:hover:bg-stone-800" title="Your account">
               {s.user.email} <span className="text-xs text-stone-400">({s.role})</span>
             </Link>
