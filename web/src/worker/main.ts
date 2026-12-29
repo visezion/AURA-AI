@@ -3,7 +3,7 @@
  * Runs scheduled marketing work while nobody has the web interface open.
  */
 import { getDb } from "@/db";
-import { JOB_KIND_LIMITS, handlers } from "@/server/jobs/handlers";
+import { JOB_CANCEL_HOOKS, JOB_KIND_LIMITS, handlers } from "@/server/jobs/handlers";
 import { Worker } from "@/server/jobs/worker";
 
 async function main() {
@@ -18,6 +18,7 @@ async function main() {
   const worker = new Worker(db, {
     handlers,
     kindLimits: JOB_KIND_LIMITS,
+    onCancelled: JOB_CANCEL_HOOKS,
     concurrency: Number(process.env.WORKER_CONCURRENCY ?? 4),
   });
   worker.start();

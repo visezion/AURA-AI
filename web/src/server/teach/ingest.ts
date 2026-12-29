@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { playbookItems, teachSources, type TeachSource } from "@/db/schema";
@@ -116,6 +116,17 @@ async function fail(db: Db, id: number, message: string) {
  * Expected failures end as status "failed" with a plain message; this does not throw for them. The uploaded file is
  * deleted afterwards: only the lessons are kept.
  */
+/** Shown when Emergency stop is on: material is not read while every agent is stopped. */
+export const TEACH_STOPPED = "Emergency stop is on, so Aura is not reading material. Turn it off in Settings › Organization, then press Try again.";
+
+/** Marks a source that was still waiting as failed (its job was cancelled), so the owner sees why and can try again. */
+export async function markTeachCancelled(db: Db, sourceId: number, message: string): Promise<void> {
+  await db
+    .update(teachSources)
+    .set({ status: "failed", error: message.slice(0, 500), finishedAt: new Date() })
+    .where(and(eq(teachSources.id, sourceId), inArray(teachSources.status, ["queued", "reading"])));
+}
+
 export async function processTeachSource(db: Db, sourceId: number, signal?: AbortSignal): Promise<{ ok: boolean; points: number }> {
   const [src] = await db.select().from(teachSources).where(eq(teachSources.id, sourceId));
   if (!src) return { ok: false, points: 0 };

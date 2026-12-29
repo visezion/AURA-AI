@@ -7,6 +7,7 @@ import { sameOrigin } from "@/server/migrate/access";
 import { rateLimit } from "@/server/rate-limit";
 import { sniffKind } from "@/server/teach/extract";
 import { createTeachSource, productInOrg } from "@/server/teach/create";
+import { TEACH_STOPPED } from "@/server/teach/ingest";
 import { DOC_EXTS, MAX_DOC_BYTES, MAX_MEDIA_BYTES, MEDIA_EXTS, extOf } from "@/server/teach/files";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
   const productId = /^\d{1,9}$/.test(productRaw) ? Number(productRaw) : null;
   const title = String(form.get("title") ?? "").trim().slice(0, 200) || file.name.replace(/\.[^.]+$/, "").slice(0, 200);
 
+  if (session.organization.emergencyStop) return fail(TEACH_STOPPED, 409);
   const db = await getDb();
   const orgId = session.organization.id;
   return runAsTenant(orgId, async () => {

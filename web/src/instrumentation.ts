@@ -12,10 +12,10 @@ export async function register() {
 
   const { getDb } = await import("@/db");
   const { Worker } = await import("@/server/jobs/worker");
-  const { handlers, JOB_KIND_LIMITS } = await import("@/server/jobs/handlers");
+  const { handlers, JOB_CANCEL_HOOKS, JOB_KIND_LIMITS } = await import("@/server/jobs/handlers");
   const db = await getDb();
   const g = globalThis as unknown as { __auraWorker?: InstanceType<typeof Worker> };
   if (g.__auraWorker) return;
-  g.__auraWorker = new Worker(db, { handlers, kindLimits: JOB_KIND_LIMITS, concurrency: 2 });
+  g.__auraWorker = new Worker(db, { handlers, kindLimits: JOB_KIND_LIMITS, onCancelled: JOB_CANCEL_HOOKS, concurrency: 2 });
   g.__auraWorker.start();
 }

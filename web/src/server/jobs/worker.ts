@@ -24,6 +24,8 @@ export type WorkerOptions = {
   kindLimits?: Record<string, number>;
   pollMs?: number;
   log?: (msg: string) => void;
+  /** Per kind: called when a job is cancelled before it ran (Emergency stop), so its record can say why. */
+  onCancelled?: Record<string, (db: Db, job: Job, reason: string) => Promise<unknown>>;
 };
 
 /** Recurring work, enqueued once per time bucket no matter how many workers run. */
@@ -155,6 +157,7 @@ export class Worker {
           .update(jobs)
           .set({ status: "cancelled", lastError: "Emergency stop is on.", finishedAt: new Date(), lockedBy: null, leaseUntil: null })
           .where(eq(jobs.id, job.id));
+        await this.opts.onCancelled?.[job.kind]?.(this.db, job, "Emergency stop is on.").catch((err) => this.log(`${job.kind}#${job.id} cancel hook failed: ${(err as Error)?.message ?? String(err)}`));
         return;
       }
       if (org.paused) {

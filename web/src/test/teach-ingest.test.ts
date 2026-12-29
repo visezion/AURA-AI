@@ -346,3 +346,22 @@ describe("PDF", () => {
     await expect(extractFromBytes(pdf([]), "scan.pdf", { db, organizationId: 1 })).rejects.toThrow(/scanned/);
   });
 });
+describe("Emergency stop", () => {
+  it("marks a waiting source as failed with the reason when the stop cancels its job", async () => {
+    const { enqueue } = await import("@/server/jobs/queue");
+    const { Worker } = await import("@/server/jobs/worker");
+    const { JOB_CANCEL_HOOKS } = await import("@/server/jobs/handlers");
+    const { TEACH_STOPPED } = await import("@/server/teach/ingest");
+    const org = await makeOrg(db, { emergencyStop: true });
+    const [src] = await db.insert(teachSources).values({ organizationId: org.id, type: "youtube", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }).returning();
+    await enqueue(db, "teach.extract", { sourceId: src!.id }, { organizationId: org.id });
+    let ran = false;
+    const w = new Worker(db, { handlers: { "teach.extract": async () => void (ran = true) }, onCancelled: JOB_CANCEL_HOOKS, log: () => {} });
+    await w.tick();
+    await w.drain();
+    const [after] = await db.select().from(teachSources).where(eq(teachSources.id, src!.id));
+    expect(ran).toBe(false);
+    expect(after!.status).toBe("failed");
+    expect(after!.error).toBe(TEACH_STOPPED);
+  });
+});

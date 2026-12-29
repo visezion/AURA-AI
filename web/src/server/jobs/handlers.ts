@@ -13,8 +13,8 @@ import { sendDueOutreach } from "../acquisition/send";
 import { runBusinessDiscovery } from "../acquisition/discover";
 import { IMPORT_BATCH, ImportedCandidateSchema } from "../acquisition/import";
 import { INTEL_TASKS } from "../intel/tasks";
-import { processTeachSource } from "../teach/ingest";
-import { PermanentError, type JobHandler } from "./worker";
+import { TEACH_STOPPED, markTeachCancelled, processTeachSource } from "../teach/ingest";
+import { PermanentError, type JobHandler, type WorkerOptions } from "./worker";
 
 function parse<T>(schema: z.ZodType<T>, payload: unknown, kind: string): T {
   const r = schema.safeParse(payload);
@@ -71,6 +71,11 @@ export const handlers: Record<string, JobHandler> = {
     await runSingleAgent(db, { ...p, jobId: job.id, signal });
     return { agent: p.agent, ok: true };
   },
+};
+
+/** Called when a job is cancelled before it ran, so the record it was working on says why. */
+export const JOB_CANCEL_HOOKS: NonNullable<WorkerOptions["onCancelled"]> = {
+  "teach.extract": (db, job) => markTeachCancelled(db, parse(TeachPayload, job.payload, job.kind).sourceId, TEACH_STOPPED),
 };
 
 /** Maximum simultaneous jobs per kind. */
