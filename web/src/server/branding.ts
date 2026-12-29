@@ -63,8 +63,10 @@ export function resolveBrand(raw: BrandingSettings | null | undefined, orgName?:
 export const installationBrand = cache(async (): Promise<Brand & { raw: BrandingSettings; organizationId: number | null }> => {
   try {
     const db = await getDb();
-    const [org] = await runAsSystem(() =>
-      db
+    // Await inside: a Drizzle query runs when awaited, and outside runAsSystem it would run with no tenant, so
+    // row-level security in Postgres returns no rows and every public page fell back to Aura's defaults.
+    const [org] = await runAsSystem(async () =>
+      await db
         .select({ id: organizations.id, name: organizations.name, branding: organizations.branding })
         .from(organizations)
         .orderBy(asc(organizations.id))

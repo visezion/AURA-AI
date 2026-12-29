@@ -377,7 +377,7 @@ export function jsonAfter(html: string, marker: string): unknown {
 
 export type CaptionTrack = { baseUrl: string; languageCode: string; kind?: string };
 
-type PlayerResponse = {
+export type PlayerResponse = {
   playabilityStatus?: { status?: string };
   videoDetails?: { title?: string };
   captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: CaptionTrack[] } };
@@ -408,26 +408,65 @@ export function captionsToText(body: string): string {
 
 const YT_FAIL = "Aura could not get the captions for this video. Paste the transcript as text instead.";
 
+const INNERTUBE_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+const INNERTUBE_CLIENT = { clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 30, hl: "en", gl: "US" };
+const MAX_PLAYER_CHARS = 5_000_000;
+
 /**
- * Transcript of a YouTube video without an API key: reads the caption tracks out of the watch page and fetches the
- * chosen one. Unofficial, so YouTube may block it; the message then asks the owner to paste the transcript.
+ * The video's player data from YouTube's app interface (the one its Android app uses). Servers asking for the watch
+ * page are often rate-limited (HTTP 429), while this still lists the caption tracks. Fixed host, so no SSRF check.
  */
-export async function extractYoutube(url: string, signal?: AbortSignal): Promise<Extracted> {
-  const id = youtubeVideoId(url);
-  if (!id) throw new TeachError("That does not look like a YouTube video link.");
+export async function innertubePlayer(id: string, signal?: AbortSignal): Promise<PlayerResponse | null> {
+  try {
+    const timeout = AbortSignal.timeout(15_000);
+    const res = await fetch(INNERTUBE_URL, {
+      method: "POST",
+      redirect: "error",
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+      headers: { "Content-Type": "application/json", "User-Agent": `com.google.android.youtube/${INNERTUBE_CLIENT.clientVersion} (Linux; U; Android 11) gzip` },
+      body: JSON.stringify({ context: { client: INNERTUBE_CLIENT }, videoId: id }),
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    return text.length > MAX_PLAYER_CHARS ? null : (JSON.parse(text) as PlayerResponse);
+  } catch {
+    if (signal?.aborted) throw signal.reason;
+    return null;
+  }
+}
+
+async function watchPagePlayer(id: string, signal?: AbortSignal): Promise<PlayerResponse | null> {
   try {
     const page = await safeFetch(`https://www.youtube.com/watch?v=${id}`, {
       signal,
       headers: { "Accept-Language": "en-US,en;q=0.9", Cookie: "CONSENT=YES+1; SOCS=CAI" },
     });
-    const player = jsonAfter(page.text, "ytInitialPlayerResponse") as PlayerResponse | null;
-    const tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-    const track = pickCaptionTrack(tracks);
+    return jsonAfter(page.text, "ytInitialPlayerResponse") as PlayerResponse | null;
+  } catch {
+    if (signal?.aborted) throw signal.reason;
+    return null;
+  }
+}
+
+const tracksOf = (p: PlayerResponse | null) => p?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+
+/**
+ * Transcript of a YouTube video without an API key: finds the caption tracks (app interface first, then the watch
+ * page) and fetches the chosen one. Unofficial, so YouTube may block it; the message then asks the owner to paste
+ * the transcript.
+ */
+export async function extractYoutube(url: string, signal?: AbortSignal): Promise<Extracted> {
+  const id = youtubeVideoId(url);
+  if (!id) throw new TeachError("That does not look like a YouTube video link.");
+  try {
+    let player = await innertubePlayer(id, signal);
+    if (!tracksOf(player).length) player = (await watchPagePlayer(id, signal)) ?? player;
+    const track = pickCaptionTrack(tracksOf(player));
     if (!track?.baseUrl) throw new TeachError(YT_FAIL);
     const trackUrl = new URL(track.baseUrl);
-    if (!/(^|\.)youtube\.com$/.test(trackUrl.hostname)) throw new TeachError(YT_FAIL);
-    trackUrl.searchParams.set("fmt", "json3");
-    const cap = await safeFetch(trackUrl.toString(), { signal, accept: "application/json,text/xml,*/*;q=0.5" });
+    if (trackUrl.protocol !== "https:" || !/(^|\.)youtube\.com$/.test(trackUrl.hostname)) throw new TeachError(YT_FAIL);
+    // Keep YouTube's own format (XML): json3 is about three times larger and long talks would pass the 2 MB read limit.
+    const cap = await safeFetch(trackUrl.toString(), { signal, accept: "text/xml,application/xml,application/json;q=0.9" });
     const text = captionsToText(cap.text);
     if (text.length < 100) throw new TeachError(YT_FAIL);
     return { text: text.slice(0, MAX_TEXT_CHARS), title: player?.videoDetails?.title };

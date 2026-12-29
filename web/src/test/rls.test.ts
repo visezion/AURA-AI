@@ -326,3 +326,21 @@ describe("tenant context and pool checkout wrapper", () => {
     })();
   });
 });
+
+describe("tenant context reaches lazy queries", () => {
+  // A Drizzle query runs only when awaited. Handing one, unawaited, to runAsSystem/runAsTenant runs it after the
+  // context has ended: no tenant, so Postgres RLS silently returns nothing (public pages lost the owner's branding).
+  it("no source file passes an unawaited query to runAsSystem, runAsTenant or withSystem", async () => {
+    const fs = await import("node:fs/promises");
+    const root = path.join(process.cwd(), "src");
+    const files = (await fs.readdir(root, { recursive: true })).filter((f) => /\.(ts|tsx)$/.test(f) && !f.includes("test"));
+    const bad: string[] = [];
+    const lazy = /(?:runAsSystem|withSystem|runAsTenant\([^,]+,)\s*\(\s*\(\)\s*=>\s*(?:this\.)?(?:db|tx)\s*\./g;
+    for (const f of files) {
+      const text = (await fs.readFile(path.join(root, f), "utf8")).replace(/\s+/g, " ");
+      if (lazy.test(text)) bad.push(f);
+      lazy.lastIndex = 0;
+    }
+    expect(bad).toEqual([]);
+  });
+});

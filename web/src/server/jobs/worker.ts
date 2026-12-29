@@ -78,7 +78,7 @@ export class Worker {
     for (const r of this.running.values()) r.controller.abort(new Error("Worker shutting down"));
     await Promise.allSettled([...this.running.values()].map((r) => r.promise));
     await this.loop;
-    await runAsSystem(() => this.db.delete(workerHeartbeats).where(eq(workerHeartbeats.workerId, this.id))).catch(() => {});
+    await runAsSystem(async () => await this.db.delete(workerHeartbeats).where(eq(workerHeartbeats.workerId, this.id))).catch(() => {});
   }
 
   /** Runs at most one claim cycle; used by tests. */

@@ -11,7 +11,7 @@ import { playbookItems, teachSources } from "@/db/schema";
 const m = vi.hoisted(() => ({ runAI: vi.fn() }));
 vi.mock("@/server/ai/gateway", async (orig) => ({ ...(await orig<typeof import("@/server/ai/gateway")>()), runAI: (...a: unknown[]) => m.runAI(...a) }));
 
-import { TeachError, captionsToText, docxToText, epubToText, extractFromBytes, jsonAfter, openZip, pickCaptionTrack, sniffKind, youtubeVideoId } from "@/server/teach/extract";
+import { TeachError, captionsToText, docxToText, epubToText, extractFromBytes, innertubePlayer, jsonAfter, openZip, pickCaptionTrack, sniffKind, youtubeVideoId } from "@/server/teach/extract";
 import { chunkText, dedupePoints, processTeachSource } from "@/server/teach/ingest";
 import { teachFilePath, writeTeachFile } from "@/server/teach/files";
 
@@ -176,6 +176,30 @@ describe("YouTube captions", () => {
     const xml = '<?xml version="1.0"?><transcript><text start="0" dur="2">Don&amp;#39;t panic</text><text start="2" dur="1">Hi &lt;b&gt;you&lt;/b&gt;</text></transcript>';
     expect(captionsToText(xml)).toBe("Don't panic Hi <b>you</b>");
     expect(captionsToText("garbage")).toBe("");
+  });
+
+  it("converts YouTube's srv3 captions (automatic, word by word) to text", () => {
+    const srv3 =
+      '<?xml version="1.0" encoding="utf-8" ?><timedtext format="3"><head><ws id="0"/></head><body>' +
+      '<w t="0" id="1"/><p t="160" d="5000" w="1"><s ac="0">so</s><s t="320" ac="0"> you</s><s t="480"> want</s></p>' +
+      '<p t="2000" d="20" w="1" a="1">\n</p><p t="5000" d="3000"><s>to</s><s> grow</s></p></body></timedtext>';
+    expect(captionsToText(srv3)).toBe("so you want to grow");
+  });
+
+  it("asks YouTube's app interface for the caption tracks", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ videoDetails: { title: "T" }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: "https://www.youtube.com/api/timedtext?v=x&lang=en", languageCode: "en", kind: "asr" }] } } }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const player = await innertubePlayer("dQw4w9WgXcQ");
+      expect(player?.captions?.playerCaptionsTracklistRenderer?.captionTracks?.[0]?.languageCode).toBe("en");
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toMatch(/^https:\/\/www\.youtube\.com\/youtubei\/v1\/player/);
+      expect(JSON.parse(String(init.body))).toMatchObject({ videoId: "dQw4w9WgXcQ", context: { client: { clientName: "ANDROID" } } });
+      fetchMock.mockImplementationOnce(async () => new Response("blocked", { status: 429 }));
+      expect(await innertubePlayer("dQw4w9WgXcQ")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
