@@ -1,5 +1,6 @@
 import { getSystemDb } from "@/db";
 import { unsubscribeOutreach } from "@/server/acquisition/unsubscribe";
+import { redirectTo } from "@/server/redirect";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ token: string
 }
 
 /** A person opening the link: send them to the confirmation page (a GET never changes anything, so mail scanners are harmless). */
-export async function GET(req: Request, ctx: { params: Promise<{ token: string }> }): Promise<Response> {
+export async function GET(_req: Request, ctx: { params: Promise<{ token: string }> }): Promise<Response> {
   const { token } = await ctx.params;
-  return Response.redirect(new URL(`/b/u/${encodeURIComponent(token)}`, req.url), 303);
+  return redirectTo(`/b/u/${encodeURIComponent(token)}`, 303);
 }

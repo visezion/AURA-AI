@@ -254,7 +254,7 @@ describe("OAuth callback rejects a mismatched state", () => {
       const call = async (kind: string, query: string, p = pending) => {
         h.cookie = p ? encryptSecret(JSON.stringify(p)) : "";
         const res = await GET(new NextRequest(`http://127.0.0.1:3000/api/oauth/${kind}/callback?${query}`), { params: Promise.resolve({ kind }) });
-        return new URL(res.headers.get("location")!);
+        return new URL(res.headers.get("location")!, "https://aura.example");
       };
       const isError = (u: URL) => u.pathname === "/settings/connections" && u.searchParams.get("oauth") === "error";
 
@@ -265,10 +265,10 @@ describe("OAuth callback rejects a mismatched state", () => {
       expect(isError(await call("x", `code=abc&state=${pending.state}`, { ...pending, exp: Date.now() - 1 }))).toBe(true);
       h.cookie = "";
       const noCookie = await GET(new NextRequest(`http://127.0.0.1:3000/api/oauth/x/callback?code=abc&state=${pending.state}`), { params: Promise.resolve({ kind: "x" }) });
-      expect(isError(new URL(noCookie.headers.get("location")!))).toBe(true);
+      expect(isError(new URL(noCookie.headers.get("location")!, "https://aura.example"))).toBe(true);
       h.cookie = "garbage";
       const garbage = await GET(new NextRequest(`http://127.0.0.1:3000/api/oauth/x/callback?code=abc&state=${pending.state}`), { params: Promise.resolve({ kind: "x" }) });
-      expect(isError(new URL(garbage.headers.get("location")!))).toBe(true);
+      expect(isError(new URL(garbage.headers.get("location")!, "https://aura.example"))).toBe(true);
       // signed out
       h.session = null;
       expect(isError(await call("x", `code=abc&state=${pending.state}`))).toBe(true);

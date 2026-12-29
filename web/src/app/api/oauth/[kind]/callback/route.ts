@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { getSystemDb } from "@/db";
 import { connectors } from "@/db/schema";
 import { audit } from "@/server/audit";
@@ -8,14 +8,13 @@ import { getSession } from "@/server/auth";
 import { hasRole } from "@/server/auth-core";
 import { checkConnector } from "@/server/connectors/registry";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
+import { redirectTo } from "@/server/redirect";
 import { OAUTH_COOKIE, exchangeCode, type OAuthKind, type PendingOAuth } from "@/server/oauth";
 
 export const dynamic = "force-dynamic";
 
-function back(request: NextRequest, params: Record<string, string>) {
-  const url = new URL("/settings/connections", request.url);
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = NextResponse.redirect(url);
+function back(_request: NextRequest, params: Record<string, string>) {
+  const res = redirectTo("/settings/connections", 302, params);
   res.cookies.delete(OAUTH_COOKIE);
   return res;
 }
