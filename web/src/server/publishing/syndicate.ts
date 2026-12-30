@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like } from "drizzle-orm";
 import type { Db } from "@/db";
-import { posts, type Connector, type Page } from "@/db/schema";
+import { organizations, pages, posts, type Connector, type Page } from "@/db/schema";
 import { channelConnector } from "../connectors/registry";
 import { localOnlyLinks } from "../policy";
 
@@ -77,4 +77,49 @@ export async function syndicatePage(
 const siteOf = (c: Pick<Connector, "kind" | "config">) => `${c.kind}:${String((c.config as Record<string, unknown> | null)?.siteUrl ?? "").trim().toLowerCase().replace(/\/+$/, "")}`;
 function sameSite(a: Pick<Connector, "id" | "kind" | "config">, b: Pick<Connector, "id" | "kind" | "config">): boolean {
   return a.id === b.id || (a.kind === "wordpress" && b.kind === "wordpress" && siteOf(a) === siteOf(b) && siteOf(a) !== "wordpress:");
+}
+
+/** Hours between two catch-up copies on one organization's blog network, so a new connection is not flooded. */
+export const BACKLOG_GAP_HOURS = 20;
+
+/**
+ * Catches up articles published before a blog network (DEV, Hashnode, WordPress) was connected: they were never
+ * copied, because a copy is made only when a page is published. Each run schedules at most one copy per
+ * organization, newest article first, and none while another catch-up copy went out in the last BACKLOG_GAP_HOURS.
+ * Returns how many copies were scheduled.
+ */
+export async function syndicateBacklog(db: Db, now = new Date()): Promise<number> {
+  const orgs = await db.select({ id: organizations.id }).from(organizations).where(and(eq(organizations.paused, false), eq(organizations.emergencyStop, false)));
+  let scheduled = 0;
+  for (const org of orgs) {
+    const [recent] = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(and(eq(posts.organizationId, org.id), eq(posts.channel, "blog"), like(posts.topic, "syndicate:page:%"), gte(posts.createdAt, new Date(now.getTime() - BACKLOG_GAP_HOURS * 3_600_000))))
+      .limit(1);
+    if (recent) continue;
+    const published = await db
+      .select({ id: pages.id, productId: pages.productId, kind: pages.kind, title: pages.title, body: pages.body, faq: pages.faq, publishedUrl: pages.publishedUrl })
+      .from(pages)
+      .where(and(eq(pages.organizationId, org.id), eq(pages.status, "published"), inArray(pages.kind, [...SYNDICATED_KINDS] as Page["kind"][])))
+      .orderBy(desc(pages.publishedAt));
+    if (!published.length) continue;
+    const done = new Set(
+      (
+        await db
+          .select({ topic: posts.topic })
+          .from(posts)
+          .where(and(eq(posts.organizationId, org.id), like(posts.topic, "syndicate:page:%")))
+      ).map((r) => r.topic),
+    );
+    for (const page of published) {
+      if (done.has(`syndicate:page:${page.id}`) || !page.publishedUrl) continue;
+      const id = await syndicatePage(db, org.id, page, page.publishedUrl, now).catch(() => null);
+      if (id) {
+        scheduled++;
+        break;
+      }
+    }
+  }
+  return scheduled;
 }

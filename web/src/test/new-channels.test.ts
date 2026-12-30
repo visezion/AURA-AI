@@ -10,8 +10,8 @@ import { titleAndBody } from "@/server/connectors/tokens";
 import { ConnectorError, type PublishMedia } from "@/server/connectors/types";
 import { createYouTubeConnector, youtubeMeta } from "@/server/connectors/youtube";
 import { CHANNEL_KINDS, channelConnector, connectorProductId, usableByProduct } from "@/server/connectors/registry";
-import { parseCanonical, syndicatePage, syndicationBody } from "@/server/publishing/syndicate";
-import { connectors, posts } from "@/db/schema";
+import { parseCanonical, syndicateBacklog, syndicatePage, syndicationBody } from "@/server/publishing/syndicate";
+import { connectors, pages, posts } from "@/db/schema";
 import type { Db } from "@/db";
 import { createTestDb, makeOrg, makeProduct } from "./db";
 
@@ -363,5 +363,35 @@ describe("per-product accounts and article republishing", () => {
     expect(await syndicatePage(db, org.id, page, "https://blog.example.com/how-to", new Date(), { ...wp!, id: wp!.id + 1000, config: { siteUrl: "https://BLOG.example.com" } })).toBeNull();
     // Published elsewhere (Aura's own site): the WordPress copy is made.
     expect(await syndicatePage(db, org.id, page, "https://aura.example/p/wp/how-to", new Date(), null)).toBeTruthy();
+  });
+
+  it("catches up articles published before the blog was connected, one a day, newest first", async () => {
+    const org = await makeOrg(db);
+    const p = await makeProduct(db, org.id, { name: "Backlog" });
+    const page = (slug: string, kind: "article" | "landing", publishedAt: string) => ({
+      organizationId: org.id, productId: p.id, kind, slug, title: slug, body: "Text.", status: "published" as const, publishedAt: new Date(publishedAt), publishedUrl: `https://aura.example/p/b/${slug}`,
+    });
+    const [old, , newest] = await db
+      .insert(pages)
+      .values([page("old", "article", "2026-12-20T10:00:00Z"), page("home", "landing", "2026-12-25T10:00:00Z"), page("newest", "article", "2026-12-24T10:00:00Z")])
+      .returning();
+    const now = new Date("2026-12-30T10:00:00Z");
+    const ours = async () => (await db.select().from(posts).where((await import("drizzle-orm")).eq(posts.organizationId, org.id))).map((r) => r.topic).sort();
+    // No blog connected: nothing to catch up.
+    await syndicateBacklog(db, now);
+    expect(await ours()).toEqual([]);
+    await db.insert(connectors).values({ organizationId: org.id, kind: "devto", name: "DEV", status: "operational", config: {} });
+    await syndicateBacklog(db, now);
+    expect(await ours()).toEqual([`syndicate:page:${newest!.id}`]);
+    // Within the gap nothing more is scheduled; after it, the next article goes, and the landing page never does.
+    await syndicateBacklog(db, new Date(now.getTime() + 3_600_000));
+    expect(await ours()).toHaveLength(1);
+    const later = new Date(now.getTime() + 21 * 3_600_000);
+    await db.update(posts).set({ createdAt: now }).where((await import("drizzle-orm")).eq(posts.organizationId, org.id));
+    await syndicateBacklog(db, later);
+    expect(await ours()).toEqual([`syndicate:page:${newest!.id}`, `syndicate:page:${old!.id}`].sort());
+    await db.update(posts).set({ createdAt: now }).where((await import("drizzle-orm")).eq(posts.organizationId, org.id));
+    await syndicateBacklog(db, new Date(later.getTime() + 21 * 3_600_000));
+    expect(await ours()).toHaveLength(2);
   });
 });

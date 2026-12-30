@@ -5,6 +5,7 @@ import { orchestratorTick, runCycleStage, runSingleAgent, startCycle } from "../
 import { collectMetrics } from "../agents/performance";
 import { collectAudience } from "../social/audience";
 import { socialCadence } from "../social/cadence";
+import { syndicateBacklog } from "../publishing/syndicate";
 import { executeAction, publishDue } from "../agents/publishing";
 import { runFollowUps } from "../agents/sales";
 import { runIntelTask } from "../intel/run";
@@ -43,7 +44,8 @@ export const handlers: Record<string, JobHandler> = {
   "publish.due": ({ db }) => publishDue(db),
   "orchestrator.tick": ({ db }) => orchestratorTick(db),
   "sales.followups": ({ db }) => runFollowUps(db),
-  "social.cadence": ({ db }) => socialCadence(db),
+  // Also catches up articles published before a blog network was connected (one copy a day).
+  "social.cadence": async ({ db }) => ({ ...(await socialCadence(db)), syndicated: await syndicateBacklog(db) }),
   "performance.collect": async ({ db }) => ({ ...(await collectMetrics(db)), audience: await collectAudience(db) }),
   maintenance: ({ db }) => maintenance(db),
   "growth.autopilot": ({ db }) => growthAutopilot(db),
