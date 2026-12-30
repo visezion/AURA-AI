@@ -17,7 +17,7 @@ import { connectors, products } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { requireSession } from "@/server/auth";
 import type { SessionContext } from "@/server/auth-core";
-import { checkConnector } from "@/server/connectors/registry";
+import { checkConnector, mergeIntoExisting } from "@/server/connectors/registry";
 import { encryptSecret } from "@/server/crypto";
 
 const who = (s: SessionContext) => ({ type: "user" as const, id: String(s.user.id) });
@@ -182,7 +182,7 @@ export async function connectSpec(kind: FormKind, _prev: ConnectState, formData:
 
   if (kind === "facebook") {
     try {
-      const page = await exchangeForPageToken({ appId: transient.appId!, appSecret: transient.appSecret!, userToken: transient.userToken!, pageId: String(config.pageId ?? "") || undefined });
+      const page = await exchangeForPageToken({ appId: transient.appId!, appSecret: transient.appSecret || undefined, userToken: transient.userToken!, pageId: String(config.pageId ?? "") || undefined });
       config.pageId = page.pageId;
       config.pageName = page.pageName;
       secrets.pageToken = page.pageToken;
@@ -229,6 +229,10 @@ export async function connectSpec(kind: FormKind, _prev: ConnectState, formData:
     await beginOAuth(kind as OAuthKind, row.id, s.organization.id, String(config.clientId), config);
   }
   const result = await describe(s.organization.id, row.id);
+  if (result?.ok) {
+    const merged = await mergeIntoExisting(db, s.organization.id, row.id);
+    if (merged.merged) result.message = `${result.message} The existing connection was updated with the new credentials.`;
+  }
   refresh();
   return result;
 }

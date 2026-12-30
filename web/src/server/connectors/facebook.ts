@@ -23,12 +23,26 @@ type GraphPost = {
  * Official token exchange (run once while connecting): short-lived user token → long-lived user token →
  * the Page's own token, which has no set expiry. The app secret and user tokens are not kept.
  */
-export async function exchangeForPageToken(input: { appId: string; appSecret: string; userToken: string; pageId?: string }): Promise<{ pageId: string; pageName: string; pageToken: string }> {
-  const q = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: input.appId, client_secret: input.appSecret, fb_exchange_token: input.userToken });
-  const ex = await connectorFetch(SERVICE, `${GRAPH}/oauth/access_token?${q}`);
-  if (!ex.ok) await failResponse(SERVICE, ex, "check the App ID, App secret and token");
-  const longLived = ((await ex.json()) as { access_token?: string }).access_token;
-  if (!longLived) throw new ConnectorError("Facebook did not return a long-lived token.", false);
+export async function exchangeForPageToken(input: { appId: string; appSecret?: string; userToken: string; pageId?: string }): Promise<{ pageId: string; pageName: string; pageToken: string }> {
+  let longLived = input.userToken;
+  if (input.appSecret) {
+    const q = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: input.appId, client_secret: input.appSecret, fb_exchange_token: input.userToken });
+    const ex = await connectorFetch(SERVICE, `${GRAPH}/oauth/access_token?${q}`);
+    if (!ex.ok) await failResponse(SERVICE, ex, "check the App ID, App secret and token");
+    const t = ((await ex.json()) as { access_token?: string }).access_token;
+    if (!t) throw new ConnectorError("Facebook did not return a long-lived token.", false);
+    longLived = t;
+  } else {
+    // Without the App secret the token must already be long-lived (Access Token Debugger › Extend Access Token),
+    // or the Page token made from it would stop working within hours.
+    const dbg = await connectorFetch(SERVICE, `${GRAPH}/debug_token?input_token=${encodeURIComponent(input.userToken)}&access_token=${encodeURIComponent(input.userToken)}`);
+    if (!dbg.ok) await failResponse(SERVICE, dbg, "check the token, or paste the App secret too");
+    const d = ((await dbg.json()) as { data?: { expires_at?: number; is_valid?: boolean } }).data;
+    if (d?.is_valid === false) throw new ConnectorError("Facebook says this token is not valid. Generate a new one.", false);
+    const exp = d?.expires_at ?? 0;
+    if (exp && exp * 1000 < Date.now() + 7 * 86_400_000)
+      throw new ConnectorError("This token is short-lived. Paste the App secret too, or extend the token first (Access Token Debugger › Extend Access Token) and paste the long-lived one.", false);
+  }
 
   const acc = await connectorFetch(SERVICE, `${GRAPH}/me/accounts?fields=id,name,access_token,tasks&limit=100&access_token=${encodeURIComponent(longLived)}`);
   if (!acc.ok) await failResponse(SERVICE, acc, "add the pages_show_list permission and try again");

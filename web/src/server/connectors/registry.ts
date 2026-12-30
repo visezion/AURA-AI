@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db";
 import { connectors, type Channel, type Connector, type ConnectorKind } from "@/db/schema";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
@@ -332,3 +332,27 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
   supported("reddit", "Reddit (your own subreddit)"),
   supported("google_business", "Google Business Profile"),
 ];
+
+/**
+ * Reconnecting an account that is already connected (a new token with more permissions, say) updates that
+ * connection instead of adding a second one, so its posts, numbers and comments stay attached to one row. Matches on
+ * kind, the account the check reported and the product. Returns the id that remains.
+ */
+export async function mergeIntoExisting(db: Db, organizationId: number, newId: number): Promise<{ id: number; merged: boolean }> {
+  const [fresh] = await db.select().from(connectors).where(and(eq(connectors.id, newId), eq(connectors.organizationId, organizationId)));
+  if (!fresh || fresh.status !== "operational" || !fresh.accountLabel) return { id: newId, merged: false };
+  const candidates = await db
+    .select()
+    .from(connectors)
+    .where(and(eq(connectors.organizationId, organizationId), eq(connectors.kind, fresh.kind), eq(connectors.accountLabel, fresh.accountLabel), ne(connectors.id, newId)))
+    .orderBy(asc(connectors.id));
+  const old = candidates.find((c) => connectorProductId(c) === connectorProductId(fresh));
+  if (!old) return { id: newId, merged: false };
+  await db
+    .update(connectors)
+    .set({ name: fresh.name, config: fresh.config, encryptedSecret: fresh.encryptedSecret, status: fresh.status, lastCheckAt: fresh.lastCheckAt, lastError: fresh.lastError })
+    .where(and(eq(connectors.id, old.id), eq(connectors.organizationId, organizationId)));
+  await db.delete(connectors).where(and(eq(connectors.id, newId), eq(connectors.organizationId, organizationId)));
+  await audit(db, organizationId, { type: "system", id: "connectors" }, "connector.credentials_replaced", `connector:${old.id}`, { kind: fresh.kind });
+  return { id: old.id, merged: true };
+}

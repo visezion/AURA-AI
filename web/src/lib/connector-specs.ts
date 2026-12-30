@@ -69,11 +69,11 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
     steps: [
       "At developers.facebook.com create an app and pick the use case “Manage everything on your Page”. In App settings › Basic fill in the Privacy Policy URL, Terms URL, User data deletion URL, app icon and contact email (Settings › Connections lists Aura's URLs). You are the app's admin, so posting to your own Page needs no App Review while the app stays in Development mode.",
       "Open Tools › Graph API Explorer, pick your app, add the permissions pages_show_list, pages_manage_posts, pages_read_engagement, pages_read_user_content and pages_manage_engagement (plus publish_video for videos; the last two let AURA read and answer comments), press Generate Access Token and tick your Page.",
-      "Paste the App ID, App secret and that (short-lived) token below. AURA exchanges it for a Page token that does not expire and forgets the rest.",
+      "Paste the App ID, App secret and that (short-lived) token below. AURA exchanges it for a Page token that does not expire and forgets the rest. Without the App secret, first extend the token in Tools › Access Token Debugger (Extend Access Token) and paste the long-lived one.",
     ],
     fields: [
       { name: "appId", label: "App ID", required: true, transient: true, max: 50 },
-      { name: "appSecret", label: "App secret", type: "password", transient: true, required: true, max: 200 },
+      { name: "appSecret", label: "App secret (optional when the token is long-lived)", type: "password", transient: true, max: 200 },
       { name: "userToken", label: "User access token from Graph API Explorer", type: "password", transient: true, required: true, max: 2000 },
       { name: "pageId", label: "Page ID (optional — leave empty to use your first Page)", max: 50 },
     ],

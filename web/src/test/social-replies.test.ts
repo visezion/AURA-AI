@@ -9,11 +9,12 @@ import type { Db } from "@/db";
 import { connectors, decisions, orgPolicies, organizations, posts, socialComments } from "@/db/schema";
 import { encryptSecret } from "@/server/crypto";
 import { createBlueskyConnector } from "@/server/connectors/bluesky";
-import { createFacebookConnector } from "@/server/connectors/facebook";
+import { createFacebookConnector, exchangeForPageToken } from "@/server/connectors/facebook";
 import { createGoogleBusinessConnector, reviewText } from "@/server/connectors/google-business";
 import { createThreadsConnector } from "@/server/connectors/threads";
 import { createYouTubeConnector } from "@/server/connectors/youtube";
 import { checkReplyText, permissionHint, socialReplies } from "@/server/social/replies";
+import { mergeIntoExisting, readSecrets } from "@/server/connectors/registry";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -279,5 +280,37 @@ describe("the hourly job", () => {
     expect(rows.every((r) => r.status === "held" && r.reply.startsWith("Thanks"))).toBe(true);
     const [o] = await db.select().from(organizations).where(eq(organizations.id, org.id));
     expect(o!.socialReplies.notes?.[0]).toContain("Bluesky refused");
+  });
+});
+
+describe("reconnecting an account", () => {
+  it("updates the existing connection instead of adding a second one", async () => {
+    const org = await makeOrg(db);
+    const base = { organizationId: org.id, kind: "threads" as const, name: "Threads", status: "operational" as const, accountLabel: "@global_trend_feed" };
+    const [old] = await db.insert(connectors).values({ ...base, config: {}, encryptedSecret: encryptSecret(JSON.stringify({ accessToken: "old" })) }).returning();
+    const [other] = await db.insert(connectors).values({ ...base, accountLabel: "@someone_else", config: {}, encryptedSecret: encryptSecret("{}") }).returning();
+    const [fresh] = await db.insert(connectors).values({ ...base, config: { connectedAt: "now" }, encryptedSecret: encryptSecret(JSON.stringify({ accessToken: "new" })) }).returning();
+    expect(await mergeIntoExisting(db, org.id, fresh!.id)).toEqual({ id: old!.id, merged: true });
+    const rows = await db.select().from(connectors).where(eq(connectors.organizationId, org.id));
+    expect(rows.map((r) => r.id).sort()).toEqual([old!.id, other!.id].sort());
+    const kept = rows.find((r) => r.id === old!.id)!;
+    expect(readSecrets(kept).accessToken).toBe("new");
+    expect(kept.config).toEqual({ connectedAt: "now" });
+    // A different account stays separate.
+    const [third] = await db.insert(connectors).values({ ...base, accountLabel: "@brand_new", config: {}, encryptedSecret: encryptSecret("{}") }).returning();
+    expect(await mergeIntoExisting(db, org.id, third!.id)).toEqual({ id: third!.id, merged: false });
+  });
+});
+
+describe("Facebook reconnect without the App secret", () => {
+  const accounts = json({ data: [{ id: "PAGE", name: "Vicezion", access_token: "page-token", tasks: ["CREATE_CONTENT", "MODERATE"] }] });
+  it("takes a long-lived token as it is", async () => {
+    const calls = stubFetch((url) => (url.includes("debug_token") ? json({ data: { is_valid: true, expires_at: Math.floor(Date.now() / 1000) + 50 * 86_400 } }) : url.includes("/me/accounts") ? accounts.clone() : json({}, 404)));
+    expect(await exchangeForPageToken({ appId: "app", userToken: "long" })).toEqual({ pageId: "PAGE", pageName: "Vicezion", pageToken: "page-token" });
+    expect(calls.some((c) => c.url.includes("oauth/access_token"))).toBe(false);
+  });
+  it("refuses a short-lived token, which would stop working within hours", async () => {
+    stubFetch((url) => (url.includes("debug_token") ? json({ data: { is_valid: true, expires_at: Math.floor(Date.now() / 1000) + 3600 } }) : json({}, 404)));
+    await expect(exchangeForPageToken({ appId: "app", userToken: "short" })).rejects.toThrow(/short-lived/);
   });
 });
