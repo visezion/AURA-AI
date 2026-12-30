@@ -20,3 +20,16 @@ describe("public legal pages", () => {
     }
   });
 });
+
+// Meta's crawler obeys robots.txt and rejects a privacy, terms or data deletion URL it may not read (it gets a 403).
+describe("robots.txt", () => {
+  it("lets crawlers read the About and legal pages and the brand icons, but not the app", async () => {
+    const { default: robots } = await import("@/app/robots");
+    const { PUBLIC_CRAWLABLE } = await import("@/lib/public-pages");
+    const rule = [robots().rules].flat()[0]!;
+    const allow = [rule.allow].flat();
+    for (const p of ["/about", "/privacy", "/terms", "/data-deletion", "/brand/"]) expect(PUBLIC_CRAWLABLE).toContain(p);
+    for (const p of PUBLIC_CRAWLABLE) expect(allow).toContain(p);
+    expect([rule.disallow].flat()).toEqual(expect.arrayContaining(["/", "/api/", "/login"]));
+  });
+});
