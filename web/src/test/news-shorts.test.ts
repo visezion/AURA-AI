@@ -177,6 +177,7 @@ describe("captions and timeline", () => {
     expect(list.trim().endsWith("file '/a/f1.png'")).toBe(true);
     const args = buildNewsArgs("/a/list.txt", "/a/voice.wav", "/a/out.mp4");
     expect(args).toEqual(expect.arrayContaining(["-map", "1:a", "-c:a", "aac", "-shortest"]));
+    expect(args[args.indexOf("-af") + 1]).toContain("apad");
     expect(headlineSize("Short", "line")).toBeGreaterThan(headlineSize("A much longer on-screen phrase here", "line"));
   });
 });

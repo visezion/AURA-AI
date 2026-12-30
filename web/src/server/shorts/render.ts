@@ -54,7 +54,8 @@ export function buildNewsArgs(listFile: string, wavFile: string, outFile: string
     "-i", wavFile,
     "-map", "0:v", "-map", "1:a",
     "-vf", "fps=30,format=yuv420p",
-    "-af", "loudnorm=I=-15:TP=-1.5:LRA=11",
+    // Silence after the voice so the closing card plays in full (-shortest then ends with the pictures).
+    "-af", "loudnorm=I=-15:TP=-1.5:LRA=11,apad=pad_dur=3",
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-tune", "stillimage",
     "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
     "-shortest", "-movflags", "+faststart",
