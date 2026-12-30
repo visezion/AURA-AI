@@ -68,6 +68,7 @@ describe("TikTok OAuth", () => {
     expect(u.searchParams.get("redirect_uri")).toBe(redirect);
     expect(u.searchParams.get("state")).toBeTruthy();
     expect(u.searchParams.get("code_challenge")).toBeNull(); // PKCE is documented for mobile/desktop only
+    expect(u.searchParams.get("disable_auto_auth")).toBe("1"); // consent page every time, so the account can be changed
     const d = new URL(authorizeUrl(newPending("tiktok", 1, 1, redirect, tiktokScopes("direct")), "CK"));
     expect(d.searchParams.get("scope")).toBe("user.info.basic,video.upload,video.publish");
   });

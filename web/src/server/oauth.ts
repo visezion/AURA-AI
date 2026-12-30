@@ -56,6 +56,9 @@ export const OAUTH_PROVIDERS: Record<OAuthKind, Provider> = {
     service: "TikTok",
     clientIdParam: "client_key",
     scopeSeparator: ",",
+    // Always show TikTok's consent page, even when the person approved Aura before: they see what is granted and can
+    // pick another account when reconnecting.
+    extraParams: { disable_auto_auth: "1" },
   },
 };
 
