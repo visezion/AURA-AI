@@ -6,6 +6,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CONNECTOR_SPECS, FORM_KINDS } from "@/lib/connector-specs";
 import { exchangeForPageToken } from "@/server/connectors/facebook";
+import { linkedInstagramAccount } from "@/server/connectors/instagram";
 import { tiktokScopes } from "@/server/connectors/tiktok";
 import { OAUTH_COOKIE, authorizeUrl, newPending, redirectUriFor, type OAuthKind } from "@/server/oauth";
 
@@ -189,6 +190,26 @@ export async function connectSpec(kind: FormKind, _prev: ConnectState, formData:
     } catch (err) {
       return { ok: false, message: err instanceof Error ? err.message : "Facebook token exchange failed." };
     }
+  } else if (kind === "instagram") {
+    const viaPage = Boolean(transient.appId || transient.appSecret || transient.userToken);
+    if (viaPage) {
+      if (!transient.appId || !transient.appSecret || !transient.userToken) return { ok: false, message: "For the Facebook Page route fill in the App ID, App secret and user access token." };
+      try {
+        const page = await exchangeForPageToken({ appId: transient.appId, appSecret: transient.appSecret, userToken: transient.userToken, pageId: String(config.pageId ?? "") || undefined });
+        const ig = await linkedInstagramAccount(page.pageId, page.pageToken);
+        config.via = "facebook";
+        config.pageId = page.pageId;
+        config.pageName = page.pageName;
+        config.igUserId = ig.igUserId;
+        if (ig.username) config.username = ig.username;
+        secrets.pageToken = page.pageToken;
+        name = `Instagram (${ig.username ? `@${ig.username}` : page.pageName})`;
+      } catch (err) {
+        return { ok: false, message: err instanceof Error ? err.message : "Instagram setup through the Facebook Page failed." };
+      }
+    } else if (!secrets.accessToken) {
+      return { ok: false, message: "Paste an Instagram access token (way A), or the App ID, App secret and user token (way B)." };
+    } else delete config.pageId;
   } else if (kind === "bluesky") name = `Bluesky (@${String(config.handle).replace(/^@/, "")})`;
   else if (kind === "wordpress") name = `WordPress (${new URL(String(config.siteUrl)).host})`;
   else if (kind === "devto") name = "DEV (dev.to)";

@@ -82,7 +82,14 @@ const FACTORIES: Partial<Record<ConnectorKind, (x: Settings) => PublishingConnec
     config.siteUrl && config.username && secrets.appPassword
       ? createWordPressConnector({ siteUrl: s(config.siteUrl), username: s(config.username), appPassword: secrets.appPassword })
       : undefined,
-  instagram: ({ secrets, persist }) => (secrets.accessToken ? createInstagramConnector({ accessToken: secrets.accessToken, refreshedAt: secrets.refreshedAt, persist }) : undefined),
+  instagram: ({ config, secrets, persist }) =>
+    config.via === "facebook"
+      ? secrets.pageToken && config.igUserId
+        ? createInstagramConnector({ accessToken: secrets.pageToken, via: "facebook", igUserId: s(config.igUserId) })
+        : undefined
+      : secrets.accessToken
+        ? createInstagramConnector({ accessToken: secrets.accessToken, refreshedAt: secrets.refreshedAt, persist })
+        : undefined,
   threads: ({ secrets, persist }) => (secrets.accessToken ? createThreadsConnector({ accessToken: secrets.accessToken, refreshedAt: secrets.refreshedAt, persist }) : undefined),
   youtube: ({ config, secrets, persist }) =>
     config.clientId && secrets.clientSecret && secrets.refreshToken

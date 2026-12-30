@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createGoogleBusinessConnector, gbpFields } from "@/server/connectors/google-business";
 import { createHashnodeConnector, hashnodeTags } from "@/server/connectors/hashnode";
-import { createInstagramConnector, igCaption } from "@/server/connectors/instagram";
+import { createInstagramConnector, igCaption, linkedInstagramAccount } from "@/server/connectors/instagram";
 import { createPinterestConnector, pinFields } from "@/server/connectors/pinterest";
 import { createRedditConnector, subredditName } from "@/server/connectors/reddit";
 import { createTelegramConnector, telegramChatId } from "@/server/connectors/telegram";
@@ -99,6 +99,34 @@ describe("instagram connector", () => {
     const f = form(calls.find((c) => c.url.endsWith("/5/media"))!);
     expect(f.get("image_url")).toBe("https://aura.example/media/1/a.png");
     expect(f.get("alt_text")).toBe("Alt text");
+  });
+
+  it("posts through the linked Facebook Page with its token, which is never refreshed", async () => {
+    const calls = stubFetch((url) => {
+      if (url.endsWith("/1784/media")) return json({ id: "C3" });
+      if (url.includes("rupload")) return json({ success: true });
+      if (url.includes("/C3?")) return json({ status_code: "FINISHED" });
+      if (url.endsWith("/1784/media_publish")) return json({ id: "M3" });
+      if (url.includes("/1784?")) return json({ id: "1784", username: "global_trend_feed", followers_count: 12, follows_count: 3, media_count: 4 });
+      return json({ permalink: "https://www.instagram.com/reel/fb/" });
+    });
+    const ig = createInstagramConnector({ accessToken: "page-token", via: "facebook", igUserId: "1784", sleepMs: 0 });
+    expect(await ig.check()).toMatchObject({ ok: true, status: "operational", accountLabel: "@global_trend_feed" });
+    const r = await ig.publish({ text: "Reel", idempotencyKey: "k", media: media() });
+    expect(r.externalId).toBe("M3");
+    expect(calls.every((c) => !c.url.includes("graph.instagram.com") && !c.url.includes("refresh_access_token"))).toBe(true);
+    const create = calls.find((c) => c.url.endsWith("/1784/media"))!;
+    expect(create.url.startsWith("https://graph.facebook.com/")).toBe(true);
+    expect(form(create).get("access_token")).toBe("page-token");
+    expect(hdr(calls.find((c) => c.url.includes("rupload"))!, "Authorization")).toBe("OAuth page-token");
+    expect(await ig.getAudience!()).toMatchObject({ followers: 12, account: "@global_trend_feed" });
+  });
+
+  it("finds the Instagram account linked to a Page, and says what to do when none is", async () => {
+    stubFetch(() => json({ instagram_business_account: { id: "1784", username: "global_trend_feed" }, id: "55" }));
+    expect(await linkedInstagramAccount("55", "pt")).toEqual({ igUserId: "1784", username: "global_trend_feed" });
+    stubFetch(() => json({ id: "55" }));
+    expect((await caught(linkedInstagramAccount("55", "pt"))).message).toMatch(/Linked accounts/);
   });
 
   it("caps captions at 30 hashtags and 2,200 characters", () => {

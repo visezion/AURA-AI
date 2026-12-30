@@ -203,11 +203,17 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
     title: "Instagram",
     steps: [
       "Instagram must be a Professional account (Business or Creator): in the Instagram app open Settings › Account type and tools.",
-      "At developers.facebook.com create an app, add the use case “Manage messaging & content on Instagram” (Instagram API with Instagram Login) and add your Instagram account as an Instagram tester, then accept the invite in Instagram.",
-      "In the app's Instagram › API setup page press “Generate token” next to your account (permissions instagram_business_basic and instagram_business_content_publish) and paste the token below. AURA renews it every week, so it does not expire while AURA runs.",
+      "Either way A, Instagram Login: at developers.facebook.com add the use case “Manage messaging & content on Instagram”, add your account as an Instagram tester, press “Generate token” in Instagram › API setup (instagram_business_basic, instagram_business_content_publish) and paste only the Instagram access token. AURA renews it every week.",
+      "Or way B, through your Facebook Page (when Meta will not create the business portfolio way A needs): link the Instagram account to your Facebook Page (Page settings › Linked accounts › Instagram). In Graph API Explorer generate a token for your app with pages_show_list, pages_read_engagement, instagram_basic and instagram_content_publish, tick the Page, and paste the App ID, App secret and that token. AURA keeps only the Page's token, which does not expire.",
       "AURA posts its videos as Reels straight from its own storage. Pictures need AURA to have a public https address (AURA_PUBLIC_URL); until then Instagram gets videos only.",
     ],
-    fields: [{ name: "accessToken", label: "Instagram access token", type: "password", secret: true, required: true, max: 1000 }],
+    fields: [
+      { name: "accessToken", label: "Instagram access token (way A)", type: "password", secret: true, max: 1000 },
+      { name: "appId", label: "Meta App ID (way B)", transient: true, max: 50 },
+      { name: "appSecret", label: "Meta App secret (way B)", type: "password", transient: true, max: 200 },
+      { name: "userToken", label: "User access token from Graph API Explorer (way B)", type: "password", transient: true, max: 2000 },
+      { name: "pageId", label: "Facebook Page ID (way B, optional — leave empty to use your first Page)", max: 50 },
+    ],
   },
   threads: {
     kind: "threads",

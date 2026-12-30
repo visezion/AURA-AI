@@ -7,9 +7,14 @@ import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type Pers
  * instagram-platform/instagram-api-with-instagram-login/content-publishing (containers, media_publish, resumable
  * Reels upload to rupload.facebook.com), /reference/refresh_access_token. Every post needs a picture or a video:
  * videos are uploaded from AURA's storage as Reels; pictures can only be given by public URL.
+ *
+ * The same publishing API also runs through Facebook Login (/docs/instagram-platform/instagram-api-with-facebook-login):
+ * the Instagram account is linked to a Facebook Page and AURA calls graph.facebook.com with that Page's token, which
+ * has no set expiry. Use it when Meta will not create the business portfolio the Instagram Login setup needs.
  */
 export const IG_VERSION = "v27.0";
 const API = `https://graph.instagram.com/${IG_VERSION}`;
+const FB_API = `https://graph.facebook.com/${IG_VERSION}`;
 const RUPLOAD = `https://rupload.facebook.com/ig-api-upload/${IG_VERSION}`;
 const SERVICE = "Instagram";
 const HINT = "generate a new Instagram token in your Meta app and reconnect Instagram";
@@ -26,14 +31,41 @@ export function igCaption(text: string): string {
   return t.length <= IG_CAPTION_MAX ? t : `${t.slice(0, IG_CAPTION_MAX - 1).trimEnd()}…`;
 }
 
-export function createInstagramConnector(opts: { accessToken: string; refreshedAt?: string; persist?: PersistSecrets; sleepMs?: number }): PublishingConnector {
-  const token = metaLongLivedToken(SERVICE, (t) => `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(t)}`, opts);
+/**
+ * Finds the Instagram professional account linked to a Facebook Page (Facebook Login route). Needs a Page token
+ * with instagram_basic; throws with what to do when no account is linked.
+ */
+export async function linkedInstagramAccount(pageId: string, pageToken: string): Promise<{ igUserId: string; username: string }> {
+  const res = await connectorFetch(SERVICE, `${FB_API}/${encodeURIComponent(pageId)}?fields=instagram_business_account{id,username}&access_token=${encodeURIComponent(pageToken)}`);
+  if (!res.ok) await failResponse(SERVICE, res, "add the instagram_basic and instagram_content_publish permissions to the token and try again");
+  const acct = ((await res.json()) as { instagram_business_account?: { id?: string; username?: string } }).instagram_business_account;
+  if (!acct?.id) {
+    throw new ConnectorError("No Instagram account is linked to that Facebook Page. In the Page's settings open Linked accounts › Instagram, connect your professional account, then try again.", false);
+  }
+  return { igUserId: acct.id, username: acct.username ?? "" };
+}
+
+export function createInstagramConnector(opts: {
+  accessToken: string;
+  refreshedAt?: string;
+  persist?: PersistSecrets;
+  sleepMs?: number;
+  /** Facebook Login route: accessToken is the linked Page's token and igUserId the Instagram account id. */
+  via?: "facebook";
+  igUserId?: string;
+}): PublishingConnector {
+  const viaFacebook = opts.via === "facebook";
+  const api = viaFacebook ? FB_API : API;
+  const hint = viaFacebook ? "generate a new token in Graph API Explorer and reconnect Instagram" : HINT;
+  const token = viaFacebook
+    ? async () => opts.accessToken
+    : metaLongLivedToken(SERVICE, (t) => `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(t)}`, opts);
   const pause = opts.sleepMs ?? POLL_MS;
-  let userId = "";
+  let userId = viaFacebook ? (opts.igUserId ?? "") : "";
 
   async function call(path: string, init: { method?: string; form?: Record<string, string>; sends?: boolean; signal?: AbortSignal } = {}): Promise<Response> {
     const t = await token();
-    const url = `${API}/${path}`;
+    const url = `${api}/${path}`;
     if (init.form) {
       return connectorFetch(SERVICE, url, {
         method: init.method ?? "POST",
@@ -47,8 +79,14 @@ export function createInstagramConnector(opts: { accessToken: string; refreshedA
   }
 
   async function me(): Promise<{ user_id?: string; id?: string; username?: string; followers_count?: number; follows_count?: number; media_count?: number }> {
+    if (viaFacebook) {
+      if (!userId) throw new ConnectorError("The Instagram account id is missing; reconnect Instagram.", false);
+      const res = await call(`${encodeURIComponent(userId)}?fields=id,username,followers_count,follows_count,media_count`);
+      if (!res.ok) await failResponse(SERVICE, res, hint);
+      return (await res.json()) as { id?: string; username?: string; followers_count?: number; follows_count?: number; media_count?: number };
+    }
     const res = await call("me?fields=user_id,username,followers_count,follows_count,media_count");
-    if (!res.ok) await failResponse(SERVICE, res, HINT);
+    if (!res.ok) await failResponse(SERVICE, res, hint);
     const j = (await res.json()) as { user_id?: string; id?: string; username?: string };
     userId = String(j.user_id ?? j.id ?? "");
     return j;
@@ -64,7 +102,7 @@ export function createInstagramConnector(opts: { accessToken: string; refreshedA
   async function waitReady(containerId: string, signal?: AbortSignal): Promise<void> {
     for (let i = 0; i < STATUS_POLLS; i++) {
       const res = await call(`${encodeURIComponent(containerId)}?fields=status_code,status`, { signal });
-      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      if (!res.ok) await failResponse(SERVICE, res, hint);
       const j = (await res.json()) as { status_code?: string; status?: string };
       if (j.status_code === "FINISHED" || j.status_code === "PUBLISHED") return;
       if (j.status_code === "ERROR" || j.status_code === "EXPIRED") throw new ConnectorError(`Instagram could not process the media: ${j.status ?? j.status_code}.`, false);
@@ -77,7 +115,7 @@ export function createInstagramConnector(opts: { accessToken: string; refreshedA
     if (media.mime !== "video/mp4" && media.mime !== "video/quicktime") throw new ConnectorError(`Instagram Reels need an MP4 or MOV video, not ${media.mime}.`, false);
     const bytes = await readWholeMedia(media, 300 * 1024 * 1024);
     const res = await call(`${await igUser()}/media`, { form: { media_type: "REELS", upload_type: "resumable", caption, share_to_feed: "true" }, signal });
-    if (!res.ok) await failResponse(SERVICE, res, HINT);
+    if (!res.ok) await failResponse(SERVICE, res, hint);
     const id = ((await res.json()) as { id?: string }).id;
     if (!id) throw new ConnectorError("Instagram did not create an upload container.", false);
     const up = await connectorFetch(SERVICE, `${RUPLOAD}/${encodeURIComponent(id)}`, {
@@ -87,7 +125,7 @@ export function createInstagramConnector(opts: { accessToken: string; refreshedA
       signal,
       timeoutMs: 300_000,
     });
-    if (!up.ok) await failResponse(SERVICE, up, HINT);
+    if (!up.ok) await failResponse(SERVICE, up, hint);
     return id;
   }
 
@@ -102,7 +140,7 @@ export function createInstagramConnector(opts: { accessToken: string; refreshedA
     const form: Record<string, string> = { image_url: media.publicUrl, caption };
     if (media.alt) form.alt_text = media.alt.slice(0, 1000);
     const res = await call(`${await igUser()}/media`, { form, signal });
-    if (!res.ok) await failResponse(SERVICE, res, HINT);
+    if (!res.ok) await failResponse(SERVICE, res, hint);
     const id = ((await res.json()) as { id?: string }).id;
     if (!id) throw new ConnectorError("Instagram did not create a media container.", false);
     return id;
@@ -136,7 +174,7 @@ export function createInstagramConnector(opts: { accessToken: string; refreshedA
       const container = mediaKind(input.media) === "video" ? await videoContainer(input.media, caption, signal) : await imageContainer(input.media, caption, signal);
       await waitReady(container, signal);
       const res = await call(`${await igUser()}/media_publish`, { form: { creation_id: container }, sends: true, signal });
-      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      if (!res.ok) await failResponse(SERVICE, res, hint);
       const id = ((await res.json()) as { id?: string }).id;
       if (!id) throw new ConnectorError("Instagram accepted the post but returned no id.", false, true);
       return { externalId: id, url: (await permalink(id)) || "https://www.instagram.com/", mediaNote: "attached" };
@@ -145,7 +183,7 @@ export function createInstagramConnector(opts: { accessToken: string; refreshedA
     async getStatus(externalId: string) {
       const res = await call(`${encodeURIComponent(externalId)}?fields=permalink,like_count,comments_count`);
       if (res.status === 400 || res.status === 404) return { exists: false };
-      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      if (!res.ok) await failResponse(SERVICE, res, hint);
       const m = (await res.json()) as IgMedia;
       return { exists: true, url: m.permalink, metrics: { likes: m.like_count ?? 0, comments: m.comments_count ?? 0 } };
     },

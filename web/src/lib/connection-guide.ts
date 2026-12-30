@@ -135,9 +135,14 @@ export const CONNECTION_GUIDES: ConnectionGuide[] = [
       { text: "Add your Instagram account as an Instagram tester (App roles), then accept the invite in Instagram.", links: [{ label: "Instagram API with Instagram Login", url: "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login" }] },
       { text: "Open Instagram > API setup, press Generate token next to your account and approve. Permissions needed:", values: [{ label: "Permissions", value: "instagram_business_basic instagram_business_content_publish" }] },
       { text: "Paste the token into Aura. Aura renews it every week. Paste these URLs in the app settings if Meta asks.", copy: ["privacy", "terms", "deletion"] },
+      {
+        text: "If Meta asks for a business portfolio it will not create (\"Limit reached\"), use your Facebook Page instead: link the Instagram account in the Page's settings (Linked accounts > Instagram), generate a Graph API Explorer token for your app with these permissions and tick the Page, then paste the App ID, App secret and token into Aura's way B fields.",
+        values: [{ label: "Permissions", value: "pages_show_list pages_read_engagement instagram_basic instagram_content_publish" }],
+      },
     ],
     errors: [
       { problem: "Account not listed", fix: "It is not a Professional account, or the tester invite was not accepted." },
+      { problem: "No Instagram account is linked to that Facebook Page", fix: "Way B: connect the Instagram account in the Page's settings under Linked accounts, then connect again." },
       { problem: "Picture posts fail", fix: "Pictures need Aura reachable on a public https address (AURA_PUBLIC_URL). Videos work without it." },
     ],
     docs: [{ label: "Content publishing", url: "https://developers.facebook.com/docs/instagram-platform/content-publishing" }, { label: "App Review", url: "https://developers.facebook.com/docs/instagram-platform/app-review" }],
