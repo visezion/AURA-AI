@@ -94,23 +94,31 @@ export async function pickStories(
   if (!ai.ok) return { stories: [], costMicros: ai.costMicros, note: ai.message };
   const stories: PickedStory[] = [];
   const usedTrends = new Set<string>();
+  const covered = [...ctx.recentTopics];
   for (const s of ai.data.stories) {
-    let ids = [...new Set(s.items)];
+    // Already covered (or a close follow-up), whatever the wording: skip it, so the channel never repeats a story.
+    if (isCovered(s.topic, covered)) continue;
     let trend: Trend | undefined;
     if (trends.length) {
       trend = s.trend ? trendById.get(s.trend.trim().toUpperCase()) : undefined;
       if (!trend || usedTrends.has(trend.id)) continue;
-      // The trend's own articles are sources for the story too.
-      ids = [...new Set([...ids, ...(extra.byTrend.get(trend.id) ?? [])])];
     }
-    const items = ids.map((id) => byId.get(id)).filter((h): h is Headline => !!h);
-    // Really about the search: its words must appear in the story's headlines.
-    if (trend && !trendMatches(trend.term, items.map((h) => h.title))) continue;
+    let items = [...new Set(s.items)].map((id) => byId.get(id)).filter((h): h is Headline => !!h);
+    if (trend) {
+      // Really about the search: its words must appear in the headlines chosen for the story (checked before the
+      // trend's own articles are added, which always contain the search words).
+      if (!trendMatches(trend.term, items.map((h) => h.title))) continue;
+      // The trend's own articles are sources too, but only the ones about this story: one search can cover several.
+      const about = storyWords(s.topic, items);
+      const own = (extra.byTrend.get(trend.id) ?? []).map((id) => byId.get(id)).filter((h): h is Headline => !!h && !items.includes(h) && share(words(h.title), about) >= 0.3);
+      items = [...items, ...own];
+    }
     const outlets = [...new Set(items.map((h) => h.outlet))];
     // At least two outlets, and at least one item that is a real source (not only Google News rankings).
     if (outlets.length < MIN_OUTLETS || !items.some((h) => !h.rankOnly)) continue;
     if (trend) usedTrends.add(trend.id);
     stories.push({ topic: s.topic, category: s.category, items, outlets, ...(trend ? { trend: { term: trend.term, traffic: trend.traffic, geos: trend.geos } } : {}) });
+    covered.push(s.topic);
   }
   // Most searched first (stable for equal volumes, so the editor's order breaks ties).
   if (trends.length) stories.sort((a, b) => (b.trend?.traffic ?? 0) - (a.trend?.traffic ?? 0));
@@ -118,8 +126,8 @@ export async function pickStories(
 }
 
 const ScriptSchema = z.object({
-  title: boundedText(90),
-  hook: boundedText(110),
+  title: boundedText(100),
+  hook: boundedText(160),
   lines: boundedList(z.object({ say: boundedText(240), screen: boundedText(48) }), 6, 2),
   summary: boundedText(400),
   hashtags: boundedList(boundedText(30), 4),
@@ -197,6 +205,23 @@ export function cleanHeadline(title: string, outlet?: string): string {
 const words = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 3));
 const share = (a: Set<string>, b: Set<string>) => (a.size ? [...a].filter((w) => b.has(w)).length / a.size : 0);
 
+/** Small words that say nothing about which story it is. */
+const FILLER = new Set("the and for with from that this are was were has have had his her its their our you not but over after into about what why how who new says said say amid more than will could would just".split(" "));
+const keyWords = (s: string) => new Set([...words(s)].filter((w) => !FILLER.has(w)));
+const storyWords = (topic: string, items: Headline[]) => keyWords([topic, ...items.map((h) => h.title)].join(" "));
+
+/** True when a story is one the channel already covered: most of the shorter topic's key words appear in the other. */
+export function isCovered(topic: string, recent: string[]): boolean {
+  const a = keyWords(topic);
+  if (a.size < 2) return false;
+  return recent.some((r) => {
+    const b = keyWords(r);
+    if (b.size < 2) return false;
+    const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+    return share(small, big) >= 0.5;
+  });
+}
+
 /** The script's spoken text (hook and lines), which the fact check reads. */
 export const narrationText = (s: Pick<NewsScript, "hook" | "lines">) => [s.hook, ...s.lines.map((l) => l.say)].join(" ");
 
@@ -207,7 +232,8 @@ export const narrationText = (s: Pick<NewsScript, "hook" | "lines">) => [s.hook,
  */
 export function newsTitle(proposed: string, story: PickedStory, narration = ""): string {
   const sources = story.items.filter((h) => !h.rankOnly).map((h) => ({ h, t: cleanHeadline(h.title, h.outlet) })).filter((x) => x.t.length >= 15);
-  const p = cleanHeadline(proposed);
+  // A title cut short to fit ("… and officials want them to…") reads as half a claim: use a source headline instead.
+  const p = /(?:…|\.\.\.)\s*$/.test(proposed.trim()) ? "" : cleanHeadline(proposed);
   const pw = words(p);
   if (p && sources.some((x) => share(pw, words(x.t)) >= 0.6)) return p;
   const nw = words(narration);

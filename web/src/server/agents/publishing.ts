@@ -4,7 +4,7 @@ import type { Db } from "@/db";
 import { actions, emailMessages, leads, organizations, posts, products } from "@/db/schema";
 import { audit } from "../audit";
 import { authorize } from "../autonomy/authorize";
-import { API_CHANNELS, channelConnector, loadConnector } from "../connectors/registry";
+import { API_CHANNELS, channelConnector, loadConnector, markCredentialsRejected } from "../connectors/registry";
 import { loadPostMedia, parsePostMedia } from "../connectors/media";
 import { ConnectorError, type PublishMedia } from "../connectors/types";
 import { PermanentError } from "../jobs/worker";
@@ -343,6 +343,7 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
     }
     if (err instanceof ConnectorError && !err.retryable && !err.unknownOutcome) {
       await db.update(posts).set({ status: "failed", lastError: message }).where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
+      if (err.credentials) await markCredentialsRejected(db, post.organizationId, row.id, message);
     } else {
       await db.update(posts).set({ lastError: message.slice(0, 500) }).where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
     }

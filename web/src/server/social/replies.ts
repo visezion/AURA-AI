@@ -8,7 +8,7 @@ import { runAI } from "../ai/gateway";
 import { untrustedBlock } from "../ai/untrusted";
 import { authorize } from "../autonomy/authorize";
 import { recordDecision } from "../autonomy/decisions";
-import { connectorProductId, loadConnector } from "../connectors/registry";
+import { connectorProductId, loadConnector, markCredentialsRejected } from "../connectors/registry";
 import { ConnectorError, REPLY_MAX, type PublishingConnector, type SocialComment } from "../connectors/types";
 import { FB_COMMENT_PERMISSIONS } from "../connectors/facebook";
 import { THREADS_REPLY_PERMISSIONS } from "../connectors/threads";
@@ -257,6 +257,7 @@ export async function sendReply(
     return { ok: true };
   } catch (err) {
     const retry = err instanceof ConnectorError && err.retryable && !err.unknownOutcome;
+    if (err instanceof ConnectorError && err.credentials && c.connectorId) await markCredentialsRejected(db, c.organizationId, c.connectorId, permissionHint(kind, err));
     return { ok: false, message: permissionHint(kind, err), retry };
   }
 }

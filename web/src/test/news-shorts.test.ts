@@ -23,7 +23,7 @@ import { collectHeadlines, googleNewsOutlet, type Headline } from "@/server/shor
 import { AI_NOTE, MAX_PER_RUN, newsPostText, newsShorts } from "@/server/shorts";
 import { GROW_AT_VIEWS, NEWS_MAX, NEWS_MIN, NEWS_START, clampPerDay, median, nextPerDay, slotTimes } from "@/server/shorts/ramp";
 import { OUTRO_S, buildNewsArgs, buildNewsTimeline, concatList } from "@/server/shorts/render";
-import { captionChunks, cleanHeadline, newsTitle, pickStories, timeChunks, wordCount, type NewsScript, type PickedStory } from "@/server/shorts/script";
+import { captionChunks, cleanHeadline, isCovered, newsTitle, pickStories, timeChunks, wordCount, type NewsScript, type PickedStory } from "@/server/shorts/script";
 import { collectTrends, parseTraffic, parseTrendsFeed, trafficLabel, trendMatches, type Trend } from "@/server/shorts/trends";
 import { isNewsTopic, newsCore } from "@/server/shorts/topic";
 import { cgroupCpus, encodeWav, joinClips, speakable, trimSilence } from "@/server/shorts/tts";
@@ -187,6 +187,42 @@ describe("Google Trends", () => {
     expect(call.prompt).toContain('T2. "solar storm" (90K+ searches in US)');
     expect(call.system).toMatch(/searching for right now/);
   });
+
+  it("does not tie a story to a search its own headlines never mention, nor borrow that search's articles", async () => {
+    const trends: Trend[] = [
+      { id: "T1", term: "new year's eve", traffic: 40_000, geos: ["GB"], news: [{ title: "Sydney expects a million people for New Year's Eve fireworks", url: "https://smh.com.au/n", outlet: "SMH" }] },
+      { id: "T2", term: "kering", traffic: 2_000, geos: ["FR"], news: [{ title: "Kering shares fall after CEO remarks", url: "https://reuters.com/k", outlet: "Reuters" }, { title: "Arsenal win again", url: "https://bbc.co.uk/a", outlet: "BBC" }] },
+    ];
+    const headlines = [head(1, "BBC News", "Gucci boss apologises for saying big spenders are milked like cows"), head(2, "CNN", "Kering CEO apologises for Gucci cows remark")];
+    m.runAI.mockResolvedValueOnce({
+      ok: true,
+      costMicros: 1,
+      data: { stories: [{ topic: "Gucci boss apologises", category: "business", trend: "T1", items: [1, 2] }, { topic: "Kering CEO apology", category: "business", trend: "T2", items: [1, 2] }] },
+    });
+    const r = await pickStories(db, { organizationId: 1, productId: 1, headlines, trends, recentTopics: [], want: 2 });
+    expect(r.stories.map((x) => x.trend?.term)).toEqual(["kering"]);
+    // The search's article about the story is added; its unrelated article is not.
+    expect(r.stories[0]!.items.map((h) => h.outlet)).toEqual(["BBC News", "CNN", "Reuters"]);
+  });
+
+  it("skips a story the channel already covered, even reworded, and the same story twice in one pick", async () => {
+    expect(isCovered("Kering/Gucci CEO apologises for 'milked like cows' remarks", ["Gucci boss apologises for saying big spenders are 'milked like cows'"])).toBe(true);
+    expect(isCovered("Fulham vs Arsenal Premier League preview and team news", ["Premier League: Villa lead Liverpool, Man Utd, Brentford"])).toBe(false);
+    const headlines = [head(1, "BBC News", "Gucci boss apologises over cows remark"), head(2, "CNN", "Gucci CEO sorry for cows remark"), head(3, "NPR", "Solar storm lights up skies"), head(4, "AP", "Solar storm seen in Spain")];
+    m.runAI.mockResolvedValueOnce({
+      ok: true,
+      costMicros: 1,
+      data: {
+        stories: [
+          { topic: "Gucci CEO apologises for cows remark", category: "business", items: [1, 2] },
+          { topic: "Solar storm lights up skies", category: "science", items: [3, 4] },
+          { topic: "Solar storm brings auroras to skies", category: "science", items: [3, 4] },
+        ],
+      },
+    });
+    const r = await pickStories(db, { organizationId: 1, productId: 1, headlines, recentTopics: ["Gucci boss apologises for saying big spenders are milked like cows"], want: 3 });
+    expect(r.stories.map((x) => x.topic)).toEqual(["Solar storm lights up skies"]);
+  });
 });
 
 describe("video titles", () => {
@@ -216,6 +252,12 @@ describe("video titles", () => {
   it("keeps a title that follows a source headline and replaces an invented one with the headline", () => {
     expect(newsTitle("Solar storm brings northern lights as far south as Spain", story)).toBe("Solar storm brings northern lights as far south as Spain");
     expect(newsTitle("You won't BELIEVE what happened to the sky", story)).toBe("Solar storm brings northern lights as far south as Spain");
+  });
+  it("never keeps a title that was cut short, which the fact check reads as half a claim", () => {
+    const narration = "A solar storm brings northern lights as far south as Spain, and officials want people to look up tonight.";
+    expect(newsTitle("Solar storm brings northern lights as far south as Spain, and officials want people to…", story, narration)).toBe(
+      "Solar storm brings northern lights as far south as Spain",
+    );
   });
 });
 

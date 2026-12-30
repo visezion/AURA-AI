@@ -34,7 +34,7 @@ export function createHashnodeConnector(opts: { token: string; host: string; tag
       sends,
       signal,
     });
-    if (res.status === 401) throw new ConnectorError(`Hashnode rejected the token — ${HINT}.`, false);
+    if (res.status === 401) throw new ConnectorError(`Hashnode rejected the token — ${HINT}.`, false, false, true);
     if (res.status === 429) throw new ConnectorError("Hashnode rate limit reached; will retry later.", true);
     if (res.status >= 500) throw new ConnectorError(`Hashnode is unavailable (HTTP ${res.status}).`, true);
     const j = (await res.json().catch(() => ({}))) as Gql<T>;

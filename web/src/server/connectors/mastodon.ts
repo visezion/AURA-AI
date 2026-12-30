@@ -93,7 +93,7 @@ export function createMastodonConnector(opts: {
     } catch {
       /* ignore */
     }
-    if (res.status === 401 || res.status === 403) throw new ConnectorError("Mastodon token rejected — reconnect Mastodon.", false);
+    if (res.status === 401 || res.status === 403) throw new ConnectorError("Mastodon token rejected — reconnect Mastodon.", false, false, res.status === 401);
     if (res.status === 422) throw new ConnectorError(`Mastodon rejected the post: ${detail || "unprocessable"}`, false);
     if (res.status === 429 || res.status >= 500) throw new ConnectorError(`Mastodon is busy or unavailable (HTTP ${res.status}).`, true);
     throw new ConnectorError(`Mastodon returned HTTP ${res.status}${detail ? `: ${detail}` : ""}.`, false);

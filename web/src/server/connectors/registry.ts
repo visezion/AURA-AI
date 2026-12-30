@@ -274,6 +274,22 @@ export async function checkConnector(db: Db, organizationId: number, connectorId
   return result;
 }
 
+/**
+ * A service refused the saved credentials while Aura was posting: mark the connection as needing a reconnect, so
+ * the planners stop writing posts it cannot send and the Connections page says what to do. Only a check or a
+ * reconnect sets it back to operational.
+ */
+export async function markCredentialsRejected(db: Db, organizationId: number, connectorId: number, message: string): Promise<void> {
+  const changed = await db
+    .update(connectors)
+    .set({ status: "restricted", lastError: message.slice(0, 1000), lastCheckAt: new Date() })
+    .where(and(eq(connectors.id, connectorId), eq(connectors.organizationId, organizationId), eq(connectors.status, "operational")))
+    .returning({ id: connectors.id, kind: connectors.kind });
+  if (changed.length > 0) {
+    await audit(db, organizationId, { type: "system", id: "publisher" }, "connector.credentials_rejected", `connector:${connectorId}`, { kind: changed[0].kind });
+  }
+}
+
 /** The product a connection belongs to (config.productId), or null when it is shared by every product. */
 export function connectorProductId(row: Pick<Connector, "config">): number | null {
   const n = Number(row.config.productId);

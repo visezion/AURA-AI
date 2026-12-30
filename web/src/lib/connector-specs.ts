@@ -259,7 +259,7 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
     title: "Pinterest",
     steps: [
       "Pinterest needs a free Business account. At developers.pinterest.com create an app (Pinterest reviews it; Trial access works at once but Pins stay visible only to you until Standard access is granted).",
-      "In the app page generate an access token with the scopes boards:read, pins:read, pins:write and user_accounts:read. Paste it below, with the refresh token, app ID and app secret so AURA can renew it every month.",
+      "In the app page generate an access token with the scopes boards:read, boards:write, pins:read, pins:write and user_accounts:read (Pinterest needs boards:write to add a Pin to a board). Paste it below, with the refresh token, app ID and app secret so AURA can renew it every month.",
       "Enter the ID of the board AURA should pin to (open the board, then use Share › Copy link or the board's API ID from the boards list).",
       "Every Pin uses one of AURA's pictures, sent from its own storage.",
     ],

@@ -79,7 +79,18 @@ describe("http helpers", () => {
       expect(err).toBeInstanceOf(ConnectorError);
       expect(err.retryable).toBe(retryable);
       expect(err.unknownOutcome).toBe(false);
+      expect(err.credentials).toBe(status === 401);
     }
+  });
+
+  it("failResponse: a revoked or expired refresh token needs a reconnect; other 400s do not", async () => {
+    stubFetch(() => json({ error: "invalid_grant", error_description: "Token has been expired or revoked." }, 400));
+    const revoked = await caught(connectorFetch("YouTube", "https://oauth2.example/token").then((r) => failResponse("YouTube", r, "reconnect YouTube")));
+    expect(revoked.credentials).toBe(true);
+    expect(revoked.message).toMatch(/reconnect YouTube/);
+    stubFetch(() => json({ error: "bad text" }, 400));
+    const bad = await caught(connectorFetch("Svc", "https://svc.example/x").then((r) => failResponse("Svc", r, "reconnect")));
+    expect(bad.credentials).toBe(false);
   });
 
   it("network failure with sends:true is an unknown outcome; without it is not", async () => {

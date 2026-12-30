@@ -48,7 +48,11 @@ export async function errorDetail(res: Response): Promise<string> {
 /** Turns a failed response into a ConnectorError with honest retry semantics. */
 export async function failResponse(service: string, res: Response, reconnectHint: string): Promise<never> {
   const detail = await errorDetail(res);
-  if (res.status === 401) throw new ConnectorError(`${service} rejected the credentials — ${reconnectHint}.${detail ? ` (${detail})` : ""}`, false);
+  if (res.status === 401) throw new ConnectorError(`${service} rejected the credentials — ${reconnectHint}.${detail ? ` (${detail})` : ""}`, false, false, true);
+  // OAuth token endpoints answer 400 when the refresh token was revoked or has expired.
+  if (res.status === 400 && /invalid_grant|expired or revoked|revoked|refresh token.*(invalid|expired)/i.test(detail)) {
+    throw new ConnectorError(`${service} no longer accepts the saved sign-in — ${reconnectHint}. (${detail})`, false, false, true);
+  }
   if (res.status === 403) throw new ConnectorError(`${service} refused: ${detail || "not permitted"}.`, false);
   if (res.status === 429) throw new ConnectorError(`${service} rate limit reached; will retry later.`, true);
   if (res.status >= 500) throw new ConnectorError(`${service} is unavailable (HTTP ${res.status}).`, true);

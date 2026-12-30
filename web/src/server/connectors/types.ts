@@ -99,6 +99,8 @@ export class ConnectorError extends Error {
     message: string,
     readonly retryable: boolean,
     readonly unknownOutcome = false,
+    /** The service refused the token itself (expired, revoked or missing a permission): only a reconnect fixes it. */
+    readonly credentials = false,
   ) {
     super(message);
     this.name = "ConnectorError";

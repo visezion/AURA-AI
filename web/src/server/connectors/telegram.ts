@@ -41,7 +41,7 @@ export function createTelegramConnector(opts: { botToken: string; chatId: string
     if (j.ok && j.result !== undefined) return j.result;
     const why = (j.description ?? `HTTP ${res.status}`).slice(0, 300);
     if (res.status === 429 || j.error_code === 429) throw new ConnectorError(`Telegram rate limit reached; will retry${j.parameters?.retry_after ? ` in ${j.parameters.retry_after}s` : " later"}.`, true);
-    if (res.status === 401 || j.error_code === 401) throw new ConnectorError(`Telegram rejected the bot token — create a new token with @BotFather and reconnect. (${why})`, false);
+    if (res.status === 401 || j.error_code === 401) throw new ConnectorError(`Telegram rejected the bot token — create a new token with @BotFather and reconnect. (${why})`, false, false, true);
     if (res.status >= 500) throw new ConnectorError(`Telegram is unavailable (HTTP ${res.status}).`, true);
     throw new ConnectorError(`Telegram refused: ${why}.`, false);
   }

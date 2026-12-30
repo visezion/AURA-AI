@@ -272,7 +272,7 @@ export const CONNECTION_GUIDES: ConnectionGuide[] = [
     steps: [
       { text: "Open the Pinterest developer portal and create an app. Fill in the details.", links: [{ label: "Pinterest developers: My apps", url: "https://developers.pinterest.com/apps/" }], copy: ["home", "privacy", "terms", "icon"] },
       { text: "You start with Trial access (Pins are private to you). For Standard access, open My apps > Upgrade and give a demo video of the OAuth flow and the live integration, a working privacy policy on your domain and a clear description.", links: [{ label: "Access tiers", url: "https://developers.pinterest.com/docs/key-concepts/access-tiers/" }] },
-      { text: "On the app page generate an access token with these scopes.", values: [{ label: "Scopes", value: "boards:read pins:read pins:write user_accounts:read" }] },
+      { text: "On the app page generate an access token with these scopes.", values: [{ label: "Scopes", value: "boards:read boards:write pins:read pins:write user_accounts:read" }] },
       { text: "Paste the access token. Add the refresh token, App ID and App secret too so Aura can renew it every month." },
       { text: "Get the board ID from the boards list in the API (GET /v5/boards) and paste it as Board ID.", links: [{ label: "List boards", url: "https://developers.pinterest.com/docs/api/v5/boards-list/" }] },
     ],

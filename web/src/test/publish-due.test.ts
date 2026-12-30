@@ -1,15 +1,18 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, makeOrg, makeProduct } from "./db";
 import type { Db } from "@/db";
 import { actions, connectors, orgPolicies, posts } from "@/db/schema";
 import { encryptSecret } from "@/server/crypto";
-import { publishDue } from "@/server/agents/publishing";
+import { executeAction, publishDue } from "@/server/agents/publishing";
 
 let db: Db;
 let close: () => Promise<void>;
 beforeAll(async () => ({ db, close } = await createTestDb()));
 afterAll(async () => close());
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const past = (min: number) => new Date(Date.now() - min * 60_000);
 const statusOf = async (id: number) => (await db.select().from(posts).where(eq(posts.id, id)))[0]!;
@@ -50,5 +53,19 @@ describe("publish.due", () => {
     expect((await statusOf(p!.id)).status).toBe("publishing");
     const [a] = await db.select().from(actions).where(eq(actions.idempotencyKey, `publish:post:${p!.id}`));
     expect(a!.decision).toBe("allow");
+  });
+
+  it("marks the connection as needing a reconnect when the service rejects the credentials, so no more posts are planned for it", async () => {
+    const { org, product } = await setup();
+    await db.update(connectors).set({ encryptedSecret: encryptSecret(JSON.stringify({ accessToken: "expired" })) }).where(eq(connectors.organizationId, org.id));
+    const [p] = await db.insert(posts).values({ organizationId: org.id, productId: product.id, channel: "mastodon", body: "Widget: one more distinct post.", status: "scheduled", scheduledAt: past(1) }).returning();
+    await publishDue(db);
+    const [a] = await db.select().from(actions).where(eq(actions.idempotencyKey, `publish:post:${p!.id}`));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "The access token is invalid" }), { status: 401, headers: { "content-type": "application/json" } })));
+    await expect(executeAction(db, a!.id)).rejects.toThrow(/rejected/);
+    expect((await statusOf(p!.id)).status).toBe("failed");
+    const [c] = await db.select().from(connectors).where(eq(connectors.organizationId, org.id));
+    expect(c!.status).toBe("restricted");
+    expect(c!.lastError).toMatch(/rejected/);
   });
 });
