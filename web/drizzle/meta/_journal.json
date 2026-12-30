@@ -99,6 +99,13 @@
       "when": 1798469025597,
       "tag": "0013_teach_aura",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798642603242,
+      "tag": "0014_news_shorts",
+      "breakpoints": true
     }
   ]
 }

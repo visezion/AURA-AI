@@ -69,7 +69,11 @@ describe("deployment files", () => {
 
   it("installs ffmpeg and runs as the non-root node user in both images", () => {
     const docker = read("Dockerfile");
-    expect((docker.match(/apk add --no-cache ffmpeg/g) ?? []).length).toBe(2);
+    // Web on Alpine; the worker on Debian, because the Kokoro voice (onnxruntime) has no Alpine build.
+    expect((docker.match(/apk add --no-cache ffmpeg/g) ?? []).length).toBe(1);
+    expect(docker).toMatch(/apt-get install -y --no-install-recommends ffmpeg tini procps/);
+    expect(docker).toMatch(/FROM node:24-bookworm-slim AS worker\s/);
+    expect(docker).toContain("ONNXRUNTIME_NODE_INSTALL_CUDA=skip");
     expect((docker.match(/^USER node$/gm) ?? []).length).toBe(2);
   });
 

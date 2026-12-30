@@ -1,0 +1,1 @@
+ALTER TABLE "organizations" ADD COLUMN "news_shorts" jsonb DEFAULT '{}'::jsonb NOT NULL;

@@ -83,7 +83,8 @@ export function createYouTubeConnector(opts: {
           "X-Upload-Content-Type": media.mime,
         },
         body: JSON.stringify({
-          snippet: { title: meta.title, description: meta.description, categoryId: opts.categoryId || "28" },
+          // 25 = News & Politics for news Shorts; otherwise the connection's category (28 = Science & Technology).
+          snippet: { title: meta.title, description: meta.description, categoryId: input.category === "news" ? "25" : opts.categoryId || "28" },
           status: { privacyStatus: privacy, selfDeclaredMadeForKids: false },
         }),
         signal,

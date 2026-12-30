@@ -141,8 +141,27 @@ export const organizations = pgTable("organizations", {
   scoringWeights: jsonb("scoring_weights").$type<Record<string, number>>().notNull().default({}),
   /** White-label branding (Settings › Branding): name, company, colour, logo, contact. Empty = Aura defaults. */
   branding: jsonb("branding").$type<BrandingSettings>().notNull().default({}),
+  /** Narrated trending-news Shorts (Settings › News Shorts): on/off, today's daily target and the ramp's last change. */
+  newsShorts: jsonb("news_shorts").$type<NewsShortsSettings>().notNull().default({}),
   createdAt: created(),
 });
+
+export type NewsShortsSettings = {
+  enabled?: boolean;
+  /** Videos per day the ramp has settled on (starts at 5, moves between 3 and 20). */
+  perDay?: number;
+  /** Kokoro voice id (am_michael, af_heart, ...). */
+  voice?: string;
+  /** Name shown on the videos. */
+  channelName?: string;
+  /** Product row that holds the news posts and videos (created when the feature is switched on). */
+  productId?: number;
+  /** When the ramp last changed perDay, and why (shown in Settings). */
+  rampAt?: string;
+  rampNote?: string;
+  /** When the ramp last looked at the channel's numbers. */
+  checkedAt?: string;
+};
 
 export type BrandingSettings = {
   appName?: string;

@@ -5,6 +5,7 @@ import { orchestratorTick, runCycleStage, runSingleAgent, startCycle } from "../
 import { collectMetrics } from "../agents/performance";
 import { collectAudience } from "../social/audience";
 import { socialCadence } from "../social/cadence";
+import { newsShorts } from "../shorts";
 import { syndicateBacklog } from "../publishing/syndicate";
 import { executeAction, publishDue } from "../agents/publishing";
 import { runFollowUps } from "../agents/sales";
@@ -38,6 +39,7 @@ const ImportPayload = z.object({
   candidates: z.array(ImportedCandidateSchema).min(1).max(IMPORT_BATCH),
 });
 const TeachPayload = z.object({ sourceId: z.number().int().positive() });
+const NewsPayload = z.object({ organizationId: z.number().int().positive().optional(), force: z.boolean().optional() });
 const AgentPayload = z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), agent: z.enum(AGENTS) });
 
 export const handlers: Record<string, JobHandler> = {
@@ -46,6 +48,12 @@ export const handlers: Record<string, JobHandler> = {
   "sales.followups": ({ db }) => runFollowUps(db),
   // Also catches up articles published before a blog network was connected (one copy a day).
   "social.cadence": async ({ db }) => ({ ...(await socialCadence(db)), syndicated: await syndicateBacklog(db) }),
+  // Narrated trending-news Shorts for YouTube (only for organisations that switched them on).
+  // A payload { organizationId, force } (the "Make one now" button) makes one video for that organisation at once.
+  "news.shorts": ({ db, job, signal }) => {
+    const p = parse(NewsPayload, job.payload, job.kind);
+    return newsShorts(db, new Date(), { signal, organizationId: p.organizationId, force: p.force });
+  },
   "performance.collect": async ({ db }) => ({ ...(await collectMetrics(db)), audience: await collectAudience(db) }),
   maintenance: ({ db }) => maintenance(db),
   "growth.autopilot": ({ db }) => growthAutopilot(db),
@@ -81,4 +89,4 @@ export const JOB_CANCEL_HOOKS: NonNullable<WorkerOptions["onCancelled"]> = {
 };
 
 /** Maximum simultaneous jobs per kind. */
-export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1, "teach.extract": 1 };
+export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1, "teach.extract": 1, "news.shorts": 1 };

@@ -9,6 +9,8 @@ import { loadPostMedia, parsePostMedia } from "../connectors/media";
 import { ConnectorError, type PublishMedia } from "../connectors/types";
 import { PermanentError } from "../jobs/worker";
 import { CHANNEL_RULES, evaluatePublish, extractNumericClaims } from "../policy";
+import { NEWS_MAX } from "../shorts/ramp";
+import { isNewsTopic, newsCore } from "../shorts/topic";
 import { proposeAction, verifiedFactText } from "./framework";
 import { resolveLocalTrackedLinks } from "../analytics";
 import { errMessage, isPublicBase, publicBase } from "./util";
@@ -118,7 +120,10 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
           sql`(${posts.status} = 'publishing' or (${posts.status} in ('published','simulated') and ${posts.publishedAt} >= date_trunc('day', now())))`,
         ),
       );
-    const rules = CHANNEL_RULES[post.channel] ?? { maxLength: 2000, dailyLimit: 3 };
+    const news = isNewsTopic(post.topic);
+    const baseRules = CHANNEL_RULES[post.channel] ?? { maxLength: 2000, dailyLimit: 3 };
+    // News Shorts have their own pace (the ramp, at most NEWS_MAX a day) and were checked against their news sources.
+    const rules = news ? { ...baseRules, dailyLimit: NEWS_MAX } : baseRules;
     // Owner-set monthly cap (used for paid channels such as X).
     const monthlyCap = Number(connector?.config.monthlyCap ?? NaN);
     let capReached = false;
@@ -138,16 +143,17 @@ export async function publishDue(db: Db): Promise<{ examined: number; proposed: 
     let policy = evaluatePublish(
       { mode: org.mode, paused: org.paused, emergencyStop: org.emergencyStop, autonomyLevel: org.autonomyLevel, zeroBudget: org.zeroBudget },
       {
-        text: parseCanonical(parsePostMedia(post.body).text).text,
+        // News posts share their sources and disclosure lines, so only the story part is compared for repeats.
+        text: news ? newsCore(parseCanonical(parsePostMedia(post.body).text).text) : parseCanonical(parsePostMedia(post.body).text).text,
         channel: post.channel,
         connectorOperational: !!connector,
         channelSupportsApi: API_CHANNELS.includes(post.channel),
-        recentTexts: recent.map((r) => r.body),
+        recentTexts: recent.map((r) => (news ? newsCore(parsePostMedia(r.body).text) : r.body)),
         postsToday: Number(todayRows[0]?.n ?? 0),
         monthlyCapReached: capReached,
         dailyLimit: rules.dailyLimit,
         // A republished article already passed the page fact check (facts, originality, compliance) before it went live.
-        unverifiedClaims: post.topic.startsWith("syndicate:page:")
+        unverifiedClaims: post.topic.startsWith("syndicate:page:") || news
           ? []
           : extractNumericClaims(parsePostMedia(post.body).text).filter((c) => !verified!.includes(c.toLowerCase())),
         maxLength: rules.maxLength,
@@ -321,7 +327,10 @@ async function executePublish(db: Db, action: ActionRow, signal?: AbortSignal): 
         }
       }
     }
-    const result = await connector.publish({ text, idempotencyKey: `aura-post-${post.id}`, media, ...(canonicalUrl ? { canonicalUrl } : {}) }, signal);
+    const result = await connector.publish(
+      { text, idempotencyKey: `aura-post-${post.id}`, media, ...(canonicalUrl ? { canonicalUrl } : {}), ...(isNewsTopic(post.topic) ? { category: "news" as const } : {}) },
+      signal,
+    );
     const note = result.mediaNote ?? mediaNote;
     return await record(result, false, note);
   } catch (err) {

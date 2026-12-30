@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, ne, notLike, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { assets, connectors, evidence, organizations, posts, products, type Channel, type Organization, type Product } from "@/db/schema";
 import { runAI } from "../ai/gateway";
@@ -362,6 +362,8 @@ export async function socialCadence(db: Db, now = new Date(), opts: { organizati
               eq(posts.channel, channel),
               inArray(posts.status, [...LIVE_STATUSES]),
               ne(posts.status, "draft"),
+              // News Shorts keep their own pace (src/server/shorts) and do not use up the product posts' slots.
+              notLike(posts.topic, "news: %"),
               gte(sql`coalesce(${posts.publishedAt}, ${posts.scheduledAt})`, dayStart),
               lt(sql`coalesce(${posts.publishedAt}, ${posts.scheduledAt})`, dayEnd),
             ),

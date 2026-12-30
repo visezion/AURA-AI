@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, notLike } from "drizzle-orm";
 import type { Db } from "@/db";
 import { posts, type Channel, type Post } from "@/db/schema";
 
@@ -275,7 +275,8 @@ export async function loadPlaybooks(db: Db, organizationId: number, channels: Ch
   const rows: Pick<Post, "id" | "channel" | "body" | "publishedAt" | "metrics" | "externalUrl">[] = await db
     .select({ id: posts.id, channel: posts.channel, body: posts.body, publishedAt: posts.publishedAt, metrics: posts.metrics, externalUrl: posts.externalUrl })
     .from(posts)
-    .where(and(eq(posts.organizationId, organizationId), eq(posts.status, "published"), inArray(posts.channel, list), isNotNull(posts.metrics), gte(posts.publishedAt, since)))
+    // News Shorts are a different kind of post; their numbers would teach the product posts the wrong lessons.
+    .where(and(eq(posts.organizationId, organizationId), eq(posts.status, "published"), inArray(posts.channel, list), isNotNull(posts.metrics), gte(posts.publishedAt, since), notLike(posts.topic, "news: %")))
     .orderBy(desc(posts.publishedAt))
     .limit(600);
   for (const channel of list) {

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { dailyStats, leads, objectives, organizations, posts, trackedLinks } from "@/db/schema";
 import { runAI } from "../ai/gateway";
@@ -8,6 +8,8 @@ import { addKnowledge, loadOrgProduct, withRun } from "./framework";
 import { addDays, aiFallbackNote, isoDate, type AgentInput } from "./util";
 
 const MIN_GROUP_POSTS = 3;
+/** Set on a published post the platform no longer has. */
+export const REMOVED_NOTE = "No longer on the platform: deleted or removed.";
 const MIN_RATIO = 2;
 
 /** Recurring job: reads real engagement numbers for recently published posts. Never invents values. */
@@ -18,6 +20,8 @@ export async function collectMetrics(db: Db): Promise<{ checked: number; updated
     .from(posts)
     .innerJoin(organizations, eq(organizations.id, posts.organizationId))
     .where(and(eq(posts.status, "published"), isNotNull(posts.externalId), gte(posts.publishedAt, since), eq(organizations.emergencyStop, false)))
+    // Stalest numbers first, so every post is read in turn even when there are more than one run can cover.
+    .orderBy(sql`${posts.metricsAt} asc nulls first`)
     .limit(100);
 
   const cache = new Map<string, LoadedConnector["publishing"] | null>();
@@ -38,6 +42,11 @@ export async function collectMetrics(db: Db): Promise<{ checked: number; updated
       const st = await connector.getStatus(post.externalId);
       if (!st.exists) {
         stats.missing++;
+        // Remember that the platform no longer has it (deleted or removed): the news Shorts' pace reacts to removals.
+        await db
+          .update(posts)
+          .set({ lastError: REMOVED_NOTE, metricsAt: new Date() })
+          .where(and(eq(posts.id, post.id), eq(posts.organizationId, post.organizationId)));
         continue;
       }
       if (st.metrics) {

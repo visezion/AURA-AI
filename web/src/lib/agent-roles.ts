@@ -22,6 +22,7 @@ export const KNOWN_JOB_KINDS = [
   "sales.followups",
   "performance.collect",
   "social.cadence",
+  "news.shorts",
   "maintenance",
 ] as const;
 export type KnownJobKind = (typeof KNOWN_JOB_KINDS)[number];
@@ -130,8 +131,8 @@ export const AGENT_ROLES: AgentRole[] = [
   }),
   R({
     id: "social_media", name: "Social Media Agent", group: "Content & channels",
-    purpose: "Keeps every connected social account posting several times a day (with pictures and explainer videos), at each platform's best hours, following its growth playbook; tracks followers and learns what gets reach.",
-    agents: ["content"], jobKinds: ["publish.due", "action.execute", "performance.collect", "social.cadence"], stages: ["content", "publishing"],
+    purpose: "Keeps every connected social account posting several times a day (with pictures and explainer videos), at each platform's best hours, following its growth playbook; makes narrated trending-news Shorts for YouTube when switched on; tracks followers and learns what gets reach.",
+    agents: ["content"], jobKinds: ["publish.due", "action.execute", "performance.collect", "social.cadence", "news.shorts"], stages: ["content", "publishing"],
     page: { href: "/audience", label: "Audience growth" }, status: "active",
   }),
   R({

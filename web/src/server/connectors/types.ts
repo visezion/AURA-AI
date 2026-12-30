@@ -28,6 +28,8 @@ export type PublishInput = {
   media?: PublishMedia;
   /** The original address of an article that is republished elsewhere (blogs set it as the canonical link). */
   canonicalUrl?: string;
+  /** What kind of post it is, where a platform files posts by category (YouTube: News & Politics). */
+  category?: "news";
 };
 export type PublishResult = {
   externalId: string;

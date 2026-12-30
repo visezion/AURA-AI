@@ -29,7 +29,7 @@ export type WorkerOptions = {
 };
 
 /** Recurring work, enqueued once per time bucket no matter how many workers run. */
-const RECURRING: { kind: string; everySeconds: number; priority?: number }[] = [
+const RECURRING: { kind: string; everySeconds: number; priority?: number; timeoutSeconds?: number }[] = [
   { kind: "publish.due", everySeconds: 60, priority: 5 },
   { kind: "orchestrator.tick", everySeconds: 300, priority: 3 },
   { kind: "sales.followups", everySeconds: 900 },
@@ -38,12 +38,15 @@ const RECURRING: { kind: string; everySeconds: number; priority?: number }[] = [
   { kind: "maintenance", everySeconds: 3600 },
   { kind: "growth.autopilot", everySeconds: 3600 },
   { kind: "outreach.send", everySeconds: 900 },
+  // Narrated news Shorts: each video needs a minute or two of CPU (voice, frames, encoding); the first run also
+  // downloads the voice model.
+  { kind: "news.shorts", everySeconds: 3600, timeoutSeconds: 1800 },
 ];
 
 export async function scheduleRecurring(db: Db, now = Date.now()): Promise<void> {
   for (const r of RECURRING) {
     const bucket = Math.floor(now / 1000 / r.everySeconds);
-    await enqueue(db, r.kind, {}, { idempotencyKey: `${r.kind}:${bucket}`, priority: r.priority ?? 0, maxAttempts: 2 });
+    await enqueue(db, r.kind, {}, { idempotencyKey: `${r.kind}:${bucket}`, priority: r.priority ?? 0, maxAttempts: 2, ...(r.timeoutSeconds ? { timeoutSeconds: r.timeoutSeconds } : {}) });
   }
 }
 
