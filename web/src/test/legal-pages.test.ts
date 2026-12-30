@@ -32,4 +32,17 @@ describe("robots.txt", () => {
     for (const p of PUBLIC_CRAWLABLE) expect(allow).toContain(p);
     expect([rule.disallow].flat()).toEqual(expect.arrayContaining(["/", "/api/", "/login"]));
   });
+
+  it("is built per request, so the sitemap line uses the server's public address", async () => {
+    const mod = await import("@/app/robots");
+    expect(mod.dynamic).toBe("force-dynamic");
+    const before = process.env.AURA_PUBLIC_URL;
+    process.env.AURA_PUBLIC_URL = "https://aura.example.com/";
+    try {
+      expect(mod.default().sitemap).toBe("https://aura.example.com/sitemap.xml");
+    } finally {
+      if (before === undefined) delete process.env.AURA_PUBLIC_URL;
+      else process.env.AURA_PUBLIC_URL = before;
+    }
+  });
 });
