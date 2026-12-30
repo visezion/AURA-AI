@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Targets: runtime (web) and worker. Build: AURA_IMAGE_TAG=1.2.0 AURA_VERSION=1.2.0 docker compose build
-FROM node:24-alpine AS base
+FROM node:26-alpine AS base
 RUN npm i -g pnpm@9.15.9
 WORKDIR /app
 # onnxruntime (the news Shorts' voice) would otherwise download its large GPU libraries on Linux; Aura runs it on the CPU.
@@ -18,7 +18,7 @@ RUN pnpm build
 
 # Worker dependencies, installed on Debian (glibc): the Kokoro voice runs on onnxruntime, which has no Alpine (musl)
 # build. Production packages only; the binaries for other operating systems are removed.
-FROM node:24-bookworm-slim AS worker-deps
+FROM node:26-bookworm-slim AS worker-deps
 RUN npm i -g pnpm@9.15.9
 WORKDIR /app
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
@@ -28,7 +28,7 @@ RUN --mount=type=cache,id=pnpm-glibc,target=/root/.local/share/pnpm/store pnpm i
             node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v3/win32
 
 # Background worker: runs agents, schedules, autopilot and publishing with nobody signed in.
-FROM node:24-bookworm-slim AS worker
+FROM node:26-bookworm-slim AS worker
 ARG AURA_VERSION=dev
 # ffmpeg renders generated videos; tini forwards SIGTERM so jobs finish cleanly; procps gives the health check pgrep.
 RUN apt-get update \
@@ -51,7 +51,7 @@ ENTRYPOINT ["/usr/bin/tini","--","aura-entrypoint"]
 CMD ["node_modules/.bin/tsx", "src/worker/main.ts"]
 
 # Web server (Next.js standalone output).
-FROM node:24-alpine AS runtime
+FROM node:26-alpine AS runtime
 ARG AURA_VERSION=dev
 RUN apk add --no-cache ffmpeg tini && mkdir -p /data/assets && chown -R node:node /data
 WORKDIR /app
