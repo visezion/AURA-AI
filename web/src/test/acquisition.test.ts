@@ -5,10 +5,10 @@ import type { Db } from "@/db";
 import { businesses, connectors, decisions, inboundMessages, leads, orgPolicies, organizations, outreachMessages, suppressions, type Organization } from "@/db/schema";
 import { encryptSecret } from "@/server/crypto";
 
-const m = vi.hoisted(() => ({ runAI: vi.fn(), fetchJson: vi.fn(), fetchSite: vi.fn(), dns: vi.fn(), imap: vi.fn() }));
-vi.mock("@/server/ai/gateway", async (orig) => ({ ...(await orig<typeof import("@/server/ai/gateway")>()), runAI: (...a: unknown[]) => m.runAI(...a) }));
+const m = vi.hoisted(() => ({ runAI: vi.fn(), fetchJson: vi.fn(), fetchSite: vi.fn(), sitemap: vi.fn<(...a: unknown[]) => Promise<string[]>>(async () => []), topics: vi.fn<(...a: unknown[]) => Promise<unknown>>(async () => ({ ok: false, costMicros: 0 })), dns: vi.fn(), imap: vi.fn() }));
+vi.mock("@/server/ai/gateway", async (orig) => ({ ...(await orig<typeof import("@/server/ai/gateway")>()), runAI: (...a: unknown[]) => ((a[1] as { purpose?: string })?.purpose === "prospect research topics" ? m.topics(...a) : m.runAI(...a)) }));
 vi.mock("@/server/research/http", async (orig) => ({ ...(await orig<typeof import("@/server/research/http")>()), researchFetchJson: (...a: unknown[]) => m.fetchJson(...a) }));
-vi.mock("@/server/acquisition/web", () => ({ fetchSitePage: (...a: unknown[]) => m.fetchSite(...a) }));
+vi.mock("@/server/acquisition/web", () => ({ fetchSitePage: (...a: unknown[]) => m.fetchSite(...a), fetchSitemapUrls: (...a: unknown[]) => m.sitemap(...a) }));
 vi.mock("@/server/acquisition/imap", () => ({ fetchImap: (...a: unknown[]) => m.imap(...a) }));
 vi.mock("node:dns/promises", () => ({ resolveTxt: (n: string) => m.dns(n) }));
 
@@ -18,7 +18,7 @@ import { evaluateOutreach, type OutreachFacts } from "@/server/acquisition/evalu
 import { classifyByRules, processInbound, runInboxSync, type InboxStats } from "@/server/acquisition/inbox";
 import { composeBody, buildFooter } from "@/server/acquisition/message";
 import { MAX_PROPOSAL_WORDS, MAX_RESEARCH_PER_RUN, nextStep, runOutreachPlanner } from "@/server/acquisition/planner";
-import { needsResearch, newestPostLink, pickResearchLinks, requalify, verifyBrief } from "@/server/acquisition/research";
+import { RESEARCH_METHOD, focusText, needsResearch, newestPostLink, pickNeedLinks, pickResearchLinks, productTerms, readSite, requalify, verifyBrief } from "@/server/acquisition/research";
 import { computeReadiness } from "@/server/acquisition/readiness";
 import { editOutreachMessage, sendDueOutreach, setOutreachStatus, type MailTransport } from "@/server/acquisition/send";
 import { addSuppression, isSuppressed, removeSuppression } from "@/server/acquisition/settings";
@@ -730,9 +730,10 @@ describe("prospect research and proposals", () => {
   });
 
   it("researches again after 30 days, or after 7 when nothing was found", () => {
-    const now = new Date("2026-12-24T00:00:00Z");
+    const now = new Date("2027-02-24T00:00:00Z");
     const ago = (d: number) => new Date(now.getTime() - d * 86_400_000);
     const brief = verifyBrief({ summary: "s", audience: "", offerings: [], signals: [], painPoints: [], fit: "f", angle: "a", nextStep: "n" }, []);
+    expect(brief.method).toBe(RESEARCH_METHOD);
     expect(needsResearch({ brief: null, briefedAt: null }, now)).toBe(true);
     expect(needsResearch({ brief, briefedAt: ago(10) }, now)).toBe(false);
     expect(needsResearch({ brief, briefedAt: ago(31) }, now)).toBe(true);
@@ -921,5 +922,112 @@ describe("prospect research and proposals", () => {
     const r = await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
     expect(r.created).toBe(0);
     expect(r.summary).toContain("body too long");
+  });
+});
+
+describe("on-topic research", () => {
+  const pg = (url: string, text: string, links: { href: string; label?: string }[] = []) => ({
+    url,
+    text,
+    html: `<html><body>${links.map((l) => `<a href="${l.href}">${l.label ?? "x"}</a>`).join("")}<p>${text}</p></body></html>`,
+    fetchedAt: new Date("2026-12-20T00:00:00Z"),
+  });
+  const mailbridge = {
+    name: "MailBridge",
+    tagline: "Move Outlook mail to Thunderbird, and prove nothing was lost.",
+    description: "MailBridge converts Outlook PST, OST and MBOX files into folders Thunderbird can import. Use it online at mailbridge.vicezion.com, or run it on your own Linux server.",
+    audience: "IT administrators and universities",
+  };
+  const quoted = (v: number) => ({ value: v, reason: "from the research" });
+  const scores = (v: number) => ({ relevance: quoted(v), need: quoted(v), intent: quoted(v), industry: quoted(v), value: quoted(v), conversion: quoted(v) });
+
+  it("takes the tools, formats and platforms a product names as its topics, not its own name or common words", () => {
+    const t = productTerms(mailbridge);
+    expect(t).toEqual(expect.arrayContaining(["outlook", "thunderbird", "pst", "ost", "mbox", "linux"]));
+    expect(t).not.toContain("mailbridge");
+    expect(t).not.toContain("use");
+    expect(t.some((x) => x.includes("vicezion"))).toBe(false);
+  });
+
+  it("picks the links whose address or text mentions the topics, most on-topic first", () => {
+    const o = "https://uni.example";
+    const links = [
+      { url: `${o}/news`, text: "News" },
+      { url: `${o}/it/email/thunderbird-setup`, text: "Set up Thunderbird" },
+      { url: `${o}/it/outlook-retirement`, text: "Outlook is being retired" },
+      { url: `${o}/files/outlook-guide.pdf`, text: "Outlook guide (PDF)" },
+      { url: `${o}/about`, text: "About us" },
+    ];
+    expect(pickNeedLinks(links, ["outlook", "thunderbird"], [`${o}/about`], 3)).toEqual([`${o}/it/outlook-retirement`, `${o}/it/email/thunderbird-setup`]);
+    expect(pickNeedLinks(links, [], [], 3)).toEqual([]);
+  });
+
+  it("gives the model the passage that mentions a topic even deep in a long page, word for word", () => {
+    const text = `${"Welcome to our campus. ".repeat(300)}From March all staff mailboxes move from Outlook to Thunderbird. ${"Opening hours apply. ".repeat(300)}`;
+    const f = focusText(text, ["thunderbird"], 3000);
+    expect(f.length).toBeLessThanOrEqual(3000);
+    expect(f).toContain("all staff mailboxes move from Outlook to Thunderbird");
+    expect(text).toContain(f.split(" … ")[1]!.trim());
+    expect(focusText("short page", ["thunderbird"])).toBe("short page");
+  });
+
+  it("holds need and intent at 40 unless a verified quote mentions the product's topics", () => {
+    const at = new Date("2026-12-30T00:00:00Z");
+    const base = { qualification: { compliance: quoted(90), cost: quoted(90) }, verification: "verified" as const, status: "new" as const };
+    const offTopic = verifyBrief(
+      { summary: "s", audience: "", offerings: [], signals: [{ kind: "growth", detail: "Growing", quote: "We welcomed 2,000 new students this year" }], painPoints: [], fit: "f", angle: "a", nextStep: "n" },
+      [pg("https://uni.example/news", "We welcomed 2,000 new students this year.")],
+    );
+    const a = requalify({ ...base, evidence: [] }, offTopic, scores(85), at, ["outlook", "thunderbird"]);
+    expect(a.qualification.need!.value).toBe(40);
+    expect(a.qualification.intent!.value).toBeLessThanOrEqual(40);
+    expect(a.qualification.need!.reason).toContain("no verified quote mentions");
+    const onTopic = verifyBrief(
+      { summary: "s", audience: "", offerings: [], signals: [{ kind: "technology", detail: "Moving to Thunderbird", quote: "staff mailboxes move from Outlook to Thunderbird" }], painPoints: [], fit: "f", angle: "a", nextStep: "n" },
+      [pg("https://uni.example/it", "From March all staff mailboxes move from Outlook to Thunderbird.")],
+    );
+    const b = requalify({ ...base, evidence: [] }, onTopic, scores(85), at, ["outlook", "thunderbird"]);
+    expect(b.qualification.need!.value).toBe(85);
+    expect(b.score).toBeGreaterThan(a.score);
+    // Without topics (older callers) nothing changes.
+    expect(requalify({ ...base, evidence: [] }, offTopic, scores(85), at).qualification.need!.value).toBe(85);
+  });
+
+  it("reads on-topic pages first, from the links it sees and else from the sitemap", async () => {
+    const o = "https://uni.example";
+    const site: Record<string, ReturnType<typeof pg>> = {
+      [`${o}/it/mail-migration`]: pg(`${o}/it/mail-migration`, "Mail migration: Outlook archives (PST) will be moved."),
+      [`${o}/careers/linux-admin`]: pg(`${o}/careers/linux-admin`, "We are hiring a Linux administrator."),
+      [`${o}/services`]: pg(`${o}/services`, "Teaching and research."),
+    };
+    m.fetchSite.mockImplementation(async (url: string) => site[url.replace(/\/+$/, "")] ?? null);
+    m.sitemap.mockResolvedValueOnce([`${o}/careers/linux-admin`, `${o}/campus-map`]);
+    const home = pg(`${o}/`, "University home.", [{ href: `${o}/services`, label: "Services" }, { href: `${o}/it/mail-migration`, label: "Moving away from Outlook" }]);
+    const pages = await readSite([home], undefined, ["outlook", "pst", "linux"]);
+    expect(pages.map((p) => p.url)).toEqual([`${o}/`, `${o}/it/mail-migration`, `${o}/careers/linux-admin`, `${o}/services`]);
+  });
+
+  it("redoes research made with the older method, but not a current one", () => {
+    const now = new Date("2027-01-10T00:00:00Z");
+    const recent = new Date("2027-01-05T00:00:00Z");
+    const current = verifyBrief({ summary: "s", audience: "", offerings: [], signals: [], painPoints: [], fit: "f", angle: "a", nextStep: "n" }, []);
+    const older = { ...current, method: undefined };
+    expect(needsResearch({ brief: older, briefedAt: recent }, now)).toBe(true);
+    expect(needsResearch({ brief: current, briefedAt: recent }, now)).toBe(false);
+  });
+
+  it("tells the research which topics show a need, from the product and the model's suggestions", async () => {
+    const { org, product } = await setup({ level: 2, settings: { postalAddress: "" } });
+    const b = await makeBusiness(org.id, product.id, { status: "new", score: 45 });
+    const o = new URL(b.website).origin;
+    m.fetchSite.mockImplementation(async (url: string) => (url.replace(/\/+$/, "") === o ? pg(`${o}/`, "We plan an email migration for all staff this spring.") : null));
+    m.topics.mockResolvedValueOnce(aiOk({ terms: ["email migration", "software"] }));
+    m.runAI.mockResolvedValue(aiOff);
+    await runOutreachPlanner(db, { organizationId: org.id, productId: product.id });
+    const call = m.runAI.mock.calls.find((c) => String((c[1] as { purpose: string }).purpose).startsWith("prospect research"))!;
+    const prompt = (call[1] as { prompt: string }).prompt;
+    expect(prompt).toContain("Topics that would show");
+    expect(prompt).toContain("email migration");
+    expect(prompt).not.toMatch(/Topics[^\n]*\bsoftware\b/); // generic words are dropped
   });
 });

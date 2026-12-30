@@ -12,7 +12,7 @@ import type { IntelInput, IntelResult } from "../intel/tasks";
 import { hostOf, normalizeCountry } from "./contacts";
 import { buildFooter, composeBody, wordCount } from "./message";
 import { computeReadiness } from "./readiness";
-import { briefQuotes, briefText, needsResearch, researchBusiness } from "./research";
+import { briefQuotes, briefText, needsResearch, researchBusiness, researchTopics } from "./research";
 import { FOLLOW_UP_DAYS, MAX_STEPS, RECONTACT_DAYS, blockedCountriesOf, dailyLimitOf, isSuppressed, settingsOf } from "./settings";
 
 /** Follow-ups stay short. */
@@ -21,9 +21,9 @@ export const MAX_WORDS = 120;
 export const MAX_PROPOSAL_WORDS = 230;
 export const MAX_SUBJECT = 60;
 /** Deeper research is slow (several polite page fetches and one AI call): at most this many businesses per run. */
-export const MAX_RESEARCH_PER_RUN = 5;
-/** Verified businesses at or above this score are worth researching: more evidence may qualify them. */
-export const RESEARCH_MIN_SCORE = 35;
+export const MAX_RESEARCH_PER_RUN = 8;
+/** Verified businesses at or above this score are worth researching: on-topic evidence may qualify them. */
+export const RESEARCH_MIN_SCORE = 30;
 
 const DraftSchema = z.object({ subject: boundedText(120, 3), body: boundedText(1500, 20) });
 
@@ -88,13 +88,20 @@ export async function runOutreachPlanner(db: Db, input: IntelInput): Promise<Int
         .orderBy(desc(businesses.score))
         .limit(60);
       const due = pool.filter((b) => needsResearch(b, now)).sort((a, b) => Number(b.status === "qualified") - Number(a.status === "qualified") || b.score - a.score);
+      // What to look for on their sites (the product's tools, formats and project words), worked out once per run.
+      let terms: string[] = [];
+      if (due.length) {
+        const t = await researchTopics(db, { organizationId: org.id, productId: product.id, productBrief: brief }, product, input.signal);
+        terms = t.terms;
+        cost += t.costMicros;
+      }
       for (const b of due) {
         if (researched >= MAX_RESEARCH_PER_RUN) break;
         throwIfAborted(input.signal);
         const country = normalizeCountry(b.country, hostOf(b.website));
         if (!country || blockedCountries.includes(country) || (await isSuppressed(db, org.id, b.contactChannel.toLowerCase()))) continue;
         researched++;
-        const r = await researchBusiness(db, { organizationId: org.id, productId: product.id, productBrief: brief }, b, input.signal);
+        const r = await researchBusiness(db, { organizationId: org.id, productId: product.id, productBrief: brief, terms }, b, input.signal);
         cost += r.costMicros;
         usedAi ||= r.usedAi;
         if (r.note) notes.push(r.note);

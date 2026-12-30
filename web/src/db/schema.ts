@@ -1423,6 +1423,8 @@ export type ProspectBrief = {
   nextStep: string;
   /** Pages that were read. */
   pages: string[];
+  /** Research method version (see RESEARCH_METHOD); absent on briefs from the first method. */
+  method?: number;
 };
 
 export const businesses = pgTable(
