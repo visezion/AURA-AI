@@ -16,6 +16,7 @@ import { ffmpegAvailable } from "../creative/video";
 import { autonomyOf } from "../policy";
 import { fetchPublicPage } from "../research/web";
 import { collectHeadlines, type Headline } from "./feeds";
+import { collectTrends, trafficLabel, type Trend } from "./trends";
 import { NEWS_H, NEWS_W } from "./frames";
 import { clampPerDay, median, nextPerDay, slotTimes, type RampStats } from "./ramp";
 import { OUTRO_S, buildNewsTimeline, renderNewsShort } from "./render";
@@ -207,6 +208,7 @@ export async function makeNewsShort(
       topic: story.topic,
       category: story.category,
       outlets,
+      ...(story.trend ? { trend: story.trend } : {}),
       sources: story.items.filter((h) => !h.rankOnly).map((h) => ({ outlet: h.outlet, url: h.url, title: h.title })),
       script,
       voice: ctx.voice,
@@ -219,13 +221,13 @@ export async function makeNewsShort(
     .insert(posts)
     .values({ organizationId: org.id, productId: product.id, channel: "youtube", body, source: "ai", angle: "news", topic: `${NEWS_TOPIC_PREFIX}${story.topic}`.slice(0, 300), status: "scheduled", scheduledAt: ctx.when })
     .returning({ id: posts.id });
-  return { ok: true, postId: row!.id, title: script.title, costMicros: cost };
+  return { ok: true, postId: row!.id, title: story.trend ? `${script.title} (Google Trends: “${story.trend.term}”, ${trafficLabel(story.trend.traffic) || "rising"} searches)` : script.title, costMicros: cost };
 }
 
 export type NewsRun = { orgs: number; created: number; skipped: string[]; costMicros: number; ramp: string[] };
 
 /** Recurring job "news.shorts" (hourly). */
-export async function newsShorts(db: Db, now = new Date(), opts: { organizationId?: number; signal?: AbortSignal; headlines?: Headline[]; force?: boolean } = {}): Promise<NewsRun> {
+export async function newsShorts(db: Db, now = new Date(), opts: { organizationId?: number; signal?: AbortSignal; headlines?: Headline[]; trends?: Trend[]; force?: boolean } = {}): Promise<NewsRun> {
   const run: NewsRun = { orgs: 0, created: 0, skipped: [], costMicros: 0, ramp: [] };
   const orgs = await db
     .select()
@@ -237,6 +239,7 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
     return run;
   }
   let headlines: Headline[] | null = opts.headlines ?? null;
+  let trends: Trend[] | null = opts.trends ?? null;
 
   for (const orgRow of orgs) {
     let org = orgRow;
@@ -303,8 +306,11 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
       continue;
     }
     const recentTopics = existing.map((e) => e.topic.slice(NEWS_TOPIC_PREFIX.length)).slice(0, 40);
-    const picked = await pickStories(db, { organizationId: org.id, productId: product.id, headlines, recentTopics, want: slots.length, signal: opts.signal });
+    // What people are searching for right now; empty when Google Trends cannot be reached (then coverage decides).
+    trends ??= await collectTrends({ signal: opts.signal }).catch(() => []);
+    const picked = await pickStories(db, { organizationId: org.id, productId: product.id, headlines, trends, recentTopics, want: slots.length, signal: opts.signal });
     run.costMicros += picked.costMicros;
+    if (picked.note && picked.stories.length) run.skipped.push(`${org.name}: ${picked.note}`);
     if (!picked.stories.length) {
       run.skipped.push(`${org.name}: no suitable story${picked.note ? ` (${picked.note})` : ""}`);
       if (picked.note && /budget|stop|not configured/i.test(picked.note)) continue;

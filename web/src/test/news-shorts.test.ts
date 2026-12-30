@@ -23,7 +23,8 @@ import { collectHeadlines, googleNewsOutlet, type Headline } from "@/server/shor
 import { AI_NOTE, MAX_PER_RUN, newsPostText, newsShorts } from "@/server/shorts";
 import { GROW_AT_VIEWS, NEWS_MAX, NEWS_MIN, NEWS_START, clampPerDay, median, nextPerDay, slotTimes } from "@/server/shorts/ramp";
 import { OUTRO_S, buildNewsArgs, buildNewsTimeline, concatList } from "@/server/shorts/render";
-import { captionChunks, pickStories, timeChunks, wordCount, type NewsScript, type PickedStory } from "@/server/shorts/script";
+import { captionChunks, cleanHeadline, newsTitle, pickStories, timeChunks, wordCount, type NewsScript, type PickedStory } from "@/server/shorts/script";
+import { collectTrends, parseTraffic, parseTrendsFeed, trafficLabel, trendMatches, type Trend } from "@/server/shorts/trends";
 import { isNewsTopic, newsCore } from "@/server/shorts/topic";
 import { cgroupCpus, encodeWav, joinClips, speakable, trimSilence } from "@/server/shorts/tts";
 import { headlineSize } from "@/server/shorts/frames";
@@ -126,6 +127,83 @@ describe("story picking", () => {
     const prompt = (m.runAI.mock.calls[0]![1] as { prompt: string; system: string }).prompt;
     expect(prompt).toContain("Old story");
     expect((m.runAI.mock.calls[0]![1] as { system: string }).system).toMatch(/Never pick/);
+  });
+});
+
+const TRENDS_XML = `<rss><channel><item><title>solar storm</title><ht:approx_traffic>50K+</ht:approx_traffic>
+<ht:news_item><ht:news_item_title>Solar storm brings northern lights to Spain</ht:news_item_title><ht:news_item_url>https://www.reuters.com/a</ht:news_item_url><ht:news_item_source>Reuters</ht:news_item_source></ht:news_item>
+<ht:news_item><ht:news_item_title>Bad link</ht:news_item_title><ht:news_item_url>javascript:x</ht:news_item_url><ht:news_item_source>X</ht:news_item_source></ht:news_item>
+</item><item><title>ben roethlisberger</title><ht:approx_traffic>5000+</ht:approx_traffic></item></channel></rss>`;
+
+describe("Google Trends", () => {
+  it("reads searches, volumes and their articles, and merges the same search across countries", async () => {
+    expect(parseTraffic("5000+")).toBe(5000);
+    expect(parseTraffic("50K+")).toBe(50_000);
+    expect(parseTraffic("2M+")).toBe(2_000_000);
+    expect(parseTraffic("lots")).toBe(0);
+    const one = parseTrendsFeed(TRENDS_XML, "US");
+    expect(one[0]).toMatchObject({ term: "solar storm", traffic: 50_000, geos: ["US"] });
+    expect(one[0]!.news).toEqual([{ title: "Solar storm brings northern lights to Spain", url: "https://www.reuters.com/a", outlet: "Reuters" }]);
+    const all = await collectTrends({ geos: ["US", "GB", "NG"], fetcher: async (url) => (url.endsWith("NG") ? Promise.reject(new Error("down")) : TRENDS_XML) });
+    expect(all[0]).toMatchObject({ id: "T1", term: "solar storm", traffic: 100_000, geos: ["US", "GB"] });
+    expect(all[0]!.news).toHaveLength(1);
+    expect(all[1]).toMatchObject({ id: "T2", term: "ben roethlisberger", traffic: 10_000 });
+    expect(trafficLabel(100_000)).toBe("100K+");
+  });
+
+  it("ties a search to headlines only when its words are really there", () => {
+    expect(trendMatches("solar storm", ["Huge solar storm lights up the sky"])).toBe(true);
+    expect(trendMatches("solar storm", ["Storm Darragh hits the coast"])).toBe(false);
+    expect(trendMatches("ben roethlisberger", ["Ben Roethlisberger advances in Hall of Fame vote"])).toBe(true);
+    expect(trendMatches("chelsea vs arsenal tickets", ["Chelsea beat Arsenal in a London derby"])).toBe(true);
+    expect(trendMatches("", ["anything"])).toBe(false);
+  });
+
+  it("picks only stories tied to a search, adds the search's articles as sources and puts the most searched first", async () => {
+    const trends: Trend[] = [
+      { id: "T1", term: "geneva talks", traffic: 2_000, geos: ["GB"], news: [{ title: "Geneva talks resume after pause", url: "https://apnews.com/g", outlet: "AP News" }] },
+      { id: "T2", term: "solar storm", traffic: 90_000, geos: ["US"], news: [{ title: "Solar storm brings auroras south", url: "https://reuters.com/s", outlet: "Reuters" }] },
+      { id: "T3", term: "taylor swift", traffic: 500_000, geos: ["US"], news: [] },
+    ];
+    const headlines = [head(1, "BBC News", "Solar storm lights up skies"), head(2, "France 24", "Geneva talks restart"), head(3, "NPR", "New battery charges fast")];
+    m.runAI.mockResolvedValueOnce({
+      ok: true,
+      costMicros: 1,
+      data: {
+        stories: [
+          { topic: "Geneva talks", category: "world", trend: "T1", items: [2] },
+          { topic: "Battery", category: "tech", items: [3] },
+          { topic: "Battery again", category: "tech", trend: "T3", items: [3] },
+          { topic: "Solar storm", category: "science", trend: "t2", items: [1] },
+        ],
+      },
+    });
+    const r = await pickStories(db, { organizationId: 1, productId: 1, headlines, trends, recentTopics: [], want: 2 });
+    expect(r.stories.map((x) => x.topic)).toEqual(["Solar storm", "Geneva talks"]);
+    expect(r.stories[0]!.trend).toMatchObject({ term: "solar storm", traffic: 90_000 });
+    expect(r.stories[0]!.outlets).toEqual(["BBC News", "Reuters"]);
+    expect(r.note).toBeUndefined();
+    const call = m.runAI.mock.calls[0]![1] as { prompt: string; system: string };
+    expect(call.prompt).toContain('T2. "solar storm" (90K+ searches in US)');
+    expect(call.system).toMatch(/searching for right now/);
+  });
+});
+
+describe("video titles", () => {
+  const story: PickedStory = {
+    topic: "Solar storm",
+    category: "science",
+    items: [head(1, "BBC News", "LIVE: Solar storm brings northern lights as far south as Spain - BBC News"), head(2, "NPR", "Northern lights dazzle")],
+    outlets: ["BBC News", "NPR"],
+  };
+  it("cleans labels and outlet names from headlines", () => {
+    expect(cleanHeadline("LIVE: Solar storm brings northern lights as far south as Spain - BBC News", "BBC News")).toBe("Solar storm brings northern lights as far south as Spain");
+    expect(cleanHeadline("Watch: Kyiv ballet goes on")).toBe("Kyiv ballet goes on");
+    expect(cleanHeadline("x ".repeat(80)).length).toBeLessThanOrEqual(100);
+  });
+  it("keeps a title that follows a source headline and replaces an invented one with the headline", () => {
+    expect(newsTitle("Solar storm brings northern lights as far south as Spain", story)).toBe("Solar storm brings northern lights as far south as Spain");
+    expect(newsTitle("You won't BELIEVE what happened to the sky", story)).toBe("Solar storm brings northern lights as far south as Spain");
   });
 });
 
@@ -264,7 +342,8 @@ function aiRouter(opts: { failCheckFor?: string } = {}) {
       return { ok: true, costMicros: 7, data: { ...SCRIPT, title: `${topic}: what we know` } };
     }
     if (call.purpose === "news shorts: fact check") {
-      const bad = opts.failCheckFor && call.prompt.includes(`${opts.failCheckFor}: what we know`);
+      // The check sees the story's sources; the failing story is recognised by its headline there.
+      const bad = opts.failCheckFor && call.prompt.includes(opts.failCheckFor);
       return { ok: true, costMicros: 3, data: { unsupported: bad ? ["the date is not in the sources"] : [], copied: false } };
     }
     return { ok: false, reason: "error", message: `unexpected ${call.purpose}`, costMicros: 0 };
@@ -280,8 +359,9 @@ describe("hourly news Shorts job", () => {
   it("makes videos for the slots coming up, as scheduled YouTube posts with sources", async () => {
     const org = await newsOrg({ perDay: 10 });
     aiRouter();
-    const run = await newsShorts(db, JOB_NOW, { organizationId: org.id, headlines: HEADLINES });
-    expect(run.skipped).toEqual([]);
+    const run = await newsShorts(db, JOB_NOW, { organizationId: org.id, headlines: HEADLINES, trends: [] });
+    // Without Google Trends (none given here) the run says it fell back to coverage.
+    expect(run.skipped).toEqual([expect.stringMatching(/Google Trends could not be read/)]);
     expect(run.created).toBe(MAX_PER_RUN);
     const rows = await db.select().from(posts).where(and(eq(posts.organizationId, org.id), like(posts.topic, "news: %")));
     expect(rows).toHaveLength(MAX_PER_RUN);
@@ -289,6 +369,8 @@ describe("hourly news Shorts job", () => {
       expect(r).toMatchObject({ channel: "youtube", status: "scheduled", source: "ai", angle: "news" });
       expect(r.body).toMatch(/\[\[video:\d+\]\]/);
       expect(r.body).toContain("Sources:");
+      // Titled by the news: the script's "...: what we know" title is replaced by a source headline.
+      expect(HEADLINES.map((h) => h.title)).toContain(r.body.split("\n")[0]);
       expect(r.scheduledAt!.getTime()).toBeGreaterThan(JOB_NOW.getTime());
       expect(r.scheduledAt!.getTime()).toBeLessThanOrEqual(JOB_NOW.getTime() + 3 * 3_600_000);
     }
@@ -303,14 +385,14 @@ describe("hourly news Shorts job", () => {
     expect((m.render.mock.calls[0]![2] as { channelName: string }).channelName).toBe("Daily Trends");
 
     // The next run an hour later does not fill the same slots again or repeat the stories.
-    const again = await newsShorts(db, new Date(JOB_NOW.getTime() + 60_000), { organizationId: org.id, headlines: HEADLINES });
+    const again = await newsShorts(db, new Date(JOB_NOW.getTime() + 60_000), { organizationId: org.id, headlines: HEADLINES, trends: [] });
     expect(again.created).toBe(0);
   });
 
   it("tries the next story when one fails its fact check", async () => {
     const org = await newsOrg({ perDay: 10 });
-    aiRouter({ failCheckFor: "Solar storm" });
-    const run = await newsShorts(db, JOB_NOW, { organizationId: org.id, headlines: HEADLINES });
+    aiRouter({ failCheckFor: "Solar storm lights up skies" });
+    const run = await newsShorts(db, JOB_NOW, { organizationId: org.id, headlines: HEADLINES, trends: [] });
     expect(run.created).toBe(MAX_PER_RUN);
     expect(run.skipped.join(" ")).toMatch(/Solar storm.*fact check/);
     const rows = await db.select({ topic: posts.topic }).from(posts).where(eq(posts.organizationId, org.id));
@@ -320,13 +402,13 @@ describe("hourly news Shorts job", () => {
   it("does nothing without a YouTube connection, when switched off, or below autonomy level 4", async () => {
     aiRouter();
     const noYt = await newsOrg({ youtube: false });
-    expect((await newsShorts(db, NOW, { organizationId: noYt.id, headlines: HEADLINES })).skipped.join(" ")).toMatch(/no working YouTube/);
+    expect((await newsShorts(db, NOW, { organizationId: noYt.id, headlines: HEADLINES, trends: [] })).skipped.join(" ")).toMatch(/no working YouTube/);
     const off = await newsOrg();
     await db.update(organizations).set({ newsShorts: { enabled: false } }).where(eq(organizations.id, off.id));
-    expect((await newsShorts(db, NOW, { organizationId: off.id, headlines: HEADLINES })).orgs).toBe(0);
+    expect((await newsShorts(db, NOW, { organizationId: off.id, headlines: HEADLINES, trends: [] })).orgs).toBe(0);
     const low = await newsOrg();
     await db.update(organizations).set({ autonomyLevel: 3 }).where(eq(organizations.id, low.id));
-    expect((await newsShorts(db, NOW, { organizationId: low.id, headlines: HEADLINES })).created).toBe(0);
+    expect((await newsShorts(db, NOW, { organizationId: low.id, headlines: HEADLINES, trends: [] })).created).toBe(0);
     expect(m.render).not.toHaveBeenCalled();
   });
 
@@ -334,7 +416,7 @@ describe("hourly news Shorts job", () => {
     const org = await newsOrg();
     aiRouter();
     const late = new Date("2027-03-10T23:30:00Z");
-    const run = await newsShorts(db, late, { organizationId: org.id, headlines: HEADLINES, force: true });
+    const run = await newsShorts(db, late, { organizationId: org.id, headlines: HEADLINES, trends: [], force: true });
     expect(run.created).toBe(1);
     const [r] = await db.select().from(posts).where(eq(posts.organizationId, org.id));
     expect(r!.scheduledAt!.getTime()).toBe(late.getTime() + 15 * 60_000);
@@ -343,7 +425,7 @@ describe("hourly news Shorts job", () => {
   it("halves the pace after YouTube removed a video", async () => {
     const org = await newsOrg();
     aiRouter();
-    await newsShorts(db, NOW, { organizationId: org.id, headlines: HEADLINES });
+    await newsShorts(db, NOW, { organizationId: org.id, headlines: HEADLINES, trends: [] });
     const [o] = await db.select().from(organizations).where(eq(organizations.id, org.id));
     await db.update(organizations).set({ newsShorts: { ...o!.newsShorts, perDay: 10, checkedAt: new Date(NOW.getTime() - DAY).toISOString() } }).where(eq(organizations.id, org.id));
     await db.insert(posts).values({
@@ -357,7 +439,7 @@ describe("hourly news Shorts job", () => {
       publishedAt: new Date(NOW.getTime() - 2 * DAY),
       lastError: "No longer on the platform: deleted or removed.",
     });
-    const run = await newsShorts(db, new Date(NOW.getTime() + 2 * 3_600_000), { organizationId: org.id, headlines: HEADLINES });
+    const run = await newsShorts(db, new Date(NOW.getTime() + 2 * 3_600_000), { organizationId: org.id, headlines: HEADLINES, trends: [] });
     expect(run.ramp.join(" ")).toMatch(/halved to 5/);
     const [after] = await db.select().from(organizations).where(eq(organizations.id, org.id));
     expect(after!.newsShorts.perDay).toBe(5);
