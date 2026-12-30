@@ -107,7 +107,7 @@ export const CONNECTION_GUIDES: ConnectionGuide[] = [
       { text: "Open Meta for Developers and create an app. Meta now asks you to pick use cases (the old Business / Other app types are gone).", links: [META_APPS] },
       { text: "In App settings > Basic fill in Privacy Policy URL, Terms URL, User data deletion (choose the instructions URL), App icon, Category, Contact email and App domains. Copy the App ID and App secret.", copy: ["home", "privacy", "terms", "deletion", "icon"], links: [{ label: "Basic settings", url: "https://developers.facebook.com/docs/development/create-an-app/app-dashboard/basic-settings" }] },
       { text: "Keep the app in Development mode. Only people with a role on the app can use it, and no App Review is needed to post to your own Page." },
-      { text: "Open the Graph API Explorer, choose your app, add the permissions (add publish_video if you post video), then press Generate Access Token and approve for your Page. Your account needs the Create content task on the Page.", values: [{ label: "Permissions", value: "pages_show_list pages_manage_posts pages_read_engagement pages_read_user_engagement" }], links: [{ label: "Graph API Explorer", url: "https://developers.facebook.com/tools/explorer/" }, { label: "Pages API: posts", url: "https://developers.facebook.com/docs/pages-api/posts" }] },
+      { text: "Open the Graph API Explorer, choose your app, add the permissions (add publish_video if you post video; the engagement ones let Aura read and answer comments), then press Generate Access Token and approve for your Page. Your account needs the Create content task on the Page.", values: [{ label: "Permissions", value: "pages_show_list pages_manage_posts pages_read_engagement pages_read_user_content pages_manage_engagement" }], links: [{ label: "Graph API Explorer", url: "https://developers.facebook.com/tools/explorer/" }, { label: "Pages API: posts", url: "https://developers.facebook.com/docs/pages-api/posts" }] },
       { text: "Paste App ID, App secret and the token into Aura. Fill Page ID only if you manage several Pages." },
     ],
     errors: [
@@ -133,11 +133,11 @@ export const CONNECTION_GUIDES: ConnectionGuide[] = [
       { text: "Switch your Instagram to a Professional account (Business or Creator) in the Instagram app." },
       { text: "Create an app in Meta for Developers and add the use case Manage messaging & content on Instagram (Instagram API with Instagram Login).", links: [META_APPS] },
       { text: "Add your Instagram account as an Instagram tester (App roles), then accept the invite in Instagram.", links: [{ label: "Instagram API with Instagram Login", url: "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login" }] },
-      { text: "Open Instagram > API setup, press Generate token next to your account and approve. Permissions needed:", values: [{ label: "Permissions", value: "instagram_business_basic instagram_business_content_publish" }] },
+      { text: "Open Instagram > API setup, press Generate token next to your account and approve. Permissions needed:", values: [{ label: "Permissions", value: "instagram_business_basic instagram_business_content_publish instagram_business_manage_comments" }] },
       { text: "Paste the token into Aura. Aura renews it every week. Paste these URLs in the app settings if Meta asks.", copy: ["privacy", "terms", "deletion"] },
       {
         text: "If Meta asks for a business portfolio it will not create (\"Limit reached\"), use your Facebook Page instead: link the Instagram account in the Page's settings (Linked accounts > Instagram), generate a Graph API Explorer token for your app with these permissions and tick the Page, then paste the App ID, App secret and token into Aura's way B fields.",
-        values: [{ label: "Permissions", value: "pages_show_list pages_read_engagement instagram_basic instagram_content_publish" }],
+        values: [{ label: "Permissions", value: "pages_show_list pages_read_engagement instagram_basic instagram_content_publish instagram_manage_comments" }],
       },
     ],
     errors: [
@@ -163,7 +163,7 @@ export const CONNECTION_GUIDES: ConnectionGuide[] = [
     steps: [
       { text: "Create an app in Meta for Developers with the use case Access the Threads API.", links: [META_APPS, { label: "Threads use case", url: "https://developers.facebook.com/documentation/development/create-an-app/threads-use-case" }] },
       { text: "In App settings > Basic set the Privacy Policy URL and data deletion (both required).", copy: ["privacy", "terms", "deletion"] },
-      { text: "Add the permissions (threads_manage_insights is for stats).", values: [{ label: "Permissions", value: "threads_basic threads_content_publish threads_manage_insights" }] },
+      { text: "Add the permissions (threads_manage_insights is for stats; the replies ones let Aura read and answer replies).", values: [{ label: "Permissions", value: "threads_basic threads_content_publish threads_manage_insights threads_read_replies threads_manage_replies" }] },
       { text: "Add your Threads account as a Threads tester, then accept the invite in Threads > Settings > Account > Website permissions." },
       { text: "In the app open Threads > Use cases > Customize, generate a user token and paste it into Aura. Aura renews it every week.", links: [{ label: "Threads API docs", url: "https://developers.facebook.com/docs/threads" }] },
     ],
@@ -192,7 +192,7 @@ export const CONNECTION_GUIDES: ConnectionGuide[] = [
       { text: "Publish the consent screen (In production). In Testing status refresh tokens expire after 7 days. Sensitive scopes need OAuth verification with a demo video.", links: [GCP_CONSENT] },
       { text: "Create credentials > OAuth client ID, type Web application. Add this authorized redirect URI (https, exact match, no IP addresses or wildcards).", links: [GCP_CREDS, { label: "Web server apps: redirect rules", url: "https://developers.google.com/youtube/v3/guides/auth/server-side-web-apps" }], values: [{ label: "Redirect URI", value: "https://developers.google.com/oauthplayground" }] },
       { text: "Open the OAuth Playground, press the gear, tick Use your own OAuth credentials and enter the client ID and secret.", links: [PLAYGROUND] },
-      { text: "Authorize these two scopes with the channel owner's account, press Exchange authorization code for tokens and copy the refresh token.", values: [{ label: "Scopes", value: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly" }] },
+      { text: "Authorize these scopes with the channel owner's account (youtube.force-ssl lets Aura answer comments), press Exchange authorization code for tokens and copy the refresh token.", values: [{ label: "Scopes", value: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl" }] },
       { text: "Paste client ID, secret and refresh token into Aura.", },
       { text: "For public uploads, request the YouTube API Services audit.", links: [{ label: "Audit and quota extension form", url: "https://support.google.com/youtube/contact/yt_api_form" }, { label: "Quota and compliance audits", url: "https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits" }] },
     ],

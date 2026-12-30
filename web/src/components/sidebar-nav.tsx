@@ -27,6 +27,7 @@ import {
   Lightbulb,
   Megaphone,
   Menu,
+  MessageCircleReply,
   MessagesSquare,
   Network,
   Package,
@@ -62,6 +63,7 @@ const CORE: NavItem[] = [
   { href: "/products", label: "Products", icon: Package },
   { href: "/content", label: "Content", icon: PenLine },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/comments", label: "Comments", icon: MessageCircleReply },
 ];
 
 // Collapsible groups; the one holding the current page opens automatically.

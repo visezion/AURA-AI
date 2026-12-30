@@ -23,6 +23,7 @@ export const KNOWN_JOB_KINDS = [
   "performance.collect",
   "social.cadence",
   "news.shorts",
+  "social.replies",
   "maintenance",
 ] as const;
 export type KnownJobKind = (typeof KNOWN_JOB_KINDS)[number];
@@ -137,10 +138,10 @@ export const AGENT_ROLES: AgentRole[] = [
   }),
   R({
     id: "community_engagement", name: "Community Engagement Agent", group: "Growth",
-    purpose: "Finds community questions Aura could help answer and prepares suggestions.",
-    agents: ["community"], intelTasks: ["community"],
-    page: { href: "/growth", label: "Growth Lab" }, status: "partial",
-    note: "Finds questions and suggests replies for a person to post. It never replies or joins communities by itself.",
+    purpose: "Answers comments, replies, mentions and reviews on the connected accounts every hour (holding anything sensitive for a person), and finds community questions Aura could help answer.",
+    agents: ["community"], intelTasks: ["community"], jobKinds: ["social.replies"],
+    page: { href: "/comments", label: "Comments" }, status: "active",
+    note: "Replies only on the organization's own accounts, never in other people's communities.",
   }),
   R({
     id: "partnership_outreach", name: "Partnership and Outreach Agent", group: "Growth",

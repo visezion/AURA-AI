@@ -1,6 +1,6 @@
 import { connectorFetch, failResponse, healthFromError, norm } from "./http";
 import { googleAccessToken, titleAndBody } from "./tokens";
-import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PersistSecrets, type PublishInput, type PublishResult, type PublishingConnector } from "./types";
+import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PersistSecrets, type PublishInput, type PublishResult, type PublishingConnector, type SocialComment } from "./types";
 
 /**
  * YouTube Data API v3 (official). Sources: developers.google.com/youtube/v3/docs/videos/insert and
@@ -12,6 +12,13 @@ const API = "https://www.googleapis.com/youtube/v3";
 const UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
 const SERVICE = "YouTube";
 const HINT = "create a new refresh token and reconnect YouTube";
+/** Reading comments works with youtube.readonly; replying needs this scope on the refresh token. */
+export const YT_COMMENT_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
+
+type YtThread = {
+  id: string;
+  snippet?: { videoId?: string; totalReplyCount?: number; topLevelComment?: { id: string; snippet?: { authorDisplayName?: string; authorChannelId?: { value?: string }; textOriginal?: string; textDisplay?: string; publishedAt?: string } } };
+};
 export const YT_TITLE_MAX = 100;
 const SHORTS_MAX_MS = 180_000;
 
@@ -120,6 +127,53 @@ export function createYouTubeConnector(opts: {
       const c = await channel();
       if (c.subscribers == null || Number.isNaN(c.subscribers)) throw new ConnectorError("The channel hides its subscriber count.", false);
       return { followers: c.subscribers, posts: Number.isNaN(c.videos) ? undefined : c.videos, account: `Channel “${c.title}”` };
+    },
+
+    /** commentThreads.list (1 quota unit): the newest top-level comments on all the channel's videos. */
+    async listComments({ since, signal }) {
+      const c = await channel();
+      const res = await connectorFetch(SERVICE, `${API}/commentThreads?part=snippet&allThreadsRelatedToChannelId=${encodeURIComponent(c.id)}&order=time&maxResults=50&textFormat=plainText`, { headers: await auth(), signal });
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const out: SocialComment[] = [];
+      for (const t of ((await res.json()) as { items?: YtThread[] }).items ?? []) {
+        const top = t.snippet?.topLevelComment;
+        const sn = top?.snippet;
+        if (!top || !sn?.publishedAt) continue;
+        const at = new Date(sn.publishedAt);
+        if (at < since) continue;
+        if (sn.authorChannelId?.value === c.id) continue;
+        const videoId = t.snippet?.videoId ?? "";
+        out.push({
+          externalId: top.id,
+          postExternalId: videoId,
+          kind: "comment",
+          author: sn.authorDisplayName ?? "someone",
+          text: sn.textOriginal ?? sn.textDisplay ?? "",
+          createdAt: at,
+          url: videoId ? `https://www.youtube.com/watch?v=${videoId}&lc=${top.id}` : undefined,
+        });
+      }
+      return out;
+    },
+
+    /** comments.insert (50 quota units): a reply under a top-level comment. Needs the youtube.force-ssl scope. */
+    async replyToComment(comment, text, signal) {
+      const res = await connectorFetch(SERVICE, `${API}/comments?part=snippet`, {
+        method: "POST",
+        headers: { ...(await auth()), "Content-Type": "application/json" },
+        body: JSON.stringify({ snippet: { parentId: comment.externalId, textOriginal: text } }),
+        signal,
+        sends: true,
+      });
+      if (res.status === 403) {
+        const body = await res.text().catch(() => "");
+        if (/insufficient|scope|permission/i.test(body)) throw new ConnectorError(`YouTube refused the reply: the connection lacks permission to manage comments. Create a new refresh token with the scope ${YT_COMMENT_SCOPE} and reconnect YouTube.`, false);
+        throw new ConnectorError(`YouTube refused the reply (${body.slice(0, 200) || "forbidden"}).`, false);
+      }
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const j = (await res.json()) as { id?: string };
+      if (!j.id) throw new ConnectorError("YouTube accepted the reply but returned no id.", false, true);
+      return { externalId: j.id, url: comment.postExternalId ? `https://www.youtube.com/watch?v=${comment.postExternalId}&lc=${j.id}` : undefined };
     },
 
     async findByIdempotency(text: string): Promise<PublishResult | null> {

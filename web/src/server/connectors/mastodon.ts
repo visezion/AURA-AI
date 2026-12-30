@@ -1,5 +1,5 @@
 import { mediaFailureNote, toBlob } from "./http";
-import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector } from "./types";
+import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector, type SocialComment } from "./types";
 
 const TIMEOUT_MS = 15_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
@@ -36,8 +36,13 @@ function htmlToPlain(html: string): string {
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 
+type MastoNotification = { id: string; type: string; created_at: string; account?: { id: string; acct?: string; display_name?: string }; status?: Status };
 type Status = {
   id: string;
+  created_at?: string;
+  in_reply_to_id?: string | null;
+  visibility?: string;
+  account?: { id: string; acct?: string };
   url?: string | null;
   uri?: string;
   content?: string;
@@ -181,6 +186,45 @@ export function createMastodonConnector(opts: {
       const me = (await res.json()) as { username?: string; followers_count?: number; following_count?: number; statuses_count?: number };
       if (typeof me.followers_count !== "number") throw new ConnectorError("Mastodon did not report a follower count.", true);
       return { followers: me.followers_count, following: me.following_count, posts: me.statuses_count, account: `@${me.username ?? "unknown"}@${host}` };
+    },
+
+    /** GET /api/v1/notifications?types[]=mention: replies to the account and mentions of it (public or unlisted only). */
+    async listComments({ since, signal }) {
+      const res = await call("/api/v1/notifications?types[]=mention&limit=40", { signal });
+      if (!res.ok) await fail(res);
+      const out: SocialComment[] = [];
+      for (const n of (await res.json()) as MastoNotification[]) {
+        const st = n.status;
+        if (n.type !== "mention" || !st || (st.visibility !== "public" && st.visibility !== "unlisted")) continue;
+        const at = new Date(st.created_at ?? n.created_at);
+        if (Number.isNaN(at.getTime()) || at < since) continue;
+        const acct = n.account?.acct ?? st.account?.acct ?? "";
+        out.push({
+          externalId: st.id,
+          postExternalId: st.in_reply_to_id ?? "",
+          kind: st.in_reply_to_id ? "reply" : "mention",
+          author: acct ? `@${acct}` : "someone",
+          text: htmlToPlain(st.content ?? ""),
+          createdAt: at,
+          url: st.url ?? st.uri,
+          meta: { acct, visibility: st.visibility },
+        });
+      }
+      return out;
+    },
+
+    /** POST /api/v1/statuses with in_reply_to_id; the reply starts with the person's handle, as Mastodon expects. */
+    async replyToComment(comment, text, signal) {
+      const acct = comment.meta?.acct;
+      const status = acct && !text.includes(`@${acct}`) ? `@${acct} ${text}` : text;
+      const res = await call(
+        "/api/v1/statuses",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, in_reply_to_id: comment.externalId, visibility: comment.meta?.visibility === "unlisted" ? "unlisted" : "public" }), signal },
+        true,
+      );
+      if (!res.ok) await fail(res);
+      const s = (await res.json()) as Status;
+      return { externalId: s.id, url: s.url ?? s.uri ?? undefined };
     },
 
     async findByIdempotency(text: string): Promise<PublishResult | null> {

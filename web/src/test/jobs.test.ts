@@ -132,12 +132,12 @@ describe("queue", () => {
     await scheduleRecurring(db, now + 5_000);
     const rows = await db.select().from(jobs);
     const kinds = rows.map((r) => r.kind).sort();
-    expect(kinds).toEqual(["growth.autopilot", "maintenance", "news.shorts", "orchestrator.tick", "outreach.send", "performance.collect", "publish.due", "sales.followups", "social.cadence"]);
+    expect(kinds).toEqual(["growth.autopilot", "maintenance", "news.shorts", "orchestrator.tick", "outreach.send", "performance.collect", "publish.due", "sales.followups", "social.cadence", "social.replies"]);
     // The news Shorts job gets a longer timeout than the default five minutes.
     expect(rows.find((r) => r.kind === "news.shorts")!.timeoutSeconds).toBe(1800);
     await scheduleRecurring(db, now + 61_000); // next minute bucket: only publish.due is new
     expect((await db.select().from(jobs)).filter((r) => r.kind === "publish.due")).toHaveLength(2);
-    expect(await db.select().from(jobs)).toHaveLength(10);
+    expect(await db.select().from(jobs)).toHaveLength(11);
   });
 });
 

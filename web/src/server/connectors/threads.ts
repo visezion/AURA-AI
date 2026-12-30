@@ -1,6 +1,6 @@
 import { connectorFetch, failResponse, healthFromError, linkRanges, mediaFailureNote, norm } from "./http";
 import { metaLongLivedToken, sleep } from "./tokens";
-import { ConnectorError, mediaKind, type HealthResult, type PersistSecrets, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector } from "./types";
+import { ConnectorError, mediaKind, type HealthResult, type PersistSecrets, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector, type SocialComment } from "./types";
 
 /**
  * Threads API (official). Sources: developers.facebook.com/docs/threads/posts (create a container, then
@@ -14,6 +14,9 @@ export const THREADS_MAX = 500;
 const POLLS = 30;
 
 type ThreadsPost = { id: string; text?: string; permalink?: string };
+type ThreadsReply = { id: string; text?: string; username?: string; timestamp?: string; permalink?: string; hide_status?: string };
+/** Permissions the Threads token needs to read and answer replies (besides publishing). */
+export const THREADS_REPLY_PERMISSIONS = ["threads_read_replies", "threads_manage_replies"];
 
 /** Threads counts 500 characters and links a single topic tag; extra hashtags are left as plain words. */
 export function threadsText(text: string): string {
@@ -24,6 +27,7 @@ export function threadsText(text: string): string {
 export function createThreadsConnector(opts: { accessToken: string; refreshedAt?: string; persist?: PersistSecrets; sleepMs?: number }): PublishingConnector {
   const token = metaLongLivedToken(SERVICE, (t) => `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(t)}`, opts);
   const pause = opts.sleepMs ?? 3000;
+  let me = "";
 
   async function get(path: string, signal?: AbortSignal): Promise<Response> {
     return connectorFetch(SERVICE, `${API}/${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(await token())}`, { signal });
@@ -142,6 +146,39 @@ export function createThreadsConnector(opts: { accessToken: string; refreshedAt?
       const followers = d?.total_value?.value;
       if (typeof followers !== "number") throw new ConnectorError("Threads did not report a follower count (add the threads_manage_insights permission).", true);
       return { followers };
+    },
+
+    /** GET /{media-id}/replies (threads_read_replies): direct replies to the account's recent posts. */
+    async listComments({ posts, since, signal }) {
+      if (!me) {
+        const r = await get("me?fields=id,username", signal);
+        if (!r.ok) await failResponse(SERVICE, r, HINT);
+        me = ((await r.json()) as { username?: string }).username ?? "";
+      }
+      const out: SocialComment[] = [];
+      for (const postId of posts.slice(0, 30)) {
+        signal?.throwIfAborted();
+        const res = await get(`${encodeURIComponent(postId)}/replies?fields=id,text,username,timestamp,permalink,hide_status&reverse=true`, signal);
+        if (res.status === 404) continue;
+        if (!res.ok) await failResponse(SERVICE, res, HINT);
+        for (const r of ((await res.json()) as { data?: ThreadsReply[] }).data ?? []) {
+          if (!r.timestamp || !r.text?.trim() || r.username === me || (r.hide_status && r.hide_status !== "NOT_HUSHED")) continue;
+          const at = new Date(r.timestamp);
+          if (at < since) continue;
+          out.push({ externalId: r.id, postExternalId: postId, kind: "reply", author: r.username ? `@${r.username}` : "someone", text: r.text, createdAt: at, url: r.permalink });
+        }
+      }
+      return out.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    },
+
+    /** A text post with reply_to_id, then threads_publish (threads_manage_replies). */
+    async replyToComment(comment, text, signal) {
+      const id = await container({ media_type: "TEXT", text: threadsText(text), reply_to_id: comment.externalId }, signal);
+      const res = await post("me/threads_publish", { creation_id: id }, true, signal);
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const replyId = ((await res.json()) as { id?: string }).id;
+      if (!replyId) throw new ConnectorError("Threads accepted the reply but returned no id.", false, true);
+      return { externalId: replyId };
     },
 
     async findByIdempotency(text: string): Promise<PublishResult | null> {

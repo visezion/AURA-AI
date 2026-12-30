@@ -68,7 +68,7 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
     title: "Facebook Page",
     steps: [
       "At developers.facebook.com create an app and pick the use case “Manage everything on your Page”. In App settings › Basic fill in the Privacy Policy URL, Terms URL, User data deletion URL, app icon and contact email (Settings › Connections lists Aura's URLs). You are the app's admin, so posting to your own Page needs no App Review while the app stays in Development mode.",
-      "Open Tools › Graph API Explorer, pick your app, add the permissions pages_show_list, pages_manage_posts, pages_read_engagement and pages_read_user_engagement (plus publish_video for videos), press Generate Access Token and tick your Page.",
+      "Open Tools › Graph API Explorer, pick your app, add the permissions pages_show_list, pages_manage_posts, pages_read_engagement, pages_read_user_content and pages_manage_engagement (plus publish_video for videos; the last two let AURA read and answer comments), press Generate Access Token and tick your Page.",
       "Paste the App ID, App secret and that (short-lived) token below. AURA exchanges it for a Page token that does not expire and forgets the rest.",
     ],
     fields: [
@@ -203,8 +203,8 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
     title: "Instagram",
     steps: [
       "Instagram must be a Professional account (Business or Creator): in the Instagram app open Settings › Account type and tools.",
-      "Either way A, Instagram Login: at developers.facebook.com add the use case “Manage messaging & content on Instagram”, add your account as an Instagram tester, press “Generate token” in Instagram › API setup (instagram_business_basic, instagram_business_content_publish) and paste only the Instagram access token. AURA renews it every week.",
-      "Or way B, through your Facebook Page (when Meta will not create the business portfolio way A needs): link the Instagram account to your Facebook Page (Page settings › Linked accounts › Instagram). In Graph API Explorer generate a token for your app with pages_show_list, pages_read_engagement, instagram_basic and instagram_content_publish, tick the Page, and paste the App ID, App secret and that token. AURA keeps only the Page's token, which does not expire.",
+      "Either way A, Instagram Login: at developers.facebook.com add the use case “Manage messaging & content on Instagram”, add your account as an Instagram tester, press “Generate token” in Instagram › API setup (instagram_business_basic, instagram_business_content_publish, instagram_business_manage_comments) and paste only the Instagram access token. AURA renews it every week.",
+      "Or way B, through your Facebook Page (when Meta will not create the business portfolio way A needs): link the Instagram account to your Facebook Page (Page settings › Linked accounts › Instagram). In Graph API Explorer generate a token for your app with pages_show_list, pages_read_engagement, instagram_basic, instagram_content_publish and instagram_manage_comments, tick the Page, and paste the App ID, App secret and that token. AURA keeps only the Page's token, which does not expire.",
       "AURA posts its videos as Reels straight from its own storage. Pictures need AURA to have a public https address (AURA_PUBLIC_URL); until then Instagram gets videos only.",
     ],
     fields: [
@@ -220,7 +220,7 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
     channel: "threads",
     title: "Threads",
     steps: [
-      "At developers.facebook.com create an app with the use case “Access the Threads API”, add the permissions threads_basic, threads_content_publish and threads_manage_insights, and add your Threads account as a Threads tester (accept the invite in Threads › Settings › Account › Website permissions).",
+      "At developers.facebook.com create an app with the use case “Access the Threads API”, add the permissions threads_basic, threads_content_publish, threads_manage_insights, threads_read_replies and threads_manage_replies, and add your Threads account as a Threads tester (accept the invite in Threads › Settings › Account › Website permissions).",
       "In the app's Threads › Use cases › Customize page, generate a user token for your account and paste it below. AURA renews it every week.",
       "Text posts work at once. Pictures and videos need AURA to have a public https address (AURA_PUBLIC_URL); until then posts go out as text.",
     ],
@@ -232,7 +232,7 @@ export const CONNECTOR_SPECS: Partial<Record<ConnectorKind, ConnectorSpec>> = {
     title: "YouTube (Shorts)",
     steps: [
       "In Google Cloud Console create a project, enable “YouTube Data API v3”, configure the OAuth consent screen (add yourself as a test user) and create an OAuth client of type “Web application” with the redirect URI https://developers.google.com/oauthplayground",
-      "Open developers.google.com/oauthplayground, press the gear icon, tick “Use your own OAuth credentials” and enter the client ID and secret. Authorize the scopes https://www.googleapis.com/auth/youtube.upload and https://www.googleapis.com/auth/youtube.readonly with the Google account that owns the channel, then press “Exchange authorization code for tokens” and copy the refresh token.",
+      "Open developers.google.com/oauthplayground, press the gear icon, tick “Use your own OAuth credentials” and enter the client ID and secret. Authorize the scopes https://www.googleapis.com/auth/youtube.upload, https://www.googleapis.com/auth/youtube.readonly and https://www.googleapis.com/auth/youtube.force-ssl (to answer comments) with the Google account that owns the channel, then press “Exchange authorization code for tokens” and copy the refresh token.",
       "Paste the client ID, client secret and refresh token below. AURA uploads its vertical ad videos as Shorts. Google keeps uploads from unverified API projects private until the project passes YouTube's API audit (request it in the YouTube API Services audit form); AURA reports it on each post when that happens.",
       "Publish the OAuth consent screen (“In production”) so the refresh token does not expire after 7 days.",
     ],

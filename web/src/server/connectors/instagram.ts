@@ -1,6 +1,6 @@
 import { connectorFetch, failResponse, healthFromError, norm } from "./http";
 import { metaLongLivedToken, sleep } from "./tokens";
-import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PersistSecrets, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector } from "./types";
+import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PersistSecrets, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector, type SocialComment } from "./types";
 
 /**
  * Instagram API with Instagram Login (official; professional accounts). Sources: developers.facebook.com/docs/
@@ -22,6 +22,7 @@ export const IG_CAPTION_MAX = 2200;
 const STATUS_POLLS = 40;
 const POLL_MS = 3000;
 
+type IgComment = { id: string; text?: string; username?: string; timestamp?: string; from?: { id?: string; username?: string } };
 type IgMedia = { id: string; caption?: string; permalink?: string; like_count?: number; comments_count?: number };
 
 /** Instagram allows 30 hashtags and 2,200 characters per caption. */
@@ -192,6 +193,35 @@ export function createInstagramConnector(opts: {
       const j = await me();
       if (typeof j.followers_count !== "number") throw new ConnectorError("Instagram did not report a follower count.", true);
       return { followers: j.followers_count, following: j.follows_count, posts: j.media_count, account: `@${j.username ?? userId}` };
+    },
+
+    /** GET /{media-id}/comments (instagram_manage_comments): comments on the account's recent posts. */
+    async listComments({ posts, since, signal }) {
+      const mine = (await me()).username ?? "";
+      const out: SocialComment[] = [];
+      for (const mediaId of posts.slice(0, 30)) {
+        signal?.throwIfAborted();
+        const res = await call(`${encodeURIComponent(mediaId)}/comments?fields=id,text,username,timestamp&limit=50`, { signal });
+        if (res.status === 404) continue;
+        if (!res.ok) await failResponse(SERVICE, res, hint);
+        for (const c of ((await res.json()) as { data?: IgComment[] }).data ?? []) {
+          const who = c.username ?? c.from?.username ?? "";
+          if (!c.timestamp || !c.text?.trim() || (mine && who === mine)) continue;
+          const at = new Date(c.timestamp);
+          if (at < since) continue;
+          out.push({ externalId: c.id, postExternalId: mediaId, kind: "comment", author: who ? `@${who}` : "someone", text: c.text, createdAt: at });
+        }
+      }
+      return out.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    },
+
+    /** POST /{comment-id}/replies (instagram_manage_comments). */
+    async replyToComment(comment, text, signal) {
+      const res = await call(`${encodeURIComponent(comment.externalId)}/replies`, { form: { message: text }, sends: true, signal });
+      if (!res.ok) await failResponse(SERVICE, res, hint);
+      const id = ((await res.json()) as { id?: string }).id;
+      if (!id) throw new ConnectorError("Instagram accepted the reply but returned no id.", false, true);
+      return { externalId: id };
     },
 
     async findByIdempotency(text: string): Promise<PublishResult | null> {

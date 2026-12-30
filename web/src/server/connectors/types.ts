@@ -64,7 +64,33 @@ export interface PublishingConnector {
   findByIdempotency?(text: string): Promise<PublishResult | null>;
   /** Follower counts of the connected account, as the platform reports them. Absent where the platform does not offer them for free. */
   getAudience?(): Promise<AudienceStats>;
+  /**
+   * New comments, replies, mentions or reviews from other people on the account's posts (never the account's own),
+   * newest first. `posts` are the platform ids of the account's recent posts, for platforms that are read per post.
+   */
+  listComments?(opts: { posts: string[]; since: Date; signal?: AbortSignal }): Promise<SocialComment[]>;
+  /** Posts a public reply to one comment (or review) as the account. */
+  replyToComment?(comment: Pick<SocialComment, "externalId" | "postExternalId" | "meta">, text: string, signal?: AbortSignal): Promise<{ externalId: string; url?: string }>;
 }
+
+/** Someone else's comment, reply, mention or review on the connected account. */
+export type SocialComment = {
+  externalId: string;
+  /** The account's post (video, thread, review page) it belongs to; "" when it is not on one of its posts. */
+  postExternalId: string;
+  kind: "comment" | "reply" | "mention" | "review";
+  author: string;
+  text: string;
+  createdAt: Date;
+  url?: string;
+  /** Review stars (1 to 5). */
+  rating?: number;
+  /** Platform details the reply needs (Bluesky: cid and thread root). */
+  meta?: Record<string, string>;
+};
+
+/** Longest reply AURA posts on each platform (characters); the strictest limit wins where one is unclear. */
+export const REPLY_MAX: Record<string, number> = { bluesky: 290, threads: 480, mastodon: 480, youtube: 1000, facebook: 1000, instagram: 900, google_business: 1000 };
 
 export type AudienceStats = { followers: number; following?: number; posts?: number; account?: string };
 

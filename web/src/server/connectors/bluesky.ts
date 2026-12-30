@@ -1,5 +1,5 @@
 import { connectorFetch, failResponse, healthFromError, linkRanges, mediaFailureNote, norm, safeBaseUrl } from "./http";
-import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishMedia, type PublishInput, type PublishResult, type PublishingConnector } from "./types";
+import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishMedia, type PublishInput, type PublishResult, type PublishingConnector, type SocialComment } from "./types";
 
 const PUBLIC_API = "https://public.api.bsky.app";
 const SERVICE = "Bluesky";
@@ -8,6 +8,15 @@ export const BSKY_MAX_IMAGE_BYTES = 1_000_000;
 const HINT = "create a new app password and reconnect Bluesky";
 
 type Session = { accessJwt: string; did: string; handle: string };
+type StrongRef = { uri: string; cid: string };
+type Notification = {
+  uri: string;
+  cid: string;
+  reason: string;
+  indexedAt: string;
+  author: { did: string; handle: string; displayName?: string };
+  record?: { text?: string; createdAt?: string; reply?: { root?: StrongRef; parent?: StrongRef } };
+};
 type PostView = { uri: string; likeCount?: number; repostCount?: number; replyCount?: number; quoteCount?: number; record?: { text?: string } };
 
 /** at://did/app.bsky.feed.post/rkey → https://bsky.app/profile/did/post/rkey */
@@ -123,6 +132,54 @@ export function createBlueskyConnector(opts: { service: string; handle: string; 
       const p = (await res.json()) as { handle?: string; followersCount?: number; followsCount?: number; postsCount?: number };
       if (typeof p.followersCount !== "number") throw new ConnectorError("Bluesky did not report a follower count.", true);
       return { followers: p.followersCount, following: p.followsCount, posts: p.postsCount, account: `@${p.handle ?? handle}` };
+    },
+
+    /** app.bsky.notification.listNotifications: replies to the account's posts and mentions of it. */
+    async listComments({ since, signal }) {
+      const s = await login();
+      const res = await connectorFetch(SERVICE, new URL("/xrpc/app.bsky.notification.listNotifications?limit=50", base).toString(), { headers: { Authorization: `Bearer ${s.accessJwt}` }, signal });
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const out: SocialComment[] = [];
+      for (const n of ((await res.json()) as { notifications?: Notification[] }).notifications ?? []) {
+        if ((n.reason !== "reply" && n.reason !== "mention") || n.author.did === s.did || !n.record?.text?.trim()) continue;
+        const at = new Date(n.record.createdAt ?? n.indexedAt);
+        if (Number.isNaN(at.getTime()) || at < since) continue;
+        const root = n.record.reply?.root ?? { uri: n.uri, cid: n.cid };
+        out.push({
+          externalId: n.uri,
+          postExternalId: n.reason === "reply" ? (n.record.reply?.parent?.uri ?? root.uri) : "",
+          kind: n.reason === "reply" ? "reply" : "mention",
+          author: `@${n.author.handle}`,
+          text: n.record.text,
+          createdAt: at,
+          url: bskyWebUrl(n.uri, n.author.handle),
+          meta: { cid: n.cid, rootUri: root.uri, rootCid: root.cid },
+        });
+      }
+      return out;
+    },
+
+    /** A post whose reply points at the comment (parent) and its thread's first post (root). */
+    async replyToComment(comment, text, signal) {
+      const s = await login();
+      const cid = comment.meta?.cid;
+      if (!cid) throw new ConnectorError("Bluesky needs the post's cid to reply.", false);
+      const parent = { uri: comment.externalId, cid };
+      const root = comment.meta?.rootUri && comment.meta.rootCid ? { uri: comment.meta.rootUri, cid: comment.meta.rootCid } : parent;
+      const facets = linkRanges(text).map((r) => ({ index: { byteStart: r.byteStart, byteEnd: r.byteEnd }, features: [{ $type: "app.bsky.richtext.facet#link", uri: r.uri }] }));
+      const record: Record<string, unknown> = { $type: "app.bsky.feed.post", text, createdAt: new Date().toISOString(), langs: ["en"], reply: { root, parent } };
+      if (facets.length) record.facets = facets;
+      const res = await connectorFetch(SERVICE, new URL("/xrpc/com.atproto.repo.createRecord", base).toString(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.accessJwt}` },
+        body: JSON.stringify({ repo: s.did, collection: "app.bsky.feed.post", record }),
+        signal,
+        sends: true,
+      });
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const j = (await res.json()) as { uri?: string };
+      if (!j.uri) throw new ConnectorError("Bluesky accepted the reply but returned no id.", false, true);
+      return { externalId: j.uri, url: bskyWebUrl(j.uri, s.handle) };
     },
 
     async findByIdempotency(text: string): Promise<PublishResult | null> {

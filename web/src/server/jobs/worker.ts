@@ -41,6 +41,7 @@ const RECURRING: { kind: string; everySeconds: number; priority?: number; timeou
   // Narrated news Shorts: each video needs a minute or two of CPU (voice, frames, encoding); the first run also
   // downloads the voice model.
   { kind: "news.shorts", everySeconds: 3600, timeoutSeconds: 1800 },
+  { kind: "social.replies", everySeconds: 3600, timeoutSeconds: 900 },
 ];
 
 export async function scheduleRecurring(db: Db, now = Date.now()): Promise<void> {

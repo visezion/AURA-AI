@@ -143,8 +143,20 @@ export const organizations = pgTable("organizations", {
   branding: jsonb("branding").$type<BrandingSettings>().notNull().default({}),
   /** Narrated trending-news Shorts (Settings › News Shorts): on/off, today's daily target and the ramp's last change. */
   newsShorts: jsonb("news_shorts").$type<NewsShortsSettings>().notNull().default({}),
+  /** Automatic replies to comments, replies, mentions and reviews on the connected social accounts. */
+  socialReplies: jsonb("social_replies").$type<SocialRepliesSettings>().notNull().default({}),
   createdAt: created(),
 });
+
+export type SocialRepliesSettings = {
+  /** Off only when the owner switches it off (absent = on; publishing still passes the social_publishing policy). */
+  enabled?: boolean;
+  /** Replies per account per day (default 25). */
+  perDay?: number;
+  /** When the comments were last read, and problems from that run (shown in Comments). */
+  checkedAt?: string;
+  notes?: string[];
+};
 
 export type NewsShortsSettings = {
   enabled?: boolean;
@@ -1714,6 +1726,52 @@ export const socialAudience = pgTable(
   (t) => [uniqueIndex("social_audience_connector_day_uq").on(t.connectorId, t.day), index("social_audience_org_idx").on(t.organizationId, t.day)],
 );
 export type SocialAudience = typeof socialAudience.$inferSelect;
+
+export const COMMENT_STATUSES = ["new", "replied", "skipped", "held", "failed"] as const;
+export type CommentStatus = (typeof COMMENT_STATUSES)[number];
+
+/** Other people's comments, replies, mentions and reviews on the connected accounts, and what AURA did with each. */
+export const socialComments = pgTable(
+  "social_comments",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: integer("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    connectorId: integer("connector_id")
+      .notNull()
+      .references(() => connectors.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<Channel>().notNull(),
+    /** Product whose facts answer it (from the post, else the account's product); null when unknown. */
+    productId: integer("product_id"),
+    /** AURA's post it is on, when AURA made the post. */
+    postId: integer("post_id"),
+    externalId: text("external_id").notNull(),
+    postExternalId: text("post_external_id").notNull().default(""),
+    kind: text("kind").$type<"comment" | "reply" | "mention" | "review">().notNull(),
+    author: text("author").notNull().default(""),
+    body: text("body").notNull().default(""),
+    rating: integer("rating"),
+    url: text("url"),
+    meta: jsonb("meta").$type<Record<string, string>>().notNull().default({}),
+    commentedAt: ts("commented_at").notNull(),
+    status: text("status").$type<CommentStatus>().notNull().default("new"),
+    /** Why it was skipped or held, or the error. */
+    reason: text("reason").notNull().default(""),
+    /** The reply AURA sent, or the draft waiting for a person. */
+    reply: text("reply").notNull().default(""),
+    replyExternalId: text("reply_external_id"),
+    replyUrl: text("reply_url"),
+    repliedAt: ts("replied_at"),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: created(),
+  },
+  (t) => [
+    uniqueIndex("social_comments_connector_ext_uq").on(t.connectorId, t.externalId),
+    index("social_comments_org_status_idx").on(t.organizationId, t.status, t.commentedAt),
+  ],
+);
+export type SocialComment = typeof socialComments.$inferSelect;
 
 export type Organization = typeof organizations.$inferSelect;
 export type User = typeof users.$inferSelect;

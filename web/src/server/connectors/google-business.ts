@@ -1,6 +1,6 @@
 import { connectorFetch, failResponse, healthFromError, linkRanges, mediaFailureNote, norm, stripLinks } from "./http";
 import { googleAccessToken } from "./tokens";
-import { ConnectorError, mediaKind, type HealthResult, type PersistSecrets, type PublishInput, type PublishResult, type PublishingConnector } from "./types";
+import { ConnectorError, mediaKind, type HealthResult, type PersistSecrets, type PublishInput, type PublishResult, type PublishingConnector, type SocialComment } from "./types";
 
 /**
  * Google Business Profile (official). Sources: developers.google.com/my-business/reference/rest/v4/
@@ -13,6 +13,11 @@ const INFO = "https://mybusinessbusinessinformation.googleapis.com/v1";
 const SERVICE = "Google Business Profile";
 const HINT = "create a new refresh token and reconnect Google Business Profile";
 export const GBP_SUMMARY_MAX = 1500;
+
+type Review = { name: string; reviewId?: string; reviewer?: { displayName?: string; isAnonymous?: boolean }; starRating?: string; comment?: string; createTime?: string; updateTime?: string; reviewReply?: { comment?: string } };
+const STARS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+/** Google adds "(Translated by Google)" with the original below; keep the reviewer's own words. */
+export const reviewText = (c: string) => c.split(/\n\n\(Original\)\n/)[1]?.trim() || c.replace(/^\(Translated by Google\)\s*/, "").trim();
 
 type LocalPost = { name: string; summary?: string; searchUrl?: string; state?: string };
 
@@ -98,6 +103,41 @@ export function createGoogleBusinessConnector(opts: {
       if (!res.ok) await failResponse(SERVICE, res, HINT);
       const p = (await res.json()) as LocalPost;
       return { exists: p.state !== "REJECTED", url: p.searchUrl };
+    },
+
+    /** accounts.locations.reviews.list: the newest reviews that have no reply from the business yet. */
+    async listComments({ since, signal }) {
+      const res = await connectorFetch(SERVICE, `${POSTS}/accounts/${encodeURIComponent(account)}/locations/${encodeURIComponent(location)}/reviews?pageSize=50&orderBy=updateTime%20desc`, { headers: await headers(), signal });
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const out: SocialComment[] = [];
+      for (const r of ((await res.json()) as { reviews?: Review[] }).reviews ?? []) {
+        if (r.reviewReply?.comment || !r.name) continue;
+        const at = new Date(r.updateTime ?? r.createTime ?? "");
+        if (Number.isNaN(at.getTime()) || at < since) continue;
+        out.push({
+          externalId: r.name,
+          postExternalId: "",
+          kind: "review",
+          author: r.reviewer?.isAnonymous ? "A Google user" : (r.reviewer?.displayName ?? "A Google user"),
+          text: r.comment ? reviewText(r.comment) : "",
+          rating: r.starRating ? STARS[r.starRating] : undefined,
+          createdAt: at,
+        });
+      }
+      return out;
+    },
+
+    /** accounts.locations.reviews.updateReply: the business's public reply under the review. */
+    async replyToComment(comment, text, signal) {
+      const res = await connectorFetch(SERVICE, `${POSTS}/${comment.externalId.split("/").map(encodeURIComponent).join("/")}/reply`, {
+        method: "PUT",
+        headers: await headers(true),
+        body: JSON.stringify({ comment: text.slice(0, 4000) }),
+        signal,
+        sends: true,
+      });
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      return { externalId: `${comment.externalId}/reply` };
     },
 
     async findByIdempotency(text: string): Promise<PublishResult | null> {

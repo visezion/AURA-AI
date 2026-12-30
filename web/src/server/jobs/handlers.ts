@@ -6,6 +6,7 @@ import { collectMetrics } from "../agents/performance";
 import { collectAudience } from "../social/audience";
 import { socialCadence } from "../social/cadence";
 import { newsShorts } from "../shorts";
+import { socialReplies } from "../social/replies";
 import { syndicateBacklog } from "../publishing/syndicate";
 import { executeAction, publishDue } from "../agents/publishing";
 import { runFollowUps } from "../agents/sales";
@@ -40,6 +41,7 @@ const ImportPayload = z.object({
 });
 const TeachPayload = z.object({ sourceId: z.number().int().positive() });
 const NewsPayload = z.object({ organizationId: z.number().int().positive().optional(), force: z.boolean().optional() });
+const RepliesPayload = z.object({ organizationId: z.number().int().positive().optional() });
 const AgentPayload = z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), agent: z.enum(AGENTS) });
 
 export const handlers: Record<string, JobHandler> = {
@@ -54,6 +56,7 @@ export const handlers: Record<string, JobHandler> = {
     const p = parse(NewsPayload, job.payload, job.kind);
     return newsShorts(db, new Date(), { signal, organizationId: p.organizationId, force: p.force });
   },
+  "social.replies": ({ db, job, signal }) => socialReplies(db, new Date(), { signal, organizationId: parse(RepliesPayload, job.payload, job.kind).organizationId }),
   "performance.collect": async ({ db }) => ({ ...(await collectMetrics(db)), audience: await collectAudience(db) }),
   maintenance: ({ db }) => maintenance(db),
   "growth.autopilot": ({ db }) => growthAutopilot(db),
@@ -89,4 +92,4 @@ export const JOB_CANCEL_HOOKS: NonNullable<WorkerOptions["onCancelled"]> = {
 };
 
 /** Maximum simultaneous jobs per kind. */
-export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1, "teach.extract": 1, "news.shorts": 1 };
+export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1, "teach.extract": 1, "news.shorts": 1, "social.replies": 1 };

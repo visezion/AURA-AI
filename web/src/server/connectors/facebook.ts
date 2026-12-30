@@ -1,10 +1,14 @@
 import { connectorFetch, failResponse, healthFromError, linkRanges, mediaFailureNote, norm, toBlob } from "./http";
-import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector } from "./types";
+import { ConnectorError, mediaKind, readWholeMedia, type HealthResult, type PublishInput, type PublishMedia, type PublishResult, type PublishingConnector, type SocialComment } from "./types";
 
 export const GRAPH = "https://graph.facebook.com/v27.0";
 export const GRAPH_VIDEO = "https://graph-video.facebook.com/v27.0";
 const SERVICE = "Facebook";
 const HINT = "generate a new token in Graph API Explorer and reconnect Facebook";
+/** Permissions the Page token needs to read and answer comments (besides publishing). */
+export const FB_COMMENT_PERMISSIONS = ["pages_read_engagement", "pages_read_user_content", "pages_manage_engagement"];
+
+type GraphComment = { id: string; from?: { id?: string; name?: string }; message?: string; created_time?: string; permalink_url?: string };
 
 type GraphPost = {
   id: string;
@@ -145,6 +149,40 @@ export function createFacebookConnector(opts: { pageId: string; pageToken: strin
       const followers = p.followers_count ?? p.fan_count;
       if (typeof followers !== "number") throw new ConnectorError("Facebook did not report a follower count for the Page.", true);
       return { followers, account: `Page “${p.name ?? opts.pageId}”` };
+    },
+
+    /** GET /{post-id}/comments (pages_read_engagement, pages_read_user_content): top-level comments on the Page's recent posts. */
+    async listComments({ posts, since, signal }) {
+      const out: SocialComment[] = [];
+      for (const postId of posts.slice(0, 30)) {
+        signal?.throwIfAborted();
+        const res = await get(`${encodeURIComponent(postId)}/comments?fields=id,from{id,name},message,created_time,permalink_url&filter=toplevel&order=reverse_chronological&limit=50`);
+        if (res.status === 404) continue;
+        if (!res.ok) await failResponse(SERVICE, res, HINT);
+        for (const c of ((await res.json()) as { data?: GraphComment[] }).data ?? []) {
+          if (!c.created_time || !c.message?.trim()) continue;
+          const at = new Date(c.created_time);
+          if (at < since) break;
+          if (c.from?.id === opts.pageId) continue;
+          out.push({ externalId: c.id, postExternalId: postId, kind: "comment", author: c.from?.name ?? "someone", text: c.message, createdAt: at, url: c.permalink_url });
+        }
+      }
+      return out.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    },
+
+    /** POST /{comment-id}/comments (pages_manage_engagement): replies as the Page. */
+    async replyToComment(comment, text, signal) {
+      const res = await connectorFetch(SERVICE, `${GRAPH}/${encodeURIComponent(comment.externalId)}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ message: text, access_token: opts.pageToken }),
+        signal,
+        sends: true,
+      });
+      if (!res.ok) await failResponse(SERVICE, res, HINT);
+      const id = ((await res.json()) as { id?: string }).id;
+      if (!id) throw new ConnectorError("Facebook accepted the reply but returned no id.", false, true);
+      return { externalId: id, url: `https://www.facebook.com/${id}` };
     },
 
     async findByIdempotency(text: string): Promise<PublishResult | null> {
