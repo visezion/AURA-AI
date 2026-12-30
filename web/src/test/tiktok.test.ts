@@ -222,6 +222,21 @@ describe("TikTok publishing", () => {
     expect(calls.filter((c) => c.url.includes("/video/init/"))).toHaveLength(1);
   });
 
+  it("by default waits about two minutes for TikTok to finish processing (it often takes more than half a minute)", async () => {
+    // Fifteen "still processing" answers (75 s at the default pace) used to end in "TikTok has not confirmed it yet".
+    happyTikTok([...Array(15).fill("PROCESSING_UPLOAD"), "SEND_TO_USER_INBOX"]);
+    const waits: number[] = [];
+    const r = await make({ poll: undefined, sleep: async (ms) => void waits.push(ms) }).publish({ text: "x", idempotencyKey: "k", media: video(1_000_000) });
+    expect(r.externalId).toBe("v_pub_file~v2-1.42");
+    expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(60_000);
+    // ...and still gives up inside the five-minute job timeout.
+    happyTikTok(["PROCESSING_UPLOAD"]);
+    const total: number[] = [];
+    const err = (await make({ poll: undefined, sleep: async (ms) => void total.push(ms) }).publish({ text: "x", idempotencyKey: "k", media: video(1_000_000) }).catch((e) => e)) as ConnectorError;
+    expect(err.unknownOutcome).toBe(true);
+    expect(total.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(180_000);
+  });
+
   it("an interrupted chunk upload is retryable and not marked as possibly posted", async () => {
     stubFetch((url) => {
       if (url.includes("/video/init/")) return json({ data: { publish_id: "p", upload_url: UPLOAD }, error: { code: "ok" } });

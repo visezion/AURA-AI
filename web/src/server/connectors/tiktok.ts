@@ -90,7 +90,9 @@ export function createTikTokConnector(opts: {
   sleep?: (ms: number) => Promise<void>;
 }): PublishingConnector {
   let secrets = { ...opts.secrets };
-  const poll = opts.poll ?? { attempts: 8, delayMs: 3000 };
+  // TikTok often takes more than half a minute to process a video before it reaches the inbox or profile; about two
+  // minutes of polling stays well inside the five-minute job timeout.
+  const poll = opts.poll ?? { attempts: 24, delayMs: 5000 };
   const sleep = opts.sleep ?? sleepFor;
 
   async function token(signal?: AbortSignal): Promise<string> {
