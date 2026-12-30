@@ -20,7 +20,8 @@ export type ReadinessCheck = {
 
 export type Readiness = { ready: boolean; checks: ReadinessCheck[]; senderDomain: string; blockers: string[] };
 
-export const DKIM_SELECTORS = ["google", "default", "selector1", "selector2", "k1", "s1", "mail"];
+// Common provider selectors: Google Workspace, Microsoft 365 (selector1/2), Mailchimp (k1), Zoho Mail (zmail), generic ones.
+export const DKIM_SELECTORS = ["google", "default", "selector1", "selector2", "k1", "s1", "mail", "zmail", "zoho"];
 
 async function txt(name: string): Promise<string[] | null> {
   try {

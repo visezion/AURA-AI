@@ -253,6 +253,14 @@ describe("readiness", () => {
     expect(c.detail).toContain("fancy");
   });
 
+  it("finds a Zoho Mail DKIM key without the owner naming its selector", async () => {
+    const { org } = await setup();
+    useDns({ ...GOOD_DNS, "google._domainkey.send.example.org": [], "zmail._domainkey.send.example.org": [["v=DKIM1; k=rsa; p=Z"]] });
+    const c = (await computeReadiness(db, org)).checks.find((x) => x.key === "dkim")!;
+    expect(c.ok).toBe(true);
+    expect(c.detail).toContain("zmail");
+  });
+
   it("blocks without an operational SMTP connector or owner confirmation", async () => {
     const a = await setup({ smtp: false });
     expect((await computeReadiness(db, a.org)).checks.find((c) => c.key === "smtp")!.ok).toBe(false);
