@@ -20,7 +20,7 @@ import { collectTrends, trafficLabel, type Trend } from "./trends";
 import { NEWS_H, NEWS_W } from "./frames";
 import { clampPerDay, median, nextPerDay, slotTimes, type RampStats } from "./ramp";
 import { OUTRO_S, buildNewsTimeline, renderNewsShort } from "./render";
-import { checkScript, pickStories, sourceBlock, writeScript, type NewsScript, type PickedStory } from "./script";
+import { checkScript, isSourceHeadline, pickStories, reviseScript, sourceBlock, writeScript, type NewsScript, type PickedStory } from "./script";
 import { NEWS_SOURCES_HEADING, NEWS_TOPIC_PREFIX } from "./topic";
 import { DEFAULT_VOICE, narrate, ttsAvailable } from "./tts";
 
@@ -173,10 +173,21 @@ export async function makeNewsShort(
   const written = await writeScript(db, { organizationId: org.id, productId: product.id, story, sources, avoidTitles: ctx.avoidTitles, signal: ctx.signal });
   cost += written.costMicros;
   if (!written.ok) return { ok: false, why: `script: ${written.why}`, costMicros: cost };
-  const check = await checkScript(db, { organizationId: org.id, productId: product.id, script: written.script, sources, signal: ctx.signal });
+  let script = written.script;
+  const checkTitle = !isSourceHeadline(script.title, story);
+  let check = await checkScript(db, { organizationId: org.id, productId: product.id, script, sources, checkTitle, signal: ctx.signal });
   cost += check.costMicros;
+  if (!check.ok && !check.unavailable) {
+    // One repair: the writer fixes only the flagged statements, then the check reads it again.
+    const fixed = await reviseScript(db, { organizationId: org.id, productId: product.id, script, problems: check.problems, sources, signal: ctx.signal });
+    cost += fixed.costMicros;
+    if (fixed.ok) {
+      script = fixed.script;
+      check = await checkScript(db, { organizationId: org.id, productId: product.id, script, sources, checkTitle, signal: ctx.signal });
+      cost += check.costMicros;
+    }
+  }
   if (!check.ok) return { ok: false, why: `fact check: ${check.problems.slice(0, 2).join("; ")}`, costMicros: cost };
-  const script = written.script;
 
   let narration;
   try {

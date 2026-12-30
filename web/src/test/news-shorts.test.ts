@@ -190,6 +190,18 @@ describe("Google Trends", () => {
 });
 
 describe("video titles", () => {
+  it("never contradicts the narration: keeps a title that restates it, else picks the headline that matches it", () => {
+    const tennis: PickedStory = {
+      topic: "Six Kings Slam",
+      category: "sports",
+      items: [head(1, "Forbes", "Djokovic faces Zverev for $6 million prize in Six Kings Slam"), head(2, "BBC Sport", "Djokovic beats Zverev to reach Six Kings Slam final against Musetti")],
+      outlets: ["Forbes", "BBC Sport"],
+    };
+    const narration = "Novak Djokovic beat world number one Alexander Zverev and will face Lorenzo Musetti in the Six Kings Slam final.";
+    expect(newsTitle("Djokovic beat Zverev, will face Musetti in final", tennis, narration)).toBe("Djokovic beat Zverev, will face Musetti in final");
+    expect(newsTitle("You will not believe this tennis result", tennis, narration)).toBe("Djokovic beats Zverev to reach Six Kings Slam final against Musetti");
+  });
+
   const story: PickedStory = {
     topic: "Solar storm",
     category: "science",
@@ -323,8 +335,9 @@ const HEADLINES: Headline[] = [
   ...Array.from({ length: 8 }, (_, i) => head(10 + i, "DW", `Filler headline number ${i} about something`)),
 ];
 
-function aiRouter(opts: { failCheckFor?: string } = {}) {
+function aiRouter(opts: { failCheckFor?: string; fixable?: boolean; checks?: string[] } = {}) {
   m.runAI.mockImplementation(async (_db: unknown, call: { purpose: string; prompt: string }) => {
+    if (call.purpose === "news shorts: fix script") return { ok: true, costMicros: 2, data: { ...SCRIPT, hook: "Fixed hook: millions looked up last night and saw the sky glowing pink." } };
     if (call.purpose === "news shorts: pick stories")
       return {
         ok: true,
@@ -343,8 +356,13 @@ function aiRouter(opts: { failCheckFor?: string } = {}) {
     }
     if (call.purpose === "news shorts: fact check") {
       // The check sees the story's sources; the failing story is recognised by its headline there.
-      const bad = opts.failCheckFor && call.prompt.includes(opts.failCheckFor);
-      return { ok: true, costMicros: 3, data: { unsupported: bad ? ["the date is not in the sources"] : [], copied: false } };
+      opts.checks?.push(call.prompt);
+      const bad = opts.failCheckFor && call.prompt.includes(opts.failCheckFor) && !(opts.fixable && call.prompt.includes("Fixed hook"));
+      return {
+        ok: true,
+        costMicros: 3,
+        data: { claims: [{ claim: "The storm peaked on Monday", verdict: bad ? "unsupported" : "supported", why: bad ? "the date is not in the sources" : "" }, { claim: "Seen far south", verdict: "minor", why: "wording" }], copied: false },
+      };
     }
     return { ok: false, reason: "error", message: `unexpected ${call.purpose}`, costMicros: 0 };
   });
@@ -387,6 +405,25 @@ describe("hourly news Shorts job", () => {
     // The next run an hour later does not fill the same slots again or repeat the stories.
     const again = await newsShorts(db, new Date(JOB_NOW.getTime() + 60_000), { organizationId: org.id, headlines: HEADLINES, trends: [] });
     expect(again.created).toBe(0);
+  });
+
+  it("fixes the flagged statements once and checks again, without fact-checking a quoted headline", async () => {
+    const org = await newsOrg({ perDay: 10 });
+    const checks: string[] = [];
+    aiRouter({ failCheckFor: "Solar storm lights up skies", fixable: true, checks });
+    const run = await newsShorts(db, JOB_NOW, { organizationId: org.id, headlines: HEADLINES, trends: [] });
+    expect(run.created).toBe(MAX_PER_RUN);
+    expect(run.skipped.join(" ")).not.toMatch(/fact check/);
+    const fixes = m.runAI.mock.calls.filter((c) => (c[1] as { purpose: string }).purpose === "news shorts: fix script");
+    expect(fixes).toHaveLength(1);
+    expect((fixes[0]![1] as { prompt: string }).prompt).toContain("the date is not in the sources");
+    const [row] = await db.select().from(posts).where(and(eq(posts.organizationId, org.id), eq(posts.topic, "news: Solar storm")));
+    expect(row).toBeTruthy();
+    // The title is a source headline as published, so the checker is not asked to verify it.
+    const title = row!.body.split("\n")[0]!;
+    expect(HEADLINES.map((h) => h.title)).toContain(title);
+    const scriptPart = (prompt: string) => prompt.slice(prompt.indexOf('source="script to check"'));
+    expect(checks.every((c) => !scriptPart(c).includes(title))).toBe(true);
   });
 
   it("tries the next story when one fails its fact check", async () => {
