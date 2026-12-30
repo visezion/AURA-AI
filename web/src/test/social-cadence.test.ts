@@ -197,3 +197,19 @@ describe("socialCadence", () => {
     expect(saved.every((p) => p.body.startsWith("Short "))).toBe(true);
   });
 });
+
+describe("cleanPostText", () => {
+  it("drops a leading label and an echoed writing brief, and keeps real posts as they are", async () => {
+    const { cleanPostText } = await import("@/server/social/cadence");
+    expect(cleanPostText("Pinterest title: How to check a migration\n\nTip: count items per folder.")).toBe("How to check a migration\n\nTip: count items per folder.");
+    expect(cleanPostText("**Caption:** Play in your browser")).toBe("Play in your browser");
+    expect(
+      cleanPostText("Pin title first, no hashtags, under 400 characters, link once near the end. Avoid repeating the earlier post.\n\nPlay a life sim in your browser\n\nSkip the install."),
+    ).toBe("Play a life sim in your browser\n\nSkip the install.");
+    // A post that mentions hashtags once is not a brief; a single paragraph is never dropped.
+    const real = "Our hashtags are simple.\n\nMailBridge verifies every item.";
+    expect(cleanPostText(real)).toBe(real);
+    expect(cleanPostText("No hashtags, under 300 characters.")).toBe("No hashtags, under 300 characters.");
+    expect(cleanPostText("```\n\"Titles matter: here is why\"\n```")).toBe("Titles matter: here is why");
+  });
+});

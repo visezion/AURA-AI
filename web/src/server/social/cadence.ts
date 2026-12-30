@@ -95,13 +95,36 @@ export function pickAngle(recentAngles: string[], hasTrends: boolean): (typeof C
   return [...usable].sort((a, b) => count(a.key) - count(b.key) || lastSeen(b.key) - lastSeen(a.key))[0]!;
 }
 
-const clean = (text: string) =>
-  text
+/** Phrases that mark a paragraph as the writing brief echoed back rather than the post itself. */
+const BRIEF_MARKERS = [
+  /\bhashtags?\b/i,
+  /\b(?:under|max(?:imum)?|at most|up to)\s+\d+\s*(?:characters|chars|words)\b/i,
+  /\blink\s+(?:once|at the end|near the end|in the (?:first|last))\b/i,
+  /\bavoid repeating\b/i,
+  /\btitle first\b/i,
+  /\bno emojis?\b/i,
+  /\b(?:the|this) (?:earlier|previous) post\b/i,
+];
+
+/**
+ * Tidies the model's answer into the post itself: no code fences or wrapping quotes, no leading label such as
+ * "Pinterest title:" or "Caption:", and no first paragraph that only repeats the writing brief.
+ */
+export function cleanPostText(text: string): string {
+  let t = text
     .trim()
     .replace(/^```[a-z]*\s*/i, "")
     .replace(/```\s*$/, "")
+    .trim()
     .replace(/^["“](.*)["”]$/s, "$1")
     .trim();
+  const paras = t.split(/\n\s*\n/);
+  if (paras.length > 1 && BRIEF_MARKERS.filter((re) => re.test(paras[0]!)).length >= 2) t = paras.slice(1).join("\n\n").trim();
+  t = t.replace(/^\**\s*(?:(?:pinterest|pin|post|video|reel|tiktok|youtube|instagram)\s+)?(?:title|caption|text|body|hook|headline)\s*\**\s*:\s*\**\s*/i, "");
+  return t.trim();
+}
+
+const clean = cleanPostText;
 
 /** Recent public conversations collected by the research agents for this product (titles and excerpts only). */
 async function trendLines(db: Db, organizationId: number, productId: number, now: Date): Promise<string[]> {
