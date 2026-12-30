@@ -31,6 +31,11 @@ export default async function TermsPage() {
         <p>
           Everything {b.appName} publishes must follow the terms and community guidelines of the platform it is posted to. {b.appName} posts only content about our
           own products and never posts on behalf of other people or businesses.
+          {" "}By using {b.appName}&apos;s YouTube features you agree to be bound by the{" "}
+          <a className={linkClass} href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">
+            YouTube Terms of Service
+          </a>
+          .
         </p>
       </Section>
       <Section title="4. Acceptable use">

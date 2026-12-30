@@ -53,7 +53,7 @@ export default async function PrivacyPage() {
       <Section title="TikTok">
         <p>
           When our TikTok account is connected, {b.appName} uses TikTok Login Kit with the scope <code>user.info.basic</code> to show which account is
-          connected (its id, display name and avatar), and the Content Posting API with <code>video.upload</code> (and <code>video.publish</code> when
+          connected (its id and display name), and the Content Posting API with <code>video.upload</code> (and <code>video.publish</code> when
           direct posting is turned on) to upload our own videos and check their status. The access and refresh tokens are stored encrypted and used for
           nothing else. Remove access at any time in TikTok under Settings and privacy › Security › Apps and services permissions.
         </p>
