@@ -9,7 +9,7 @@ import { hasRole } from "@/server/auth-core";
 import { checkConnector } from "@/server/connectors/registry";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
 import { redirectTo } from "@/server/redirect";
-import { OAUTH_COOKIE, exchangeCode, type OAuthKind, type PendingOAuth } from "@/server/oauth";
+import { OAUTH_COOKIE, OAUTH_PROVIDERS, exchangeCode, type OAuthKind, type PendingOAuth } from "@/server/oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ function back(_request: NextRequest, params: Record<string, string>) {
 /** The provider sends the owner back here with ?code&state after they approve AURA. */
 export async function GET(request: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   const { kind } = await ctx.params;
-  if (kind !== "linkedin" && kind !== "x" && kind !== "search_console" && kind !== "tiktok") return back(request, { oauth: "error", message: "Unknown provider." });
+  if (!(Object.keys(OAUTH_PROVIDERS) as string[]).includes(kind)) return back(request, { oauth: "error", message: "Unknown provider." });
 
   const session = await getSession();
   if (!session || !hasRole(session.role, "admin")) return back(request, { oauth: "error", message: "Sign in as an admin, then connect again." });
@@ -66,13 +66,16 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ kind: s
 
   try {
     const tokens = await exchangeCode(pending, q.get("code") ?? "", clientId, secrets.clientSecret);
-    const nextSecrets: Record<string, string> = { clientSecret: secrets.clientSecret, accessToken: tokens.accessToken };
+    // Google reconnects keep the rest of the stored secrets; a new refresh token replaces the old one.
+    const google = kind === "youtube" || kind === "google_business";
+    if (google && !tokens.refreshToken) return back(request, { oauth: "error", message: "Google returned no refresh token. Remove Aura's access at myaccount.google.com/permissions, then press Reconnect again." });
+    const nextSecrets: Record<string, string> = { ...(google ? secrets : {}), clientSecret: secrets.clientSecret, accessToken: tokens.accessToken };
     if (tokens.refreshToken) nextSecrets.refreshToken = tokens.refreshToken;
     if (tokens.expiresAt) nextSecrets.expiresAt = tokens.expiresAt;
     if (tokens.refreshExpiresAt) nextSecrets.refreshExpiresAt = tokens.refreshExpiresAt;
     // TikTok access tokens last 2 hours but are refreshed silently; the date that matters is when the refresh token (about 180 days) ends.
     const shownExpiry = kind === "tiktok" ? (tokens.refreshExpiresAt ?? "") : (tokens.expiresAt ?? "");
-    const config = { ...row.config, expiresAt: shownExpiry, connectedAt: new Date().toISOString() };
+    const config = google ? { ...row.config, connectedAt: new Date().toISOString() } : { ...row.config, expiresAt: shownExpiry, connectedAt: new Date().toISOString() };
     await db
       .update(connectors)
       .set({

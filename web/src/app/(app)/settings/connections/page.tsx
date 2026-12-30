@@ -89,6 +89,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
               ["X callback URL", redirectUriFor("x", origin127)],
               ["Google redirect URI (Search Console)", redirectUriFor("search_console", origin)],
               ["Google redirect URI (YouTube, Business Profile)", "https://developers.google.com/oauthplayground"],
+              ["Google redirect URI (YouTube: Reconnect with Google)", redirectUriFor("youtube", origin)],
+              ["Google redirect URI (Business Profile: Reconnect with Google)", redirectUriFor("google_business", origin)],
             ].map(([label, url]) => (
               <div key={label} className="contents">
                 <dt className="font-medium text-stone-700 dark:text-stone-200">{label}</dt>
@@ -149,10 +151,10 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                       </p>
                       {r.lastError && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{r.lastError}</p>}
                     </div>
-                    {(r.kind === "linkedin" || r.kind === "x" || r.kind === "tiktok") && (
+                    {(r.kind === "linkedin" || r.kind === "x" || r.kind === "tiktok" || r.kind === "youtube" || r.kind === "google_business") && (
                       <form action={reconnectOAuth.bind(null, r.id)}>
-                        <SubmitButton className={btnGhost} pendingText="Opening…">
-                          Reconnect
+                        <SubmitButton className={btnGhost} pendingText="Opening…" title={r.kind === "youtube" || r.kind === "google_business" ? `Sign in with Google again. The OAuth client needs this redirect URI: ${origin}/api/oauth/${r.kind}/callback` : undefined}>
+                          {r.kind === "youtube" || r.kind === "google_business" ? "Reconnect with Google" : "Reconnect"}
                         </SubmitButton>
                       </form>
                     )}

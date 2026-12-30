@@ -5,7 +5,9 @@ import { TIKTOK_AUTHORIZE_URL, TIKTOK_TOKEN_URL, tiktokScopes } from "./connecto
 import { X_TOKEN_URL } from "./connectors/x";
 import { ConnectorError } from "./connectors/types";
 
-export type OAuthKind = "linkedin" | "x" | "search_console" | "tiktok";
+export type OAuthKind = "linkedin" | "x" | "search_console" | "tiktok" | "youtube" | "google_business";
+/** Kinds connected by pasting a refresh token that can also sign in with Google again from Aura (same OAuth client). */
+export const GOOGLE_RECONNECT_KINDS = ["youtube", "google_business"] as const;
 
 type Provider = {
   authorizeUrl: string;
@@ -45,6 +47,26 @@ export const OAUTH_PROVIDERS: Record<OAuthKind, Provider> = {
     clientAuth: "body",
     extraParams: { access_type: "offline", prompt: "consent" },
     service: "Google Search Console",
+  },
+  // Reconnect only (first connection pastes a refresh token): the same Google OAuth client, with Aura's callback added
+  // to its redirect URIs. youtube.force-ssl lets Aura answer comments.
+  youtube: {
+    authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    scopes: ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.force-ssl"],
+    pkce: false,
+    clientAuth: "body",
+    extraParams: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" },
+    service: "YouTube",
+  },
+  google_business: {
+    authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    scopes: ["https://www.googleapis.com/auth/business.manage"],
+    pkce: false,
+    clientAuth: "body",
+    extraParams: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" },
+    service: "Google Business Profile",
   },
   // Login Kit for Web: PKCE (code_verifier) is documented as required for mobile/desktop only, so it is not sent here.
   tiktok: {

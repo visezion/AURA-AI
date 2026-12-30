@@ -7,6 +7,17 @@ const { authorizeUrl, exchangeCode, newPending, redirectUriFor } = await import(
 afterEach(() => vi.unstubAllGlobals());
 
 describe("OAuth sign-in", () => {
+  it("YouTube reconnect asks Google for offline access with the comment scope", () => {
+    const p = newPending("youtube", 38, 1, redirectUriFor("youtube", "https://aura.example.com"));
+    const u = new URL(authorizeUrl(p, "cid.apps.googleusercontent.com"));
+    expect(u.origin + u.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(u.searchParams.get("redirect_uri")).toBe("https://aura.example.com/api/oauth/youtube/callback");
+    expect(u.searchParams.get("scope")).toContain("https://www.googleapis.com/auth/youtube.force-ssl");
+    expect(u.searchParams.get("scope")).toContain("https://www.googleapis.com/auth/youtube.upload");
+    expect(u.searchParams.get("access_type")).toBe("offline");
+    expect(u.searchParams.get("prompt")).toBe("consent");
+  });
+
   it("X: S256 PKCE challenge, offline.access scope, exact redirect", () => {
     const p = newPending("x", 7, 1, redirectUriFor("x", "http://127.0.0.1:3000"));
     const u = new URL(authorizeUrl(p, "cid"));

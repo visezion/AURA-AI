@@ -252,7 +252,7 @@ export async function reconnectOAuth(id: number) {
   const s = await requireSession("admin");
   const db = await getDb();
   const [row] = await db.select().from(connectors).where(and(eq(connectors.id, id), eq(connectors.organizationId, s.organization.id)));
-  if (!row || (row.kind !== "linkedin" && row.kind !== "x" && row.kind !== "tiktok")) return;
+  if (!row || (row.kind !== "linkedin" && row.kind !== "x" && row.kind !== "tiktok" && row.kind !== "youtube" && row.kind !== "google_business")) return;
   await beginOAuth(row.kind, row.id, s.organization.id, String(row.config.clientId ?? ""), row.config);
 }
 
