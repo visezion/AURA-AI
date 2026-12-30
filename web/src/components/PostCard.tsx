@@ -1,7 +1,8 @@
 import { CalendarClock, CheckCircle2, ExternalLink, ThumbsDown, ThumbsUp, Trash2, Undo2 } from "lucide-react";
 import { deletePost, markPublished, schedulePost, setPostMedia, unschedulePost, updatePostBody } from "@/app/actions";
 import { markPostExample } from "@/app/(app)/teach/actions";
-import type { Post } from "@/db/schema";
+import type { Channel, Post } from "@/db/schema";
+import { CHANNEL_LABELS } from "@/lib/copy";
 import { parsePostMedia } from "@/server/connectors/media";
 import type { MediaChoice, PostMediaView } from "@/server/creative/post-media-view";
 import { ConfirmButton, CopyButton, SubmitButton } from "./client";
@@ -70,7 +71,7 @@ export function PostCard({
       {post.externalUrl && (
         <p className="mb-3 text-xs">
           <a href={post.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-teal-700 hover:underline dark:text-teal-400">
-            View on Mastodon <ExternalLink className="size-3.5" aria-hidden />
+            View on {CHANNEL_LABELS[post.channel as Channel] ?? post.channel} <ExternalLink className="size-3.5" aria-hidden />
           </a>
         </p>
       )}
