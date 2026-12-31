@@ -75,7 +75,7 @@ export default async function NewsShortsPage() {
             action={
               canRun && settings.enabled && yt ? (
                 <form action={makeNewsShortNow}>
-                  <ConfirmButton className={btnSecondary} message="Make one news Short now? It is scheduled for the next slot, or 15 minutes from now.">
+                  <ConfirmButton className={btnSecondary} message="Make one news Short now? It is published as soon as it is ready (a few minutes).">
                     Make one now
                   </ConfirmButton>
                 </form>

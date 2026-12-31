@@ -5,6 +5,7 @@ import { orchestratorTick, runCycleStage, runSingleAgent, startCycle } from "../
 import { collectMetrics } from "../agents/performance";
 import { collectAudience } from "../social/audience";
 import { socialCadence } from "../social/cadence";
+import { refreshStaleVideos } from "../creative/refresh";
 import { newsShorts } from "../shorts";
 import { socialReplies } from "../social/replies";
 import { syndicateBacklog } from "../publishing/syndicate";
@@ -49,7 +50,8 @@ export const handlers: Record<string, JobHandler> = {
   "orchestrator.tick": ({ db }) => orchestratorTick(db),
   "sales.followups": ({ db }) => runFollowUps(db),
   // Also catches up articles published before a blog network was connected (one copy a day).
-  "social.cadence": async ({ db }) => ({ ...(await socialCadence(db)), syndicated: await syndicateBacklog(db) }),
+  // Old-style ad videos in posts still to publish are re-made first, then the day's posts are planned.
+  "social.cadence": async ({ db }) => ({ refreshedVideos: await refreshStaleVideos(db), ...(await socialCadence(db)), syndicated: await syndicateBacklog(db) }),
   // Narrated trending-news Shorts for YouTube (only for organisations that switched them on).
   // A payload { organizationId, force } (the "Make one now" button) makes one video for that organisation at once.
   "news.shorts": ({ db, job, signal }) => {

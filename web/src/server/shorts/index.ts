@@ -402,8 +402,8 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
       .orderBy(desc(posts.scheduledAt));
     const open = slotTimes(dayStart, perDay).filter((t) => t.getTime() >= now.getTime() + MIN_LEAD_MS && t.getTime() <= now.getTime() + LOOKAHEAD_MS && !existing.some((e) => e.at && Math.abs(e.at.getTime() - t.getTime()) < SLOT_TOLERANCE_MS));
     const todayCount = existing.filter((e) => e.at && e.at >= dayStart && e.at < new Date(dayStart.getTime() + DAY)).length;
-    // "Make one now": one video for the next open slot, or 15 minutes from now when no slot is near.
-    const slots = opts.force ? [open[0] ?? new Date(now.getTime() + 15 * 60_000)] : open.slice(0, Math.max(0, Math.min(MAX_PER_RUN, perDay - todayCount)));
+    // "Make one now": one video, published as soon as it is ready (so it can be watched straight away).
+    const slots = opts.force ? [now] : open.slice(0, Math.max(0, Math.min(MAX_PER_RUN, perDay - todayCount)));
     if (!slots.length) continue;
 
     headlines ??= await collectHeadlines({ signal: opts.signal, now }).catch(() => []);

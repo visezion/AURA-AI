@@ -511,7 +511,8 @@ describe("hourly news Shorts job", () => {
     const run = await newsShorts(db, late, { organizationId: org.id, headlines: HEADLINES, trends: [], force: true });
     expect(run.created).toBe(1);
     const [r] = await db.select().from(posts).where(eq(posts.organizationId, org.id));
-    expect(r!.scheduledAt!.getTime()).toBe(late.getTime() + 15 * 60_000);
+    // published as soon as it is ready, so it can be watched straight away
+    expect(r!.scheduledAt!.getTime()).toBe(late.getTime());
   });
 
   it("halves the pace after YouTube removed a video", async () => {

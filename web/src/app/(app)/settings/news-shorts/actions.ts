@@ -62,7 +62,7 @@ export async function saveNewsShorts(_prev: NewsShortsState, formData: FormData)
   return { ok: true, message: enabled ? "News Shorts are on. Aura makes the next videos within the hour, a few hours before each slot." : "News Shorts are off. Videos already scheduled stay scheduled." };
 }
 
-/** Makes one video now for the next slot (or 15 minutes from now), instead of waiting for the hourly run. */
+/** Makes one video now and publishes it as soon as it is ready, instead of waiting for the hourly run. */
 export async function makeNewsShortNow(): Promise<void> {
   const s = await requireSession("editor");
   const db = await getDb();
