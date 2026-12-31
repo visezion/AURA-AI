@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NEWS_STORY_CRAFT, OPENINGS, pickFor } from "../media/video-craft";
 import type { Db } from "@/db";
 import { runAI } from "../ai/gateway";
 import { boundedList, boundedText } from "../agents/util";
@@ -157,9 +158,9 @@ const VISUALS_RULES =
   "'subject' is optional: the exact name of a well-known public figure, country, city, landmark, company or organisation the sentence is about, for a photo of it; " +
   "leave it empty for crime suspects, victims, children or private people.";
 
-/** Narration length that fits a Short comfortably: about 25 to 50 seconds at a natural pace. */
+/** Narration length that fits a Short comfortably: about 20 to 40 seconds at a natural pace (25 to 40 s holds viewers best). */
 export const MIN_WORDS = 55;
-export const MAX_WORDS = 125;
+export const MAX_WORDS = 110;
 export const wordCount = (s: NewsScript) => [s.hook, ...s.lines.map((l) => l.say)].join(" ").split(/\s+/).filter(Boolean).length;
 
 /** Source text for the script and the check: every item's outlet, headline and summary, plus article text when read. */
@@ -184,10 +185,12 @@ export async function writeScript(
     purpose: "news shorts: script",
     playbook: false,
     system:
-      "You write the narration for a 30 to 45 second vertical news video (YouTube Shorts) for a worldwide general audience. " +
+      "You write the narration for a 25 to 40 second vertical news video (YouTube Shorts) for a worldwide general audience. " +
       "It is read aloud by a voice, so write how people speak: short sentences, plain words, no lists, no symbols, numbers written so they read well aloud. " +
       "Structure: a hook (one sentence that makes people want to keep watching; it must be true and must not overpromise), then 3 to 5 sentences that " +
       "explain what happened, who is involved and why it matters, then end on what happens next or the open question, if the sources say. " +
+      NEWS_STORY_CRAFT +
+      ` For this video, ${pickFor(OPENINGS, ctx.story.topic)}. ` +
       "Rules: use only facts stated in the sources; name the outlet when a fact comes from one (for example 'the BBC reports'); never invent numbers, quotes, " +
       "dates or details; no opinion, no speculation, no jokes about victims; your own words, never copy a sentence; do not say 'breaking'. " +
       `Total ${MIN_WORDS} to ${MAX_WORDS} words. Each line also has a 'screen' phrase of 2 to 5 words shown on screen. ` +

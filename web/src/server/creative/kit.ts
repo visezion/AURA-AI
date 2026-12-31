@@ -89,7 +89,7 @@ export const ffam = (name: string | undefined): { fontFamily?: string } => (name
 
 let fallback: Promise<KitFont | null> | null = null;
 /** next/og's bundled face: passing brand fonts replaces it, so it is added back for glyphs the brand face lacks. */
-function bundledFont(): Promise<KitFont | null> {
+export function bundledFont(): Promise<KitFont | null> {
   fallback ??= fs
     .readFile(`${process.cwd()}/node_modules/next/dist/compiled/@vercel/og/Geist-Regular.ttf`)
     .then((buf) => ({ name: "geist", data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, weight: 400 as const, style: "normal" as const }))

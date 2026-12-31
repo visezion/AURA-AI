@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dataDir } from "../creative/storage";
+import { encodeWav } from "../media/soundtrack";
 import { DEFAULT_VOICE, VOICES } from "./voices";
 
 /**
@@ -9,6 +10,7 @@ import { DEFAULT_VOICE, VOICES } from "./voices";
  * model (about 90 MB) downloads once from Hugging Face into the data folder; nothing is sent to a paid service.
  * One synthesis runs at a time so the worker never holds two copies of the model's working memory.
  */
+
 export const TTS_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 export { DEFAULT_VOICE, VOICES } from "./voices";
 const SAMPLE_RATE = 24_000;
@@ -119,24 +121,7 @@ export function joinClips(clips: Float32Array[], gaps: number[], sampleRate = SA
   return { wav: encodeWav(pcm, sampleRate), durationS: total / sampleRate, segments };
 }
 
-export function encodeWav(pcm: Float32Array, sampleRate: number): Uint8Array {
-  const buf = Buffer.alloc(44 + pcm.length * 2);
-  buf.write("RIFF", 0);
-  buf.writeUInt32LE(36 + pcm.length * 2, 4);
-  buf.write("WAVE", 8);
-  buf.write("fmt ", 12);
-  buf.writeUInt32LE(16, 16);
-  buf.writeUInt16LE(1, 20); // PCM
-  buf.writeUInt16LE(1, 22); // mono
-  buf.writeUInt32LE(sampleRate, 24);
-  buf.writeUInt32LE(sampleRate * 2, 28);
-  buf.writeUInt16LE(2, 32);
-  buf.writeUInt16LE(16, 34);
-  buf.write("data", 36);
-  buf.writeUInt32LE(pcm.length * 2, 40);
-  for (let i = 0; i < pcm.length; i++) buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, pcm[i]!)) * 32767), 44 + i * 2);
-  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-}
+export { encodeWav };
 
 /** Text as the voice should read it: no symbols it would spell out, no stray quotes. */
 export function speakable(text: string): string {

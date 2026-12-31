@@ -39,6 +39,8 @@ export type Shot = {
   ext?: string;
   /** A wide photo: shown whole over a blurred copy instead of cropped to vertical. */
   landscape?: boolean;
+  /** Seconds into a video to start from (a clip shown a second time starts elsewhere). */
+  skip?: number;
 };
 export type Candidate = Omit<Shot, "file"> & { id: string; url: string; ext: string };
 
@@ -221,12 +223,26 @@ export async function commonsVideos(query: string, fetcher: Fetcher, signal?: Ab
     const v = p.videoinfo?.[0];
     const licence = clean(v?.extmetadata?.LicenseShortName?.value ?? "");
     if (!v || !commonsLicenceOk(licence) || (v.duration ?? 0) < 3) return [];
+    if (!relevantTo(query, `${p.title ?? ""} ${clean(v.extmetadata?.Categories?.value ?? "")}`)) return [];
     const file = bestCommonsVideo(v);
     if (!file) return [];
     const artist = clean(v.extmetadata?.Artist?.value ?? "").slice(0, 80) || "unknown author";
     return [{ id: `commons-v-${p.title}`, url: file.url, ext: file.ext, kind: "video" as const, source: "commons" as const, credit: "Illustrative footage · Wikimedia Commons", attribution: `Video by ${artist}, ${licence}, via Wikimedia Commons${v.descriptionurl ? ` (${v.descriptionurl})` : ""}`, illustrative: true, duration: v.duration }];
   });
 }
+
+/**
+ * True when a file is about the search: one of the search's words (or its stem: "celebrating" matches "celebration")
+ * is in the file name or its categories. Commons search also matches words deep in a description, which brought
+ * clips that had nothing to do with the sentence.
+ */
+export function relevantTo(query: string, text: string): boolean {
+  const want = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !SEARCH_FILLER.has(w));
+  if (!want.length) return true;
+  const have = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
+  return want.some((w) => have.some((h) => h.slice(0, 5) === w.slice(0, 5)));
+}
+const SEARCH_FILLER = new Set(["with", "from", "that", "this", "over", "into", "near", "view", "shot", "scene", "footage", "stock", "aerial", "close"]);
 
 function commonsCandidates(pages: CommonsPage[], query: string, mustMatch: boolean, illustrative: boolean): Candidate[] {
   const words = nameWords(query);
@@ -241,6 +257,7 @@ function commonsCandidates(pages: CommonsPage[], query: string, mustMatch: boole
     // only mention it, and a photo of the wrong person must never be shown.
     const title = (p.title ?? "").toLowerCase();
     if (opts.mustMatch && (!words.length || !words.every((w) => title.includes(w)))) return [];
+    if (!opts.mustMatch && !relevantTo(query, `${p.title ?? ""} ${clean(meta.Categories?.value ?? "")}`)) return [];
     const artist = clean(meta.Artist?.value ?? "").slice(0, 80) || "unknown author";
     const page = info.descriptionurl ?? "";
     const ext = (info.mime ?? "image/jpeg").split("/")[1]!.replace("jpeg", "jpg");
@@ -287,16 +304,23 @@ async function defaultDownload(c: Candidate, file: string, signal?: AbortSignal)
 }
 
 /**
- * One shot per sentence, downloaded into `dir`. A clip or photo is never used twice in one video; a sentence with
+ * One shot per want, downloaded into `dir`. A clip or photo is never used twice in one video; a sentence with
  * nothing suitable gets null (the renderer then uses the story's colour background). Never throws.
  */
 export async function gatherFootage(wants: ShotWant[], dir: string, plan: FootagePlan): Promise<(Shot | null)[]> {
   const used = new Set<string>();
   const shots: (Shot | null)[] = [];
+  // Shots of the same sentence share one search (the second shot takes the next picture found).
+  const searched = new Map<string, Candidate[]>();
   for (const [i, want] of wants.entries()) {
     let shot: Shot | null = null;
     try {
-      const list = await candidatesFor(want, plan);
+      const key = `${want.scene.trim().toLowerCase()}|${want.subject?.trim().toLowerCase() ?? ""}`;
+      let list = searched.get(key);
+      if (!list) {
+        list = await candidatesFor(want, plan);
+        searched.set(key, list);
+      }
       for (const c of list) {
         if (used.has(c.id)) continue;
         const file = path.join(dir, `shot${i}.${c.ext}`);

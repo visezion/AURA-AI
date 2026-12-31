@@ -13,11 +13,12 @@ import { ensureSiteBrand } from "./site-brand";
 import { ASPECTS, renderOgPng, validateOgSpec, type AspectKey, type OgSpec } from "./og";
 import { assetWithSpecHash, saveAsset, specHash } from "./storage";
 import { barChartSvg, flowSvg, funnelSvg } from "./svg";
-import { VIDEO_ASPECT, ffmpegAvailable, planAdTimeline, renderTimeline, toSrt, toVtt, type VideoFormat } from "./video";
+import { adSoundtrack } from "./ad-sound";
+import { VIDEO_ASPECT, ffmpegAvailable, renderTimeline, toSrt, toVtt, type VideoFormat } from "./video";
 
 export { renderOgImage, type OgSpec } from "./og";
 
-const SPEC_VERSION = 2; // 2: drawn with the brand kit (logo, fonts, site address)
+const SPEC_VERSION = 3; // 2: drawn with the brand kit (logo, fonts, site address); 3: narrated, with music
 const encoder = new TextEncoder();
 
 export type GenResult = { ok: true; asset: Asset; skipped: boolean } | { ok: false; error: string };
@@ -115,7 +116,7 @@ export type VideoOutcome =
 export const brandSignature = (product: Product, kitSig: string) => `${JSON.stringify(resolveBrand(product.brand))}|${kitSig}`;
 
 /**
- * One silent ad video with sidecar subtitles (WebVTT + SRT): an AI-written script for this product's audience (hook,
+ * One narrated ad video with music and sidecar subtitles (WebVTT + SRT): an AI-written script for this product's audience (hook,
  * problem, solution, features, call to action), each scene drawn in the product's colours, logo, typefaces and site
  * image, with text that builds in and varied scene transitions. Facts come from verified knowledge only.
  */
@@ -157,8 +158,11 @@ export async function generateVideo(
       frames.push(await renderSceneFrame({ scene, step, index, total: scenes.length, aspect, productName: product.name, brand: product.brand, kit }));
     }
   }
-  const plan = planAdTimeline(scenes);
-  const rendered = await renderTimeline(organizationId, frames, plan);
+  // A narrator tells the scenes as one story over music (English); other languages get music and subtitles.
+  const sound = await adSoundtrack(language === "en" ? scenes : scenes.map((s) => ({ ...s, say: undefined })), { language, key: `${product.name}|${written.angle}|${hash}` });
+  if (sound.note) notes.push(sound.note);
+  const plan = sound.plan;
+  const rendered = await renderTimeline(organizationId, frames, plan, 300_000, sound.wav, ASPECTS[aspect]);
   if (!rendered.ok) return { ok: false, error: rendered.error, costMicros };
   const { width, height } = ASPECTS[aspect];
   const { asset: video } = await saveAsset(db, {
@@ -172,7 +176,7 @@ export async function generateVideo(
     height,
     durationMs: rendered.durationMs,
     language,
-    spec: { template: "ad", format, angle: written.angle, scenes, specHash: hash, generator: "ffmpeg-ad", silent: true, brandSig: brandSignature(product, kit.signature), ...(opts.angleReason ? { angleReason: opts.angleReason } : {}) },
+    spec: { template: "ad", format, angle: written.angle, scenes, specHash: hash, generator: sound.narrated ? "ffmpeg-ad+kokoro" : "ffmpeg-ad", silent: false, narrated: sound.narrated, ...(sound.voice ? { voice: sound.voice } : {}), brandSig: brandSignature(product, kit.signature), ...(opts.angleReason ? { angleReason: opts.angleReason } : {}) },
   });
   const subtitles: Asset[] = [];
   for (const [ext, text] of [["vtt", toVtt(plan.cues)], ["srt", toSrt(plan.cues)]] as const) {

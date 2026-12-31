@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AD_STORY_CRAFT } from "../media/video-craft";
 import type { Db } from "@/db";
 import type { Product } from "@/db/schema";
 import { runAI } from "../ai/gateway";
@@ -121,7 +122,13 @@ export async function translateSlides(
 /* Ad scripts                                                           */
 /* ------------------------------------------------------------------ */
 
-export type AdScene = { kind: "hook" | "problem" | "solution" | "feature" | "cta"; headline: string; caption: string };
+export type AdScene = {
+  kind: "hook" | "problem" | "solution" | "feature" | "cta";
+  headline: string;
+  caption: string;
+  /** What the narrator says over this scene (the scenes together tell one short story); missing in plain scenes. */
+  say?: string;
+};
 
 /** Ad angles: each new ad opens differently, so a product's videos do not repeat themselves. */
 export const AD_ANGLES: Record<string, string> = {
@@ -149,7 +156,14 @@ export function normalizeScenes(scenes: AdScene[]): AdScene[] {
 
 const AdSchema = z.object({
   scenes: z
-    .array(z.object({ kind: z.enum(["hook", "problem", "solution", "feature", "cta"]), headline: z.string().min(2).max(70), caption: z.string().min(4).max(140) }))
+    .array(
+      z.object({
+        kind: z.enum(["hook", "problem", "solution", "feature", "cta"]),
+        headline: z.string().min(2).max(70),
+        caption: z.string().min(4).max(140),
+        say: z.string().min(2).max(220).optional().catch(undefined),
+      }),
+    )
     .min(4)
     .max(6),
 });
@@ -178,12 +192,14 @@ export async function writeAdScript(
     agent: "creative",
     purpose: "creative.ad_script",
     system:
-      `You write the on-screen text for a short silent video ad for ${product.name}. It plays muted in social feeds, so every scene must work as text alone. ` +
+      `You write a short narrated video ad for ${product.name}: the on-screen text and what a narrator says. Many people watch muted, so every scene must also work as text alone. ` +
       `Write for this audience: ${product.audience || "the people described in the brief"}. Tone: ${product.tone}. Sound like the product's maker talking to one person, not like an ad agency. ` +
       "Use ONLY facts in the product brief (items marked [verified], the description and tagline). No invented claims, numbers, prices, testimonials, awards, customer names or comparisons. No superlatives like 'best' or '#1', no hype words like 'revolutionary' or 'game-changing'. " +
       `Structure: 4 to 6 scenes. Scene 1 kind "hook": stops the scroll in at most 6 words. Then "problem" and/or "solution", then 1 or 2 "feature" scenes with concrete benefits, and the last kind "cta": a clear next step${host ? ` that mentions ${host}` : ""}. ` +
-      "Headline at most 7 words; caption at most 18 words and adds something the headline does not say. Plain words, no hashtags, no emoji.",
-    prompt: `${brief}\n\nAngle for this ad: ${AD_ANGLES[angle]}\n\nReturn JSON: {"scenes":[{"kind":"hook","headline":"","caption":""}]}`,
+      "Headline at most 7 words; caption at most 18 words and adds something the headline does not say. Plain words, no hashtags, no emoji. " +
+      "'say' is the narrator's line for the scene: one or two spoken sentences, 8 to 26 words, that go with the text without reading it word for word. " +
+      AD_STORY_CRAFT,
+    prompt: `${brief}\n\nAngle for this ad: ${AD_ANGLES[angle]}\n\nReturn JSON: {"scenes":[{"kind":"hook","headline":"","caption":"","say":""}]}`,
     schema: AdSchema,
     maxTokens: 900,
     temperature: 0.7,
@@ -191,7 +207,7 @@ export async function writeAdScript(
   if (!out.ok) return { scenes: fallback, usedAi: false, costMicros: out.costMicros, angle, note: `AI unavailable (${out.message}); used plain scenes.` };
   const facts = `${await verifiedFactText(db, organizationId, product)}\n${product.name.toLowerCase()}\n${host}`;
   const scenes = normalizeScenes(out.data.scenes);
-  if (!slidesRespectNumbers(scenes, facts)) {
+  if (!slidesRespectNumbers(scenes.map((s) => ({ headline: s.headline, caption: `${s.caption} ${s.say ?? ""}` })), facts)) {
     return { scenes: fallback, usedAi: true, costMicros: out.costMicros, angle, note: "AI copy contained numbers that are not in verified facts; used plain scenes." };
   }
   return { scenes, usedAi: true, costMicros: out.costMicros, angle };

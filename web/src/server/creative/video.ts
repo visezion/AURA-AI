@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { CRAFT } from "../media/video-craft";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -101,6 +102,30 @@ export function buildFfmpegArgs(frames: string[], outFile: string, timing: { sli
   return args;
 }
 
+/** How far the slow push-in goes over one scene. */
+export const PUSH_ZOOM = 0.05;
+
+/**
+ * Start and end zoom for each frame of an ad timeline: frames come in pairs per scene (headline, then headline and
+ * caption), and the second continues the first's move, so the build-in fade does not jump.
+ */
+export function pushZooms(items: TimelineItem[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < items.length; i += 2) {
+    const a = items[i]!.durationS;
+    const b = items[i + 1];
+    if (!b) {
+      out.push([1, 1 + PUSH_ZOOM]);
+      break;
+    }
+    const overlap = b.transitionS ?? 0;
+    const total = a + b.durationS - overlap;
+    const mid = 1 + (PUSH_ZOOM * a) / total;
+    out.push([1, mid], [mid - (PUSH_ZOOM * overlap) / total, 1 + PUSH_ZOOM]);
+  }
+  return out;
+}
+
 /** One still in an ad timeline: how long it is on screen (including overlaps) and how it enters. */
 export type TimelineItem = { durationS: number; transition?: string; transitionS?: number };
 
@@ -114,14 +139,16 @@ const SCENE_FADE_S = 0.5;
  * Timeline for ad scenes drawn as two frames each (headline, then headline and caption): a quick fade builds the text,
  * a rotating transition changes scenes. Returns per-frame items, subtitle cues (one per scene) and the length.
  */
-export function planAdTimeline(scenes: { kind: string; headline: string; caption: string }[]): { items: TimelineItem[]; cues: { start: number; end: number; text: string }[]; totalS: number } {
+export function planAdTimeline(scenes: { kind: string; headline: string; caption: string }[], minSceneS: number[] = []): { items: TimelineItem[]; cues: { start: number; end: number; text: string }[]; totalS: number } {
   const items: TimelineItem[] = [];
   const cues: { start: number; end: number; text: string }[] = [];
   let t = 0; // timeline position where the next frame starts (after its entry transition)
   scenes.forEach((sc, i) => {
-    const read = Math.min(5.5, Math.max(2.6, 2 + sc.caption.length * 0.045 + sc.headline.length * 0.02)) + (sc.kind === "cta" ? 1.2 : 0);
+    const baseRead = Math.min(5.5, Math.max(2.6, 2 + sc.caption.length * 0.045 + sc.headline.length * 0.02)) + (sc.kind === "cta" ? 1.2 : 0);
     const entry = i === 0 ? undefined : SCENE_TRANSITIONS[(i - 1) % SCENE_TRANSITIONS.length];
     const entryS = i === 0 ? 0 : SCENE_FADE_S;
+    // long enough for the narrator's line, when there is one
+    const read = Math.max(baseRead, (minSceneS[i] ?? 0) - entryS - BUILD_S - BUILD_FADE_S);
     const sceneStart = t; // the entry transition starts here, as the previous scene ends
     // frame a: headline only; overlaps the previous scene by entryS and the caption frame by BUILD_FADE_S
     items.push({ durationS: round(entryS + BUILD_S + BUILD_FADE_S), transition: entry, transitionS: i === 0 ? undefined : entryS });
@@ -136,26 +163,47 @@ export function planAdTimeline(scenes: { kind: string; headline: string; caption
   return { items, cues, totalS };
 }
 
-/** ffmpeg arguments for a timeline of PNG stills with per-item durations and transitions (H.264, yuv420p, silent). */
-export function buildTimelineArgs(frames: string[], outFile: string, items: TimelineItem[]): string[] {
+/**
+ * ffmpeg arguments for a timeline of PNG stills with per-item durations and transitions (H.264, yuv420p), silent or
+ * with a sound track (narration and music) loudness-normalised for social feeds.
+ */
+export function buildTimelineArgs(frames: string[], outFile: string, items: TimelineItem[], audioFile?: string, size?: { width: number; height: number }): string[] {
   const n = frames.length;
   if (n < 2 || items.length !== n) throw new Error("A video needs at least two frames, one timeline item each");
   const args = ["-y", "-hide_banner", "-loglevel", "error", "-nostdin"];
-  frames.forEach((f, i) => args.push("-loop", "1", "-framerate", String(FPS), "-t", String(items[i]!.durationS), "-i", f));
   const parts: string[] = [];
-  let prev = "[0:v]";
+  const src = (i: number) => (size ? `[z${i}]` : `[${i}:v]`);
+  if (size) {
+    // A slow push-in across each scene (its two frames continue one move), so the picture never sits still. The still
+    // is doubled in size first so the move is smooth rather than stepping a pixel at a time.
+    const zooms = pushZooms(items);
+    frames.forEach((f, i) => {
+      const frames_ = Math.max(1, Math.round(items[i]!.durationS * FPS));
+      const [zs, ze] = zooms[i]!;
+      args.push("-framerate", String(FPS), "-i", f);
+      parts.push(
+        `[${i}:v]scale=${size.width * 2}:${size.height * 2},zoompan=z='${zs.toFixed(4)}+${(ze - zs).toFixed(4)}*on/${frames_}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames_}:s=${size.width}x${size.height}:fps=${FPS},setsar=1[z${i}]`,
+      );
+    });
+  } else frames.forEach((f, i) => args.push("-loop", "1", "-framerate", String(FPS), "-t", String(items[i]!.durationS), "-i", f));
+  let prev = src(0);
   let length = items[0]!.durationS;
   for (let i = 1; i < n; i++) {
     const it = items[i]!;
     const d = it.transitionS ?? FADE_S;
     const kind = /^[a-z]+$/.test(it.transition ?? "") ? it.transition! : "fade";
     const out = i === n - 1 ? "[vx]" : `[v${i}]`;
-    parts.push(`${prev}[${i}:v]xfade=transition=${kind}:duration=${d}:offset=${round(length - d)}${out}`);
+    parts.push(`${prev}${src(i)}xfade=transition=${kind}:duration=${d}:offset=${round(length - d)}${out}`);
     length = length - d + it.durationS;
     prev = out;
   }
   parts.push(`[vx]format=yuv420p[vout]`);
-  args.push("-filter_complex", parts.join(";"), "-map", "[vout]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-r", String(FPS), "-movflags", "+faststart", "-an", outFile);
+  if (audioFile) args.push("-i", audioFile);
+  args.push("-filter_complex", parts.join(";"), "-map", "[vout]");
+  if (audioFile) args.push("-map", `${n}:a`, "-af", `loudnorm=I=${CRAFT.lufs}:TP=${CRAFT.truePeak}:LRA=11`, "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-shortest");
+  args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-r", String(FPS), "-movflags", "+faststart");
+  if (!audioFile) args.push("-an");
+  args.push(outFile);
   return args;
 }
 
@@ -181,11 +229,25 @@ export async function renderSlideshow(organizationId: number, frames: Uint8Array
 }
 
 /** Renders an ad timeline (see planAdTimeline) to an MP4. */
-export async function renderTimeline(organizationId: number, frames: Uint8Array[], plan: { items: TimelineItem[]; totalS: number }, timeoutMs = 240_000): Promise<RenderResult> {
-  return renderFrames(organizationId, frames, (files, out) => buildTimelineArgs(files, out, plan.items), plan.totalS, timeoutMs);
+export async function renderTimeline(
+  organizationId: number,
+  frames: Uint8Array[],
+  plan: { items: TimelineItem[]; totalS: number },
+  timeoutMs = 240_000,
+  wav?: Uint8Array,
+  size?: { width: number; height: number },
+): Promise<RenderResult> {
+  return renderFrames(organizationId, frames, (files, out, audio) => buildTimelineArgs(files, out, plan.items, audio, size), plan.totalS, timeoutMs, wav);
 }
 
-async function renderFrames(organizationId: number, frames: Uint8Array[], argsFor: (files: string[], out: string) => string[], totalS: number, timeoutMs: number): Promise<RenderResult> {
+async function renderFrames(
+  organizationId: number,
+  frames: Uint8Array[],
+  argsFor: (files: string[], out: string, audio?: string) => string[],
+  totalS: number,
+  timeoutMs: number,
+  wav?: Uint8Array,
+): Promise<RenderResult> {
   if (!(await ffmpegAvailable())) return { ok: false, error: "FFmpeg not available on this server, so no video was created. Install ffmpeg or use the Docker image that includes it." };
   const dir = path.join(orgDir(organizationId), `tmp-${randomBytes(8).toString("hex")}`);
   await fs.mkdir(dir, { recursive: true });
@@ -196,8 +258,13 @@ async function renderFrames(organizationId: number, frames: Uint8Array[], argsFo
       await fs.writeFile(f, frames[i]!);
       files.push(f);
     }
+    let audio: string | undefined;
+    if (wav) {
+      audio = path.join(dir, "sound.wav");
+      await fs.writeFile(audio, wav);
+    }
     const out = path.join(dir, "out.mp4");
-    const r = await runProcess(ffmpegBinary(), argsFor(files, out), timeoutMs);
+    const r = await runProcess(ffmpegBinary(), argsFor(files, out, audio), timeoutMs);
     if (r.timedOut) return { ok: false, error: "FFmpeg timed out while rendering the video." };
     if (r.code !== 0) return { ok: false, error: `FFmpeg failed: ${r.stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300)}` };
     const bytes = new Uint8Array(await fs.readFile(out));
