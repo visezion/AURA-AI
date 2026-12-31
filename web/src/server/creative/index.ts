@@ -14,6 +14,7 @@ import { ASPECTS, renderOgPng, validateOgSpec, type AspectKey, type OgSpec } fro
 import { assetWithSpecHash, saveAsset, specHash } from "./storage";
 import { barChartSvg, flowSvg, funnelSvg } from "./svg";
 import { adSoundtrack } from "./ad-sound";
+import { checkVideo } from "../media/qa";
 import { VIDEO_ASPECT, ffmpegAvailable, renderTimeline, toSrt, toVtt, type VideoFormat } from "./video";
 
 export { renderOgImage, type OgSpec } from "./og";
@@ -162,7 +163,8 @@ export async function generateVideo(
   const sound = await adSoundtrack(language === "en" ? scenes : scenes.map((s) => ({ ...s, say: undefined })), { language, key: `${product.name}|${written.angle}|${hash}` });
   if (sound.note) notes.push(sound.note);
   const plan = sound.plan;
-  const rendered = await renderTimeline(organizationId, frames, plan, 300_000, sound.wav, ASPECTS[aspect]);
+  const size = ASPECTS[aspect];
+  const rendered = await renderTimeline(organizationId, frames, plan, 300_000, sound.wav, size, async (file) => (await checkVideo(file, { width: size.width, height: size.height, durationS: plan.totalS, sound: true })).problems);
   if (!rendered.ok) return { ok: false, error: rendered.error, costMicros };
   const { width, height } = ASPECTS[aspect];
   const { asset: video } = await saveAsset(db, {

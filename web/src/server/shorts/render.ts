@@ -7,7 +7,8 @@ import { gatherFootage, footageCredits, type FootageKeys, type FootagePlan, type
 import { NEWS_H, NEWS_W, renderNewsBackdrop, renderNewsFrame, renderNewsOverlay, renderNewsShade, type NewsFrame } from "./frames";
 import { captionChunks, timeChunks, type NewsScript } from "./script";
 import { decodeWav, encodeWav, mixSoundtrack, moodFor } from "../media/soundtrack";
-import { CRAFT, seedFor } from "../media/video-craft";
+import { CRAFT, VIDEO_STYLES, seedFor, type VideoStyle } from "../media/video-craft";
+import { checkVideo, type QaFacts } from "../media/qa";
 
 /** Seconds the closing card stays on screen after the last sentence. */
 export const OUTRO_S = 1.6;
@@ -18,7 +19,7 @@ export type TimelineFrame = Omit<NewsFrame, "kit" | "category" | "channelName" |
  * Frames for the whole video from the narration timing: the hook card while the hook is spoken, then one card per
  * sentence whose caption changes every few words in step with the voice, then a short closing card.
  */
-export function buildNewsTimeline(script: NewsScript, segments: { start: number; end: number }[], totalS: number): TimelineFrame[] {
+export function buildNewsTimeline(script: NewsScript, segments: { start: number; end: number }[], totalS: number, opts: { pop?: boolean } = {}): TimelineFrame[] {
   const sentences = [script.hook, ...script.lines.map((l) => l.say)];
   if (segments.length !== sentences.length) throw new Error("Narration and script do not line up");
   const out: TimelineFrame[] = [];
@@ -38,7 +39,7 @@ export function buildNewsTimeline(script: NewsScript, segments: { start: number;
             : { kind: "line", headline: script.lines[i - 1]!.screen, caption: c.text, word: w.word, step: i, steps };
         // A new caption pops in over its first frames (and the title scales in at the very start), then holds.
         const intro = out.length === 0;
-        const pops = w.word === 0 && w.end - w.start > POP.length / 30 + 0.08 ? POP : [];
+        const pops = opts.pop !== false && w.word === 0 && w.end - w.start > POP.length / 30 + 0.08 ? POP : [];
         let t = w.start;
         for (const pop of pops) {
           out.push({ ...base, pop, ...(intro ? { intro: true } : {}), start: rnd(t), end: rnd(t + 1 / 30) });
@@ -95,7 +96,7 @@ export function buildNewsArgs(listFile: string, wavFile: string, outFile: string
   ];
 }
 
-export type NewsRender = { ok: true; bytes: Uint8Array; durationMs: number; frames: number; credits?: string[]; shots?: number; note?: string } | { ok: false; error: string };
+export type NewsRender = { ok: true; bytes: Uint8Array; durationMs: number; frames: number; credits?: string[]; shots?: number; note?: string; qa?: QaFacts } | { ok: false; error: string };
 
 /** One scene per sentence: from its start (0 for the hook) until the next sentence starts; the last runs to the end. */
 export function sceneSpans(segments: { start: number; end: number }[], totalS: number): { start: number; end: number }[] {
@@ -182,10 +183,11 @@ const ENCODE = [
   "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-chroma_sample_location", "left",
 ];
 const HEAD = ["-y", "-hide_banner", "-loglevel", "error", "-nostdin"];
-/** Zoom factor for the first quarter second of a shot: starts 10% in and settles, so every cut lands with a punch. */
-const PUNCH = "1+0.1*max(0,1-on/8)";
-/** Richer colour and a soft vignette on every shot; every other cut also flashes white for a moment. */
-const look = (index: number) => `eq=contrast=1.07:saturation=1.18,vignette=angle=PI/5,${index > 0 && index % 2 === 1 ? "fade=t=in:st=0:d=0.16:color=white," : ""}`;
+/** Zoom factor for the first quarter second of a shot: starts zoomed in by the style's punch and settles (1 for none). */
+const punch = (st: VideoStyle) => (st.punch > 0 ? `1+${st.punch}*max(0,1-on/8)` : "1");
+/** The style's colour and a soft vignette; the style decides which cuts flash white. */
+const look = (index: number, st: VideoStyle) =>
+  `eq=contrast=${st.contrast}:saturation=${st.saturation},vignette=angle=PI/5,${st.flashEvery > 0 && index > 0 && index % st.flashEvery === 0 ? "fade=t=in:st=0:d=0.16:color=white," : ""}`;
 
 /**
  * ffmpeg arguments for one scene, exactly `seconds` long at 1080x1920 and 30 fps without sound:
@@ -194,21 +196,21 @@ const look = (index: number) => `eq=contrast=1.07:saturation=1.18,vignette=angle
  * - a photo moves slowly (zoom in, pan, zoom out, in turn); a landscape photo sits over a blurred copy of itself
  *   instead of being cropped to a sliver.
  */
-export function sceneArgs(shot: Pick<Shot, "kind" | "file" | "duration" | "landscape" | "skip">, seconds: number, out: string, index: number): string[] {
+export function sceneArgs(shot: Pick<Shot, "kind" | "file" | "duration" | "landscape" | "skip">, seconds: number, out: string, index: number, style: VideoStyle = VIDEO_STYLES.energetic): string[] {
   const t = Math.max(0.2, seconds);
   if (shot.kind === "video") {
     const d = shot.duration ?? 0;
     const offset = shot.skip !== undefined ? shot.skip : d > t + 2 ? Math.min(1.5, (d - t) / 3) : 0;
     const n = Math.max(1, Math.round(t * 30));
     // a punch-in on the cut, then a slow push towards the middle
-    const zoom = `zoompan=z='${PUNCH}+0.05*on/${n}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${NEWS_W}x${NEWS_H}:fps=30`;
+    const zoom = `zoompan=z='${punch(style)}+${style.push}*on/${n}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${NEWS_W}x${NEWS_H}:fps=30`;
     return [
       ...HEAD,
       "-stream_loop", "-1",
       ...(offset > 0 ? ["-ss", offset.toFixed(2)] : []),
       "-i", shot.file,
       "-t", t.toFixed(3), "-an",
-      "-vf", `scale=${NEWS_W}:${NEWS_H}:force_original_aspect_ratio=increase,crop=${NEWS_W}:${NEWS_H},setsar=1,fps=30,${zoom},${look(index)}${SAME}`,
+      "-vf", `scale=${NEWS_W}:${NEWS_H}:force_original_aspect_ratio=increase,crop=${NEWS_W}:${NEWS_H},setsar=1,fps=30,${zoom},${look(index, style)}${SAME}`,
       ...ENCODE,
       out,
     ];
@@ -225,7 +227,7 @@ export function sceneArgs(shot: Pick<Shot, "kind" | "file" | "duration" | "lands
     { z: "1.1", x: "(iw-iw/zoom)/2", y: `(ih-ih/zoom)*(1-${e})` },
   ];
   const m = moves[index % moves.length]!;
-  const zoom = `zoompan=z='(${m.z})*(${PUNCH})':x='${m.x}':y='${m.y}':d=${n}:s=${NEWS_W}x${NEWS_H}:fps=30,setsar=1,${look(index)}${SAME}`;
+  const zoom = `zoompan=z='(${m.z})*(${punch(style)})':x='${m.x}':y='${m.y}':d=${n}:s=${NEWS_W}x${NEWS_H}:fps=30,setsar=1,${look(index, style)}${SAME}`;
   const fill = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
   const graph = shot.landscape
     ? `[0:v]split[a][b];[a]${fill},boxblur=40:4,eq=brightness=-0.08[bg];[b]scale=${W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2-${Math.round(H * 0.12)},${zoom}[v]`
@@ -234,7 +236,7 @@ export function sceneArgs(shot: Pick<Shot, "kind" | "file" | "duration" | "lands
 }
 
 /** Joins the scenes, lays the text frames over them and adds the narration. */
-export function buildFootageArgs(sceneList: string, overlayList: string, wavFile: string, outFile: string, totalS: number, shadeFile?: string): string[] {
+export function buildFootageArgs(sceneList: string, overlayList: string, wavFile: string, outFile: string, totalS: number, shadeFile?: string, fadeOut = true): string[] {
   const shade = shadeFile ? "[b][s]overlay=0:0:format=auto[bs];[bs]" : "[b]";
   return [
     ...HEAD,
@@ -243,9 +245,9 @@ export function buildFootageArgs(sceneList: string, overlayList: string, wavFile
     "-reinit_filter", "0", "-f", "concat", "-safe", "0", "-i", overlayList,
     "-i", wavFile,
     ...(shadeFile ? ["-loop", "1", "-framerate", "30", "-i", shadeFile] : []),
-    // shade under the text, then the text; the picture fades to black over the last half second
+    // shade under the text, then the text; the picture fades to black over the last half second (unless the style loops)
     "-filter_complex",
-    `[1:v]fps=30,format=rgba[o];[0:v]format=yuv420p[b];${shadeFile ? "[3:v]format=rgba[s];" : ""}${shade}[o]overlay=0:0:format=auto,format=yuv420p,fade=t=out:st=${Math.max(0, totalS - 0.5).toFixed(2)}:d=0.5[v]`,
+    `[1:v]fps=30,format=rgba[o];[0:v]format=yuv420p[b];${shadeFile ? "[3:v]format=rgba[s];" : ""}${shade}[o]overlay=0:0:format=auto,format=yuv420p${fadeOut ? `,fade=t=out:st=${Math.max(0, totalS - 0.5).toFixed(2)}:d=0.5` : ""}[v]`,
     "-map", "[v]", "-map", "2:a",
     "-af", `loudnorm=I=${CRAFT.lufs}:TP=${CRAFT.truePeak}:LRA=11,apad=pad_dur=3`,
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
@@ -266,6 +268,7 @@ async function renderWithFootage(
   spans: { start: number; end: number }[],
   shots: (Shot | null)[],
   deadline: number,
+  style: VideoStyle,
 ): Promise<NewsRender> {
   const left = () => Math.max(10_000, deadline - Date.now());
   let backdrop: string | null = null;
@@ -280,7 +283,7 @@ async function renderWithFootage(
       shot = { kind: "image", file: backdrop, source: "commons", credit: "", attribution: "", illustrative: false };
     }
     const out = path.join(dir, `scene${i}.mp4`);
-    let r = await runProcess(ffmpegBinary(), sceneArgs(shot, span.end - span.start, out, i), left());
+    let r = await runProcess(ffmpegBinary(), sceneArgs(shot, span.end - span.start, out, i, style), left());
     if (r.code !== 0 && shot.file !== backdrop) {
       // A file ffmpeg cannot read: the colour background instead of losing the video.
       if (!backdrop) {
@@ -288,7 +291,7 @@ async function renderWithFootage(
         await fs.writeFile(backdrop, await renderNewsBackdrop(common.category));
       }
       shots[i] = null;
-      r = await runProcess(ffmpegBinary(), sceneArgs({ kind: "image", file: backdrop }, span.end - span.start, out, i), left());
+      r = await runProcess(ffmpegBinary(), sceneArgs({ kind: "image", file: backdrop }, span.end - span.start, out, i, style), left());
     }
     if (r.timedOut) return { ok: false, error: "FFmpeg timed out while preparing the footage." };
     if (r.code !== 0) return { ok: false, error: `FFmpeg could not prepare scene ${i + 1}: ${r.stderr.trim().split("\n").slice(-2).join(" ").slice(0, 200)}` };
@@ -320,13 +323,15 @@ async function renderWithFootage(
   const shade = path.join(dir, "shade.png");
   await fs.writeFile(shade, await renderNewsShade());
   const out = path.join(dir, "out.mp4");
-  const r = await runProcess(ffmpegBinary(), buildFootageArgs(sceneList, overlayList, wavFile, out, totalS, shade), left());
+  const r = await runProcess(ffmpegBinary(), buildFootageArgs(sceneList, overlayList, wavFile, out, totalS, shade, style.ending === "fade"), left());
   if (r.timedOut) return { ok: false, error: "FFmpeg timed out while rendering the news video." };
   if (r.code !== 0) return { ok: false, error: `FFmpeg failed: ${r.stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300)}` };
+  const qa = await checkVideo(out, { width: NEWS_W, height: NEWS_H, durationS: totalS, sound: true }, left());
+  if (!qa.ok) return { ok: false, error: `quality check: ${qa.problems.join("; ")}` };
   const bytes = new Uint8Array(await fs.readFile(out));
   if (bytes.byteLength < 10_000) return { ok: false, error: "FFmpeg produced an empty file." };
   const used = shots.filter(Boolean).length;
-  return { ok: true, bytes, durationMs: Math.round(totalS * 1000), frames: drawn.size, credits: footageCredits(shots), shots: used };
+  return { ok: true, bytes, durationMs: Math.round(totalS * 1000), frames: drawn.size, credits: footageCredits(shots), shots: used, qa: qa.facts };
 }
 
 /** Draws the frames (identical ones once), writes the narration and muxes the MP4 in a temp folder that is removed after. */
@@ -338,20 +343,24 @@ export async function renderNewsShort(
   totalS: number,
   timeoutMs = 300_000,
   footage?: FootageRequest,
+  style: VideoStyle = VIDEO_STYLES.explainer,
 ): Promise<NewsRender> {
   if (!(await ffmpegAvailable())) return { ok: false, error: "FFmpeg not available on this server." };
   const dir = path.join(orgDir(organizationId), `tmp-news-${randomBytes(8).toString("hex")}`);
   await fs.mkdir(dir, { recursive: true });
   let note: string | undefined;
   // Narration, music, a hit on the first frame, a whoosh on every cut and a chime for the ending, in one track.
-  const writeSound = async (cuts: number[]) => {
+  const writeSound = async (cuts: number[], sentenceCuts: number[]) => {
     const file = path.join(dir, "sound.wav");
     let bytes = wav;
     try {
       const v = decodeWav(wav);
       const outroAt = timeline.find((f) => f.kind === "outro")?.start;
       const seed = seedFor(timeline[0]?.headline ?? "");
-      bytes = encodeWav(mixSoundtrack({ voice: v.pcm, rate: v.rate, totalS, mood: moodFor(common.category), cuts, outroAt, seed }), v.rate);
+            // the style decides where whooshes land and whether the first frame gets a hit
+      const whooshes = style.whoosh === "every" ? cuts : style.whoosh === "sentences" ? sentenceCuts : [];
+      const mood = style.name === "calm" ? "serious" : moodFor(common.category);
+      bytes = encodeWav(mixSoundtrack({ voice: v.pcm, rate: v.rate, totalS, mood, cuts: whooshes, hit: style.hit, outroAt, seed }), v.rate);
     } catch {
       // the narration alone
     }
@@ -362,14 +371,17 @@ export async function renderNewsShort(
     // Real footage and photos when any can be found; the text-card video otherwise, or when the footage render fails.
     if (footage && footage.wants.length === footage.segments.length && footage.wants.length > 0) {
       // A new picture every few seconds: long sentences get two or three shots.
-      const split = splitScenes(sceneSpans(footage.segments, totalS), footage.wants);
+      const split = splitScenes(sceneSpans(footage.segments, totalS), footage.wants, style.maxShotS);
       const found = await gatherFootage(split.map((p) => p.want), dir, { keys: footage.keys, signal: footage.signal, ...footage.plan });
       if (found.some(Boolean)) {
         const merged = mergeEmpty(split, found);
         const pieces = merged.pieces;
         const shots = fillGaps(pieces, merged.shots);
-        const wavFile = await writeSound(pieces.map((p) => p.start));
-        const r = await renderWithFootage(dir, timeline, common, wavFile, totalS, pieces, shots, Date.now() + timeoutMs * 2);
+        const wavFile = await writeSound(
+          pieces.map((p) => p.start),
+          pieces.filter((p, k) => k > 0 && p.sentence !== pieces[k - 1]!.sentence).map((p) => p.start),
+        );
+        const r = await renderWithFootage(dir, timeline, common, wavFile, totalS, pieces, shots, Date.now() + timeoutMs * 2, style);
         if (r.ok) return r;
         note = `Made without footage: ${r.error}`;
       } else note = "No suitable footage or photos were found, so the video uses text cards.";
@@ -390,14 +402,17 @@ export async function renderNewsShort(
     }
     const list = path.join(dir, "list.txt");
     await fs.writeFile(list, concatList(files, timeline.map((f) => f.end - f.start)));
-    const wavFile = await writeSound(timeline.filter((f, i) => i > 0 && f.step !== timeline[i - 1]!.step).map((f) => f.start));
+    const starts = timeline.filter((f, i) => i > 0 && f.step !== timeline[i - 1]!.step).map((f) => f.start);
+    const wavFile = await writeSound(starts, starts);
     const out = path.join(dir, "out.mp4");
     const r = await runProcess(ffmpegBinary(), buildNewsArgs(list, wavFile, out), timeoutMs);
     if (r.timedOut) return { ok: false, error: "FFmpeg timed out while rendering the news video." };
     if (r.code !== 0) return { ok: false, error: `FFmpeg failed: ${r.stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300)}` };
+    const qa = await checkVideo(out, { width: NEWS_W, height: NEWS_H, durationS: totalS, sound: true });
+    if (!qa.ok) return { ok: false, error: `The video failed its quality check, so it was not saved: ${qa.problems.join("; ")}` };
     const bytes = new Uint8Array(await fs.readFile(out));
     if (bytes.byteLength < 10_000) return { ok: false, error: "FFmpeg produced an empty file." };
-    return { ok: true, bytes, durationMs: Math.round(totalS * 1000), frames: drawn.size, ...(note ? { note } : {}) };
+    return { ok: true, bytes, durationMs: Math.round(totalS * 1000), frames: drawn.size, qa: qa.facts, ...(note ? { note } : {}) };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }

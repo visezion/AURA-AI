@@ -8,7 +8,8 @@ import { errMessage } from "../agents/util";
 import { authorize } from "../autonomy/authorize";
 import { recordDecision } from "../autonomy/decisions";
 import { channelConnector } from "../connectors/registry";
-import { postMediaMarker } from "../connectors/media";
+import { parsePostMedia, postMediaMarker } from "../connectors/media";
+import { VIDEO_STYLES, chooseCreative, videoScore, type CreativeHistory, type CreativePlan } from "../media/video-craft";
 import { loadBrandKit } from "../creative/kit";
 import { fetchGoogleFont } from "../creative/site-brand";
 import { assetFilePath, saveAsset } from "../creative/storage";
@@ -186,18 +187,73 @@ export function newsPostText(script: NewsScript, story: PickedStory, credits: st
   return [script.title, "", script.summary, "", NEWS_SOURCES_HEADING, ...sources, ...footage, "", AI_NOTE, "", tags.map((t) => `#${t}`).join(" ")].join("\n");
 }
 
-export type MadeShort = { ok: true; postId: number; title: string; costMicros: number } | { ok: false; why: string; costMicros: number };
+export type MadeShort = { ok: true; postId: number; title: string; costMicros: number; creative?: CreativePlan } | { ok: false; why: string; costMicros: number };
+
+/** Days a published video gathers views before its numbers count, and how far back results are read. */
+const SETTLE_DAYS = 2;
+const RESULT_DAYS = 30;
+
+/**
+ * The creative memory: what the last videos used (style, opening, structure) and how each published video's style did
+ * (views, likes and comments once it has had a couple of days), so the next choice avoids repeats and leans on results.
+ */
+export async function creativeHistory(db: Db, organizationId: number, productId: number, now: Date): Promise<CreativeHistory> {
+  type Spec = { creative?: { style?: string; opening?: string; structure?: string } };
+  const made = await db
+    .select({ spec: assets.spec })
+    .from(assets)
+    .where(and(eq(assets.organizationId, organizationId), eq(assets.productId, productId), eq(assets.kind, "video")))
+    .orderBy(desc(assets.createdAt))
+    .limit(8);
+  const recent = made.map((a) => (a.spec as Spec).creative ?? {}).map((c) => ({ style: c.style, opening: c.opening, structure: c.structure }));
+  const published = await db
+    .select({ body: posts.body, metrics: posts.metrics })
+    .from(posts)
+    .where(
+      and(
+        eq(posts.organizationId, organizationId),
+        eq(posts.productId, productId),
+        like(posts.topic, `${NEWS_TOPIC_PREFIX}%`),
+        eq(posts.status, "published"),
+        isNotNull(posts.metrics),
+        gte(posts.publishedAt, new Date(now.getTime() - RESULT_DAYS * DAY)),
+        lt(posts.publishedAt, new Date(now.getTime() - SETTLE_DAYS * DAY)),
+      ),
+    )
+    .limit(300);
+  const ids = [...new Set(published.map((p) => parsePostMedia(p.body).assetId).filter((id): id is number => id !== null))];
+  const specs = ids.length ? await db.select({ id: assets.id, spec: assets.spec }).from(assets).where(and(eq(assets.organizationId, organizationId), inArray(assets.id, ids))) : [];
+  const styleOf = new Map(specs.map((a) => [a.id, (a.spec as Spec).creative?.style]));
+  const results = published.flatMap((p) => {
+    const id = parsePostMedia(p.body).assetId;
+    const style = id !== null ? styleOf.get(id) : undefined;
+    const score = videoScore(p.metrics);
+    return style && score !== null ? [{ style, score }] : [];
+  });
+  return { recent, results };
+}
+
 
 /** Writes, checks, voices, renders and schedules one news Short for one story. */
 export async function makeNewsShort(
   db: Db,
-  ctx: { org: Organization; product: Product; story: PickedStory; when: Date; voice: string; channelName: string; avoidTitles: string[]; signal?: AbortSignal },
+  ctx: { org: Organization; product: Product; story: PickedStory; when: Date; voice: string; channelName: string; avoidTitles: string[]; creative?: CreativePlan; signal?: AbortSignal },
 ): Promise<MadeShort> {
   const { org, product, story } = ctx;
   let cost = 0;
+  // The creative director's plan: style, opening and story shape for this video.
+  let plan = ctx.creative ?? chooseCreative(story.category, { recent: [], results: [] });
   const articles = await readArticles(story, ctx.signal);
   const sources = sourceBlock(story, articles);
-  const written = await writeScript(db, { organizationId: org.id, productId: product.id, story, sources, avoidTitles: ctx.avoidTitles, signal: ctx.signal });
+  const written = await writeScript(db, {
+    organizationId: org.id,
+    productId: product.id,
+    story,
+    sources,
+    avoidTitles: ctx.avoidTitles,
+    creative: { opening: plan.opening, structure: plan.structure, narration: VIDEO_STYLES[plan.style].narration },
+    signal: ctx.signal,
+  });
   cost += written.costMicros;
   if (!written.ok) return { ok: false, why: `script: ${written.why}`, costMicros: cost };
   let script = written.script;
@@ -216,14 +272,17 @@ export async function makeNewsShort(
   }
   if (!check.ok) return { ok: false, why: `fact check: ${check.problems.slice(0, 2).join("; ")}`, costMicros: cost };
 
+  // A somber story is always made calm: no flashes, hits or whooshes, gentler music and pace.
+  if (script.tone === "somber" && plan.style !== "calm") plan = { ...plan, style: "calm", why: "somber story: calm style" };
+  const style = VIDEO_STYLES[plan.style];
   let narration;
   try {
-    narration = await narrate([script.hook, ...script.lines.map((l) => l.say)], ctx.voice);
+    narration = await narrate([script.hook, ...script.lines.map((l) => l.say)], ctx.voice, style.speed);
   } catch (e) {
     return { ok: false, why: `voice: ${errMessage(e).slice(0, 200)}`, costMicros: cost };
   }
   const totalS = narration.durationS + OUTRO_S;
-  const timeline = buildNewsTimeline(script, narration.segments, totalS);
+  const timeline = buildNewsTimeline(script, narration.segments, totalS, { pop: style.pop });
   const kit = await loadBrandKit(db, product);
   const dateLabel = ctx.when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const outlets = [...new Set(story.items.map((h) => h.outlet))];
@@ -232,7 +291,7 @@ export async function makeNewsShort(
     segments: narration.segments,
     keys: footageKeysOf(newsSettingsOf(org)),
     signal: ctx.signal,
-  });
+  }, style);
   if (!rendered.ok) return { ok: false, why: rendered.error, costMicros: cost };
 
   const { asset } = await saveAsset(db, {
@@ -258,6 +317,8 @@ export async function makeNewsShort(
       generator: rendered.shots ? "kokoro+ffmpeg+footage" : "kokoro+ffmpeg",
       footage: rendered.credits ?? [],
       ...(rendered.note ? { footageNote: rendered.note } : {}),
+      creative: plan,
+      ...(rendered.qa ? { qa: rendered.qa } : {}),
       silent: false,
     },
   });
@@ -266,7 +327,7 @@ export async function makeNewsShort(
     .insert(posts)
     .values({ organizationId: org.id, productId: product.id, channel: "youtube", body, source: "ai", angle: "news", topic: `${NEWS_TOPIC_PREFIX}${story.topic}`.slice(0, 300), status: "scheduled", scheduledAt: ctx.when })
     .returning({ id: posts.id });
-  return { ok: true, postId: row!.id, title: story.trend ? `${script.title} (Google Trends: “${story.trend.term}”, ${trafficLabel(story.trend.traffic) || "rising"} searches)` : script.title, costMicros: cost };
+  return { ok: true, postId: row!.id, creative: plan, title: story.trend ? `${script.title} (Google Trends: “${story.trend.term}”, ${trafficLabel(story.trend.traffic) || "rising"} searches)` : script.title, costMicros: cost };
 }
 
 export type NewsRun = { orgs: number; created: number; skipped: string[]; costMicros: number; ramp: string[] };
@@ -363,18 +424,20 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
     }
     const avoidTitles = existing.map((e) => e.title.split("\n")[0]!).slice(0, 12);
     const queue = [...picked.stories];
+    const history = await creativeHistory(db, org.id, product.id, now);
     const made: string[] = [];
     const notes: string[] = [];
     for (const when of slots) {
       // Up to three stories per slot: one failing its fact check does not leave the slot empty.
       for (let attempt = 0; attempt < 3 && queue.length; attempt++) {
         const story = queue.shift()!;
-        const r = await makeNewsShort(db, { org, product, story, when, voice: settings.voice || DEFAULT_VOICE, channelName, avoidTitles: [...avoidTitles, ...made], signal: opts.signal }).catch(
+        const r = await makeNewsShort(db, { org, product, story, when, voice: settings.voice || DEFAULT_VOICE, channelName, avoidTitles: [...avoidTitles, ...made], creative: chooseCreative(story.category, history), signal: opts.signal }).catch(
           (e: unknown): MadeShort => ({ ok: false, why: errMessage(e).slice(0, 200), costMicros: 0 }),
         );
         run.costMicros += r.costMicros;
         if (r.ok) {
           made.push(r.title);
+          if (r.creative) history.recent.unshift({ style: r.creative.style, opening: r.creative.opening, structure: r.creative.structure });
           run.created++;
           break;
         }

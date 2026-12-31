@@ -16,7 +16,7 @@ vi.mock("@/server/creative/site-brand", async (orig) => ({ ...(await orig<typeof
 
 import { createTestDb, makeOrg, makeProduct } from "./db";
 import type { Db } from "@/db";
-import { connectors, organizations, posts, products } from "@/db/schema";
+import { assets, connectors, organizations, posts, products } from "@/db/schema";
 import { encryptSecret } from "@/server/crypto";
 import { publishDue } from "@/server/agents/publishing";
 import { collectHeadlines, googleNewsOutlet, type Headline } from "@/server/shorts/feeds";
@@ -449,6 +449,13 @@ describe("hourly news Shorts job", () => {
     expect(footage.wants).toHaveLength(footage.segments.length);
     expect(footage.wants.every((w) => w.scene.length > 0)).toBe(true);
     expect(footage.keys).toEqual({ pexels: undefined, pixabay: undefined });
+    // The creative director chose a style for the story; the renderer got it and the video records the choice.
+    const style = m.render.mock.calls[0]![7] as { name: string; maxShotS: number };
+    expect(["documentary", "cinematic", "explainer", "energetic", "calm"]).toContain(style.name);
+    const videos = await db.select().from(assets).where(eq(assets.organizationId, org.id));
+    const creative = (videos[0]!.spec as { creative?: { style: string; opening: string; structure: string } }).creative;
+    expect(creative?.style).toBe(style.name);
+    expect(creative?.opening.length).toBeGreaterThan(10);
 
     // The next run an hour later does not fill the same slots again or repeat the stories.
     const again = await newsShorts(db, new Date(JOB_NOW.getTime() + 60_000), { organizationId: org.id, headlines: HEADLINES, trends: [] });

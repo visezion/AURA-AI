@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chime, decodeWav, encodeWav, impact, mixSoundtrack, moodFor, polishVoice, synthMusic, voiceEnvelope, whoosh } from "@/server/media/soundtrack";
-import { OPENINGS, pickFor, seedFor } from "@/server/media/video-craft";
+import { OPENINGS, STRUCTURES, VIDEO_STYLES, chooseCreative, pickFor, seedFor, videoScore, type CreativeHistory } from "@/server/media/video-craft";
+import { judgeQa, parseQaLog } from "@/server/media/qa";
 import { buildFootageArgs, buildNewsTimeline, fillGaps, mergeEmpty, sceneArgs, splitScenes, wordTimes, OUTRO_S } from "@/server/shorts/render";
 import { relevantTo, type Shot } from "@/server/shorts/footage";
 import { buildTimelineArgs, planAdTimeline, pushZooms, PUSH_ZOOM } from "@/server/creative/video";
@@ -127,11 +128,15 @@ describe("pictures that keep moving", () => {
     expect(fillGaps([{ start: 0, end: 1 }], [null])).toEqual([null]);
   });
 
-  it("lands every cut with a punch-in, eases photo moves, flashes on alternate cuts", () => {
-    const v = sceneArgs({ kind: "video", file: "c.mp4", duration: 20 }, 3, "s.mp4", 1).join(" ");
+  it("moves, cuts and flashes the way the style says", () => {
+    const v = sceneArgs({ kind: "video", file: "c.mp4", duration: 20 }, 3, "s.mp4", 3, VIDEO_STYLES.energetic).join(" ");
     expect(v).toMatch(/zoompan=z='1\+0\.1\*max\(0,1-on\/8\)/);
     expect(v).toMatch(/fade=t=in:st=0:d=0\.16:color=white/);
     expect(v).toMatch(/vignette/);
+    const calm = sceneArgs({ kind: "video", file: "c.mp4", duration: 20 }, 3, "s.mp4", 3, VIDEO_STYLES.calm).join(" ");
+    expect(calm).toMatch(/zoompan=z='1\+0\.03\*on/);
+    expect(calm).not.toMatch(/color=white/);
+    expect(sceneArgs({ kind: "video", file: "c.mp4", duration: 20 }, 3, "s.mp4", 1, VIDEO_STYLES.energetic).join(" ")).not.toMatch(/color=white/);
     const p = sceneArgs({ kind: "image", file: "p.jpg" }, 3, "s.mp4", 2).join(" ");
     expect(p).toMatch(/\(3-2\*on\/90\)/);
     expect(p).not.toMatch(/color=white/);
@@ -144,6 +149,8 @@ describe("pictures that keep moving", () => {
     const graph = a[a.indexOf("-filter_complex") + 1]!;
     expect(graph).toContain("[3:v]format=rgba[s]");
     expect(graph).toContain("fade=t=out:st=19.50:d=0.5");
+    const loop = buildFootageArgs("s.txt", "o.txt", "v.wav", "out.mp4", 20, "shade.png", false);
+    expect(loop[loop.indexOf("-filter_complex") + 1]).not.toContain("fade=t=out");
     expect(a[a.indexOf("-af") + 1]).toContain("loudnorm=I=-14:TP=-1");
   });
 
@@ -210,5 +217,76 @@ describe("narrated ads", () => {
     const silent = buildTimelineArgs(files, "out.mp4", plan.items);
     expect(silent).toContain("-an");
     expect(silent).toContain("-loop");
+  });
+});
+
+describe("creative director", () => {
+  const seq = (...xs: number[]) => {
+    let i = 0;
+    return () => xs[i++ % xs.length]!;
+  };
+  const none: CreativeHistory = { recent: [], results: [] };
+
+  it("picks a style that suits the story and never the same opening or structure as the last videos", () => {
+    const recent = [{ style: "explainer", opening: OPENINGS[0], structure: STRUCTURES[0] }, { opening: OPENINGS[1], structure: STRUCTURES[1] }, { opening: OPENINGS[2] }];
+    for (let k = 0; k < 20; k++) {
+      const p = chooseCreative("tech", { recent, results: [] }, Math.random);
+      expect(["explainer", "energetic", "cinematic"]).toContain(p.style);
+      expect(p.style).not.toBe("explainer");
+      expect(OPENINGS.slice(0, 3)).not.toContain(p.opening);
+      expect(STRUCTURES.slice(0, 2)).not.toContain(p.structure);
+    }
+    expect(chooseCreative("sports", none, seq(0.1)).style).not.toBe("calm");
+  });
+
+  it("makes somber stories calm", () => {
+    expect(chooseCreative("world", none, Math.random, true)).toMatchObject({ style: "calm" });
+  });
+
+  it("leans on the style with the best measured results, while still exploring", () => {
+    const results = [
+      ...Array.from({ length: 4 }, () => ({ style: "cinematic", score: 900 })),
+      ...Array.from({ length: 4 }, () => ({ style: "explainer", score: 100 })),
+    ];
+    const best = chooseCreative("tech", { recent: [], results }, seq(0.5, 0.2, 0.5));
+    expect(best.style).toBe("cinematic");
+    expect(best.why).toMatch(/best measured/);
+    const explore = chooseCreative("tech", { recent: [], results }, seq(0.5, 0.5, 0.95, 0));
+    expect(explore.why).toMatch(/exploring/);
+    const few = chooseCreative("tech", { recent: [], results: results.slice(0, 2) }, seq(0.5));
+    expect(few.why).toMatch(/not enough results/);
+  });
+
+  it("scores videos by views, likes, comments and shares", () => {
+    expect(videoScore({ views: 100, likes: 2, comments: 1 })).toBe(140);
+    expect(videoScore({ likes: 3 })).toBeNull();
+    expect(videoScore(null)).toBeNull();
+    expect(() => pickFor([], "x")).toThrow();
+  });
+});
+
+describe("quality check", () => {
+  const log = [
+    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'out.mp4':",
+    "  Duration: 00:00:25.20, start: 0.000000, bitrate: 2379 kb/s",
+    "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive), 1080x1920 [SAR 1:1 DAR 9:16], 2210 kb/s, 30 fps",
+    "[Parsed_blackdetect_0 @ 0] black_start:13.4 black_end:14.4 black_duration:0.966667",
+    "[silencedetect @ 0] silence_end: 9 | silence_duration: 1.6",
+    "[Parsed_ebur128_0 @ 0] Summary:",
+    "  Integrated loudness:",
+    "    I:         -15.3 LUFS",
+  ].join("\n");
+
+  it("reads size, length, black, silence and loudness from FFmpeg's log", () => {
+    expect(parseQaLog(log)).toEqual({ durationS: 25.2, width: 1080, height: 1920, lufs: -15.3, blackS: 0.966667, longestSilenceS: 1.6 });
+  });
+
+  it("passes a good video and names every problem in a bad one", () => {
+    const want = { width: 1080, height: 1920, durationS: 25, sound: true };
+    expect(judgeQa(parseQaLog(log), want).ok).toBe(true);
+    const bad = judgeQa({ durationS: 12, width: 1280, height: 720, lufs: -40, blackS: 6, longestSilenceS: 5 }, want);
+    expect(bad.ok).toBe(false);
+    expect(bad.problems.join(" | ")).toMatch(/1280x720.*length is 12\.0.*black.*silent.*silence/);
+    expect(judgeQa({ ...parseQaLog(log), lufs: null }, want).problems).toContain("no sound track");
   });
 });

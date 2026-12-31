@@ -236,8 +236,9 @@ export async function renderTimeline(
   timeoutMs = 240_000,
   wav?: Uint8Array,
   size?: { width: number; height: number },
+  check?: (file: string) => Promise<string[]>,
 ): Promise<RenderResult> {
-  return renderFrames(organizationId, frames, (files, out, audio) => buildTimelineArgs(files, out, plan.items, audio, size), plan.totalS, timeoutMs, wav);
+  return renderFrames(organizationId, frames, (files, out, audio) => buildTimelineArgs(files, out, plan.items, audio, size), plan.totalS, timeoutMs, wav, check);
 }
 
 async function renderFrames(
@@ -247,6 +248,8 @@ async function renderFrames(
   totalS: number,
   timeoutMs: number,
   wav?: Uint8Array,
+  /** Quality checks on the finished file; any problem stops the video from being saved. */
+  check?: (file: string) => Promise<string[]>,
 ): Promise<RenderResult> {
   if (!(await ffmpegAvailable())) return { ok: false, error: "FFmpeg not available on this server, so no video was created. Install ffmpeg or use the Docker image that includes it." };
   const dir = path.join(orgDir(organizationId), `tmp-${randomBytes(8).toString("hex")}`);
@@ -267,6 +270,8 @@ async function renderFrames(
     const r = await runProcess(ffmpegBinary(), argsFor(files, out, audio), timeoutMs);
     if (r.timedOut) return { ok: false, error: "FFmpeg timed out while rendering the video." };
     if (r.code !== 0) return { ok: false, error: `FFmpeg failed: ${r.stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300)}` };
+    const problems = check ? await check(out) : [];
+    if (problems.length) return { ok: false, error: `The video failed its quality check, so it was not saved: ${problems.join("; ")}` };
     const bytes = new Uint8Array(await fs.readFile(out));
     if (bytes.byteLength < 1000) return { ok: false, error: "FFmpeg produced an empty file." };
     return { ok: true, bytes, durationMs: Math.round(totalS * 1000) };
