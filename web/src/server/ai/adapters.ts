@@ -8,7 +8,11 @@ export type ChatRequest = {
   jsonSchema?: Record<string, unknown>;
   maxTokens: number;
   temperature?: number;
+  /** Pictures shown with the prompt (vision): small JPEG or PNG, base64 without the data: prefix. */
+  images?: ChatImage[];
 };
+
+export type ChatImage = { mime: "image/jpeg" | "image/png"; data: string };
 
 export type ChatResult = {
   text: string;
@@ -86,7 +90,9 @@ async function openaiChat(cfg: ProviderConfig, req: ChatRequest, signal?: AbortS
   const body: Record<string, unknown> = {
     model: req.model,
     instructions: req.system,
-    input: req.prompt,
+    input: req.images?.length
+      ? [{ role: "user", content: [...req.images.map((i) => ({ type: "input_image", image_url: `data:${i.mime};base64,${i.data}` })), { type: "input_text", text: req.prompt }] }]
+      : req.prompt,
     max_output_tokens: req.maxTokens,
   };
   if (req.temperature != null) body.temperature = req.temperature;
@@ -127,7 +133,7 @@ async function compatibleChat(cfg: ProviderConfig, req: ChatRequest, signal?: Ab
     max_tokens: req.maxTokens,
     messages: [
       { role: "system", content: system },
-      { role: "user", content: req.prompt },
+      { role: "user", content: req.images?.length ? [...req.images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.data}` } })), { type: "text", text: req.prompt }] : req.prompt },
     ],
   };
   if (req.jsonSchema) body.response_format = { type: "json_object" };
@@ -161,7 +167,12 @@ async function anthropicChat(cfg: ProviderConfig, req: ChatRequest, signal?: Abo
     model: req.model,
     max_tokens: req.maxTokens,
     system: req.system,
-    messages: [{ role: "user", content: req.prompt }],
+    messages: [
+      {
+        role: "user",
+        content: req.images?.length ? [...req.images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mime, data: i.data } })), { type: "text", text: req.prompt }] : req.prompt,
+      },
+    ],
   };
   // No temperature: current Claude models reject it ("`temperature` is deprecated for this model").
   if (req.jsonSchema) {
@@ -207,7 +218,7 @@ async function ollamaChat(cfg: ProviderConfig, req: ChatRequest, signal?: AbortS
     stream: false,
     messages: [
       { role: "system", content: req.system },
-      { role: "user", content: req.prompt },
+      { role: "user", content: req.prompt, ...(req.images?.length ? { images: req.images.map((i) => i.data) } : {}) },
     ],
     options: { num_predict: req.maxTokens, ...(req.temperature != null ? { temperature: req.temperature } : {}) },
   };

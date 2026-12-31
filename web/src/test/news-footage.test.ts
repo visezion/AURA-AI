@@ -213,9 +213,9 @@ describe("footage in the news post", () => {
 
   it("asks for a picture per sentence, falling back to the on-screen phrase", () => {
     expect(shotWants(script, story)).toEqual([
-      { scene: "fireworks night", subject: "Sydney Opera House", seconds: 0 },
-      { scene: "fireworks night", seconds: 0 },
-      { scene: "Two crowds", seconds: 0 },
+      { scene: "fireworks night", subject: "Sydney Opera House", seconds: 0, say: "A million people watched." },
+      { scene: "fireworks night", seconds: 0, say: "One." },
+      { scene: "Two crowds", seconds: 0, say: "Two." },
     ]);
   });
 

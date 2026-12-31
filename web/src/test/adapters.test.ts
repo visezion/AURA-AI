@@ -78,6 +78,22 @@ describe("Anthropic", () => {
     expect(r.text).toBe("ab");
   });
 
+  it("sends pictures before the prompt for vision, in every provider's format", async () => {
+    const images = [{ mime: "image/jpeg" as const, data: "QUJD" }];
+    let f = stub(json({ content: [{ type: "text", text: "ok" }] }));
+    await chat(cfg("anthropic"), { ...req, images });
+    expect(lastCall(f).body.messages[0].content).toEqual([{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: "QUJD" } }, { type: "text", text: "PROMPT" }]);
+    f = stub(json({ output: [] }));
+    await chat(cfg("openai"), { ...req, images });
+    expect(lastCall(f).body.input[0].content[0]).toEqual({ type: "input_image", image_url: "data:image/jpeg;base64,QUJD" });
+    f = stub(json({ choices: [{ message: { content: "x" } }] }));
+    await chat(cfg("openai_compatible", { baseUrl: "http://x/v1" }), { ...req, images });
+    expect(lastCall(f).body.messages[1].content[0]).toEqual({ type: "image_url", image_url: { url: "data:image/jpeg;base64,QUJD" } });
+    f = stub(json({ message: { content: "x" } }));
+    await chat(cfg("ollama"), { ...req, images });
+    expect(lastCall(f).body.messages[1].images).toEqual(["QUJD"]);
+  });
+
   it("never sends temperature (current Claude models reject it)", async () => {
     const f = stub(json({ content: [{ type: "text", text: "ok" }] }));
     await chat(cfg("anthropic"), { ...req, temperature: 0.7 });

@@ -4,7 +4,7 @@ import { query, type Db } from "@/db";
 import { agentSettings, aiModels, aiProviders, aiUsage, organizations, type AgentKind, type AiModel, type AiProvider } from "@/db/schema";
 import { decryptSecret } from "../crypto";
 import { playbookPromptBlock } from "../teach/playbook";
-import { ProviderError, chat, listModels, type ProviderConfig } from "./adapters";
+import { ProviderError, chat, listModels, type ChatImage, type ProviderConfig } from "./adapters";
 
 export type AiCall<T> = {
   organizationId: number;
@@ -20,6 +20,8 @@ export type AiCall<T> = {
   signal?: AbortSignal;
   /** Add the owner's approved marketing playbook to the system prompt (default true). */
   playbook?: boolean;
+  /** Pictures for the model to look at (vision); each small one costs roughly 200 to 400 input tokens. */
+  images?: ChatImage[];
 };
 
 export type AiOutcome<T> =
@@ -204,7 +206,7 @@ export async function runAI<T = string>(db: Db, call: AiCall<T>): Promise<AiOutc
 
   for (const route of routes) {
     const maxTokens = Math.min(call.maxTokens ?? settings?.maxTokens ?? 1500, route.model.maxOutputTokens);
-    const estimate = costOf(route.model, estimateTokens(system + call.prompt) * 2, maxTokens * 2); // room for one repair
+    const estimate = costOf(route.model, (estimateTokens(system + call.prompt) + (call.images?.length ?? 0) * 400) * 2, maxTokens * 2); // room for one repair
     const reservation = await reserveBudget(db, {
       organizationId: call.organizationId,
       agent: call.agent,
@@ -235,7 +237,7 @@ export async function runAI<T = string>(db: Db, call: AiCall<T>): Promise<AiOutc
       let text = "";
       for (let repair = 0; repair < 2; repair++) {
         const result = await withRetries(route.provider.maxRetries, call.signal, () =>
-          chat(cfg, { model: route.model.model, system, prompt, jsonSchema, maxTokens, temperature: call.temperature }, call.signal),
+          chat(cfg, { model: route.model.model, system, prompt, jsonSchema, maxTokens, temperature: call.temperature, ...(call.images?.length ? { images: call.images } : {}) }, call.signal),
         );
         inTok += result.inputTokens;
         outTok += result.outputTokens;

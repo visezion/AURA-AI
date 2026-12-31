@@ -1,9 +1,13 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { assets, type Asset, type Organization, type Product } from "@/db/schema";
 import { runAI } from "../ai/gateway";
 import { productBrief, verifiedFactText } from "../agents/framework";
-import { aiBackdrop, imageGenKeysOf, pexelsKeyOf, photoBackdrop } from "./backdrop";
+import { aiBackdrop, imageGenKeysOf, pexelsKeyOf, photoBackdrop, pixabayKeyOf } from "./backdrop";
+import { lookAtPictures } from "../media/look";
 import { resolveBrand } from "./brand";
 import { BriefSchema, DESIGN_SYSTEM, NEEDS_IMAGE, TAKES_IMAGE, designPrompt, fallbackBrief, settleBrief, withoutImage, type DesignBrief, type Layout } from "./design";
 import type { BrandKit } from "./kit";
@@ -17,6 +21,21 @@ export type DesignOutcome = { ok: true; asset: Asset; usedAi: boolean; note: str
 
 /** The post's words without media markers and links (what the picture should be about). */
 export const postIdea = (text: string) => text.replace(/\[\[[^\]]*\]\]/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim();
+
+/** Asks the AI picture check whether a photo fits the post; true when the check cannot run (as before it existed). */
+async function photoFits(db: Db, organizationId: number, productId: number, bytes: Uint8Array, say: string, query: string, story: string): Promise<boolean> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "aura-look-"));
+  try {
+    const file = path.join(dir, "photo");
+    await fs.writeFile(file, bytes);
+    const r = await lookAtPictures(db, { organizationId, productId, agent: "creative", story }, [{ file, kind: "image", say, query }]);
+    return !r.rejected.has(0);
+  } catch {
+    return true;
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
 
 /**
  * Designs a new picture for one post: an AI art director writes the brief from the post and verified facts, a
@@ -75,7 +94,13 @@ export async function designPostImage(db: Db, org: Organization, product: Produc
       if (backdrop) from = "ai";
     }
     if (!backdrop && brief.scene) {
-      backdrop = await photoBackdrop(brief.scene, { pexels: pexelsKeyOf(settings) });
+      backdrop = await photoBackdrop(brief.scene, {
+        pexels: pexelsKeyOf(settings),
+        pixabay: pixabayKeyOf(settings),
+        // Each photo is looked at next to the hook first; one that does not fit the post is skipped.
+        accept: (bytes) => photoFits(db, org.id, product.id, bytes, `${brief.headline}. ${brief.sub}`, brief.scene, idea),
+        tries: 4,
+      });
       if (backdrop) from = "photo";
     }
     if (!backdrop && kit.hero) {

@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { fluxImage, type ImageGenKeys } from "../media/flux";
 import path from "node:path";
 import { safeFetchBytes } from "../safe-fetch";
 
@@ -13,7 +14,7 @@ import { safeFetchBytes } from "../safe-fetch";
  * Stock footage illustrates a sentence; it does not show the event itself, so the video labels it "Illustrative
  * footage" on screen.
  */
-export type FootageKeys = { pexels?: string; pixabay?: string };
+export type FootageKeys = { pexels?: string; pixabay?: string; imageGen?: ImageGenKeys };
 export type ShotWant = {
   /** A generic scene to search stock footage for, e.g. "city fireworks night". */
   scene: string;
@@ -21,8 +22,10 @@ export type ShotWant = {
   subject?: string;
   /** How long the shot is on screen. */
   seconds: number;
+  /** The sentence spoken over the shot (for the picture check). */
+  say?: string;
 };
-export type ShotSource = "pexels" | "pixabay" | "commons";
+export type ShotSource = "pexels" | "pixabay" | "commons" | "openverse" | "nasa" | "ai";
 export type Shot = {
   kind: "video" | "image";
   file: string;
@@ -41,6 +44,8 @@ export type Shot = {
   landscape?: boolean;
   /** Seconds into a video to start from (a clip shown a second time starts elsewhere). */
   skip?: number;
+  /** The lead photo of the subject's own Wikipedia article: known to show the subject, so it skips the picture check. */
+  trusted?: boolean;
 };
 export type Candidate = Omit<Shot, "file"> & { id: string; url: string; ext: string };
 
@@ -166,7 +171,7 @@ export async function wikipediaPhoto(subject: string, fetcher: Fetcher, signal?:
   const file = sum && sum.type !== "disambiguation" && sum.originalimage?.source ? commonsFileName(sum.originalimage.source) : null;
   if (!file) return [];
   const j = await getJson<{ query?: { pages?: CommonsPage[] } }>(fetcher, `${COMMONS_API}&titles=${encodeURIComponent(`File:${file}`)}`, {}, signal);
-  return commonsCandidates(j?.query?.pages ?? [], subject, false, false);
+  return commonsCandidates(j?.query?.pages ?? [], subject, false, false).map((c) => ({ ...c, trusted: true }));
 }
 
 export async function commonsPhotos(query: string, fetcher: Fetcher, signal?: AbortSignal, opts: { mustMatch?: boolean; retryMs?: number } = {}): Promise<Candidate[]> {
@@ -265,9 +270,93 @@ function commonsCandidates(pages: CommonsPage[], query: string, mustMatch: boole
   });
 }
 
+// ---------- Pixabay photos ----------
+
+type PixabayPhoto = { id: number; pageURL?: string; user?: string; largeImageURL?: string; imageWidth?: number; imageHeight?: number };
+
+/** Pixabay photos (free for commercial use, no attribution needed; credited anyway). Downloaded, never hotlinked. */
+export async function pixabayPhotos(key: string, query: string, fetcher: Fetcher, signal?: AbortSignal): Promise<Candidate[]> {
+  const j = await getJson<{ hits?: PixabayPhoto[] }>(fetcher, `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query.slice(0, 100))}&image_type=photo&safesearch=true&per_page=8`, {}, signal);
+  return (j?.hits ?? []).flatMap((p) => {
+    if (!p.largeImageURL || (p.imageWidth ?? 0) < 700) return [];
+    const who = clean(p.user ?? "") || "Pixabay";
+    return [{ id: `pixabay-p-${p.id}`, url: p.largeImageURL, ext: "jpg", kind: "image" as const, source: "pixabay" as const, credit: "Illustrative photo · Pixabay", attribution: `Photo by ${who} on Pixabay${p.pageURL ? ` (${p.pageURL})` : ""}`, illustrative: true, landscape: (p.imageWidth ?? 0) > (p.imageHeight ?? 0) * 0.8 }];
+  });
+}
+
+// ---------- Openverse ----------
+
+type OpenverseImage = { id: string; title?: string; url?: string; creator?: string; license?: string; license_version?: string; foreign_landing_url?: string; width?: number; height?: number; filetype?: string; source?: string; tags?: { name?: string }[] };
+
+/** Openverse licence code to a short name; only licences that allow commercial use without share-alike terms. */
+export function openverseLicence(code: string | undefined, version: string | undefined): string | null {
+  if (code === "cc0") return "CC0";
+  if (code === "pdm") return "Public domain";
+  if (code === "by") return `CC BY${version ? ` ${version}` : ""}`;
+  return null;
+}
+
+/**
+ * Freely licensed photos from Openverse (no key): Flickr, museums, Wikimedia and other open collections, filtered to
+ * CC0, public domain and CC BY, and to photos whose title or tags share a word with the search.
+ */
+export async function openversePhotos(query: string, fetcher: Fetcher, signal?: AbortSignal): Promise<Candidate[]> {
+  const j = await getJson<{ results?: OpenverseImage[] }>(fetcher, `https://api.openverse.org/v1/images/?q=${encodeURIComponent(query.slice(0, 100))}&license=cc0,pdm,by&mature=false&page_size=12`, {}, signal);
+  return (j?.results ?? []).flatMap((r) => {
+    const licence = openverseLicence(r.license, r.license_version);
+    const ext = (r.filetype ?? (r.url ?? "").split(".").pop() ?? "").toLowerCase().replace("jpeg", "jpg");
+    if (!licence || !r.url || !["jpg", "png"].includes(ext) || (r.width ?? 1000) < 700 || (r.height ?? 1000) < 500) return [];
+    if (!relevantTo(query, `${r.title ?? ""} ${(r.tags ?? []).map((t) => t.name ?? "").join(" ")}`)) return [];
+    const who = clean(r.creator ?? "").slice(0, 80) || "unknown author";
+    const from = clean(r.source ?? "").replace(/_/g, " ");
+    return [{ id: `openverse-${r.id}`, url: r.url, ext, kind: "image" as const, source: "openverse" as const, credit: `Illustrative photo · ${licence}`, attribution: `Photo by ${who}, ${licence}, via Openverse${from ? ` (${from})` : ""}${r.foreign_landing_url ? ` (${r.foreign_landing_url})` : ""}`, illustrative: true, landscape: (r.width ?? 0) > (r.height ?? 0) * 0.8 }];
+  });
+}
+
+// ---------- NASA ----------
+
+type NasaLink = { href?: string; render?: string; width?: number; height?: number };
+type NasaItem = { data?: { title?: string; description?: string; nasa_id?: string; keywords?: string[]; media_type?: string }[]; links?: NasaLink[] };
+
+/** The smallest listed size at least 720 wide (never above 2400); older answers list only a thumbnail, whose medium size is used. */
+export function bestNasaLink(links: NasaLink[]): NasaLink | null {
+  const sized = links.filter((l) => l.href && (l.render ?? "image") === "image" && (l.width ?? 0) >= 720 && (l.width ?? 0) <= 2400 && /\.jpe?g$/i.test(l.href));
+  if (sized.length) return sized.sort((a, b) => (a.width ?? 0) - (b.width ?? 0))[0]!;
+  const thumb = links.find((l) => l.href && /~thumb\.jpg$/i.test(l.href));
+  return thumb ? { href: thumb.href!.replace(/~thumb\.jpg$/i, "~medium.jpg") } : null;
+}
+
+/** NASA's image library (public domain, no key): space, Earth, aviation and science pictures that match the search words. */
+export async function nasaPhotos(query: string, fetcher: Fetcher, signal?: AbortSignal): Promise<Candidate[]> {
+  const j = await getJson<{ collection?: { items?: NasaItem[] } }>(fetcher, `https://images-api.nasa.gov/search?q=${encodeURIComponent(query.slice(0, 100))}&media_type=image&page_size=10`, {}, signal);
+  return (j?.collection?.items ?? []).flatMap((it) => {
+    const d = it.data?.[0];
+    const link = bestNasaLink(it.links ?? []);
+    if (!d?.nasa_id || !link?.href) return [];
+    if (!relevantTo(query, `${d.title ?? ""} ${(d.keywords ?? []).join(" ")}`)) return [];
+    return [{ id: `nasa-${d.nasa_id}`, url: link.href, ext: "jpg", kind: "image" as const, source: "nasa" as const, credit: "Photo: NASA", attribution: `${clean(d.title ?? "Image").slice(0, 80)}, NASA (public domain) (https://images.nasa.gov/details/${encodeURIComponent(d.nasa_id)})`, illustrative: true, landscape: !link.height || (link.width ?? 0) > link.height * 0.8 }];
+  });
+}
+
+// ---------- AI-made stills ----------
+
+/**
+ * A last-resort still made by an AI image model for a sentence no real picture fits: an editorial illustration (never a
+ * photo-real scene, so it cannot pass for news footage), labelled "AI-generated image" on screen.
+ */
+export function aiCandidate(want: ShotWant): Candidate {
+  const scene = want.scene.trim().slice(0, 80);
+  return { id: `ai-${scene.toLowerCase()}`, url: `flux:${scene}`, ext: "jpg", kind: "image", source: "ai", credit: "AI-generated image", attribution: "Illustration generated with AI (FLUX.1 schnell)", illustrative: true, landscape: true };
+}
+export const aiPrompt = (scene: string) => `Editorial illustration of ${scene}, modern flat digital painting, soft cinematic light, muted rich colours, no people's faces`;
+
 // ---------- choosing and downloading ----------
 
-export type FootagePlan = { keys: FootageKeys; fetcher?: Fetcher; signal?: AbortSignal; download?: (c: Candidate, file: string) => Promise<void>; retryMs?: number };
+/** Looks at the chosen shots and returns the indexes of those that do not fit their sentence. */
+export type ShotJudge = (items: { index: number; shot: Shot; want: ShotWant }[]) => Promise<Set<number>>;
+export type FootagePlan = { keys: FootageKeys; fetcher?: Fetcher; signal?: AbortSignal; download?: (c: Candidate, file: string) => Promise<void>; retryMs?: number; judge?: ShotJudge };
+/** Times a rejected shot is replaced by the next candidate before it is left out. */
+export const JUDGE_ROUNDS = 2;
 
 /** Candidates for one shot, best first: a photo of the named subject, then stock video, then stock and Commons photos. */
 export async function candidatesFor(want: ShotWant, plan: FootagePlan): Promise<Candidate[]> {
@@ -292,7 +381,13 @@ export async function candidatesFor(want: ShotWant, plan: FootagePlan): Promise<
   return [...subjectPhotos, ...videos, ...rest];
 }
 
-async function defaultDownload(c: Candidate, file: string, signal?: AbortSignal): Promise<void> {
+async function defaultDownload(c: Candidate, file: string, signal?: AbortSignal, keys?: FootageKeys): Promise<void> {
+  if (c.source === "ai") {
+    const bytes = keys?.imageGen ? await fluxImage(keys.imageGen, aiPrompt(c.url.replace(/^flux:/, "")), { signal }) : null;
+    if (!bytes) throw new Error("No AI picture.");
+    await fs.writeFile(file, bytes);
+    return;
+  }
   const r = await safeFetchBytes(c.url, {
     types: c.kind === "video" ? VIDEO_DOWNLOAD_TYPES : IMAGE_TYPES,
     maxBytes: c.kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES,
@@ -304,16 +399,36 @@ async function defaultDownload(c: Candidate, file: string, signal?: AbortSignal)
 }
 
 /**
- * One shot per want, downloaded into `dir`. A clip or photo is never used twice in one video; a sentence with
- * nothing suitable gets null (the renderer then uses the story's colour background). Never throws.
+ * More pictures for a shot when the first sources have nothing (left) that fits: Openverse, Pixabay photos and NASA,
+ * then an AI-made illustration when a Cloudflare Workers AI token is saved.
+ */
+export async function moreCandidatesFor(want: ShotWant, plan: FootagePlan): Promise<Candidate[]> {
+  const fetcher = plan.fetcher ?? ((u: string, i?: RequestInit) => fetch(u, i));
+  const scene = want.scene.trim();
+  if (!scene) return [];
+  const out: Candidate[] = [];
+  const add = async (p: Promise<Candidate[]>) => out.push(...(await p.catch(() => [] as Candidate[])).slice(0, 4));
+  await add(openversePhotos(scene, fetcher, plan.signal));
+  if (plan.keys.pixabay) await add(pixabayPhotos(plan.keys.pixabay, scene, fetcher, plan.signal));
+  await add(nasaPhotos(scene, fetcher, plan.signal));
+  if (plan.keys.imageGen) out.push(aiCandidate(want));
+  return out;
+}
+
+/**
+ * One shot per want, downloaded into `dir`. A clip or photo is never used twice in one video. With a judge, every
+ * shot is looked at next to its sentence; a shot that does not fit is replaced by the next candidate (up to
+ * JUDGE_ROUNDS times) and otherwise left out. A sentence with nothing suitable gets null (the renderer then borrows a
+ * neighbouring shot or uses the story's colour background). Never throws.
  */
 export async function gatherFootage(wants: ShotWant[], dir: string, plan: FootagePlan): Promise<(Shot | null)[]> {
   const used = new Set<string>();
-  const shots: (Shot | null)[] = [];
   // Shots of the same sentence share one search (the second shot takes the next picture found).
   const searched = new Map<string, Candidate[]>();
-  for (const [i, want] of wants.entries()) {
-    let shot: Shot | null = null;
+  const tried = wants.map(() => new Set<string>());
+  const extended = new Set<string>();
+  let round = 0;
+  const pick = async (i: number, want: ShotWant): Promise<Shot | null> => {
     try {
       const key = `${want.scene.trim().toLowerCase()}|${want.subject?.trim().toLowerCase() ?? ""}`;
       let list = searched.get(key);
@@ -321,22 +436,48 @@ export async function gatherFootage(wants: ShotWant[], dir: string, plan: Footag
         list = await candidatesFor(want, plan);
         searched.set(key, list);
       }
-      for (const c of list) {
-        if (used.has(c.id)) continue;
-        const file = path.join(dir, `shot${i}.${c.ext}`);
+      const open = () => list!.filter((c) => !used.has(c.id) && !tried[i]!.has(c.id));
+      // Nothing (left) in the first sources: search the wider ones once for this search.
+      if (!open().length && !extended.has(key)) {
+        extended.add(key);
+        list.push(...(await moreCandidatesFor(want, plan)).filter((c) => !list!.some((x) => x.id === c.id)));
+      }
+      for (const c of open()) {
+        tried[i]!.add(c.id);
+        const file = path.join(dir, round ? `shot${i}-${round}.${c.ext}` : `shot${i}.${c.ext}`);
         try {
-          await (plan.download ? plan.download(c, file) : defaultDownload(c, file, plan.signal));
+          await (plan.download ? plan.download(c, file) : defaultDownload(c, file, plan.signal, plan.keys));
         } catch {
           continue;
         }
         used.add(c.id);
-        shot = { kind: c.kind, file, source: c.source, credit: c.credit, attribution: c.attribution, illustrative: c.illustrative, ...(c.duration ? { duration: c.duration } : {}), ...(c.landscape ? { landscape: true } : {}) };
-        break;
+        return { kind: c.kind, file, source: c.source, credit: c.credit, attribution: c.attribution, illustrative: c.illustrative, ...(c.duration ? { duration: c.duration } : {}), ...(c.landscape ? { landscape: true } : {}), ...(c.trusted ? { trusted: true } : {}) };
       }
     } catch {
-      shot = null;
+      // nothing for this one
     }
-    shots.push(shot);
+    return null;
+  };
+  const shots: (Shot | null)[] = [];
+  for (const [i, want] of wants.entries()) shots.push(await pick(i, want));
+  if (!plan.judge) return shots;
+
+  let open = shots.map((s, i) => (s && !s.trusted ? i : -1)).filter((i) => i >= 0);
+  for (round = 1; open.length && round <= JUDGE_ROUNDS + 1; round++) {
+    let rejected: Set<number>;
+    try {
+      rejected = await plan.judge(open.map((i) => ({ index: i, shot: shots[i]!, want: wants[i]! })));
+    } catch {
+      break;
+    }
+    const again: number[] = [];
+    for (const i of open) {
+      if (!rejected.has(i)) continue;
+      // The last round only judges; a shot still rejected then is left out.
+      shots[i] = round <= JUDGE_ROUNDS ? await pick(i, wants[i]!) : null;
+      if (shots[i] && !shots[i]!.trusted) again.push(i);
+    }
+    open = again;
   }
   return shots;
 }

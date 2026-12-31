@@ -21,7 +21,9 @@ import { collectTrends, trafficLabel, type Trend } from "./trends";
 import { NEWS_H, NEWS_W } from "./frames";
 import { clampPerDay, median, nextPerDay, slotTimes, type RampStats } from "./ramp";
 import { OUTRO_S, buildNewsTimeline, renderNewsShort } from "./render";
-import type { FootageKeys, ShotWant } from "./footage";
+import type { FootageKeys, ShotJudge, ShotWant } from "./footage";
+import { lookAtPictures } from "../media/look";
+import { imageGenKeysOf } from "../creative/backdrop";
 import { decryptSecret } from "../crypto";
 import { checkScript, isSourceHeadline, pickStories, reviseScript, sourceBlock, writeScript, type NewsScript, type PickedStory } from "./script";
 import { NEWS_SOURCES_HEADING, NEWS_TOPIC_PREFIX } from "./topic";
@@ -63,15 +65,25 @@ export function footageKeysOf(settings: NewsShortsSettings): FootageKeys {
       return undefined;
     }
   };
-  return { pexels: open(settings.footage?.pexels), pixabay: open(settings.footage?.pixabay) };
+  const imageGen = imageGenKeysOf(settings);
+  return { pexels: open(settings.footage?.pexels), pixabay: open(settings.footage?.pixabay), ...(imageGen ? { imageGen } : {}) };
+}
+
+/** A footage judge that asks an AI vision model whether each chosen shot fits its sentence (see media/look.ts). */
+export function shotJudge(db: Db, organizationId: number, productId: number, story: string, signal: AbortSignal | undefined, spent: (costMicros: number, notes: string[]) => void): ShotJudge {
+  return async (items) => {
+    const r = await lookAtPictures(db, { organizationId, productId, agent: "content", story, signal }, items.map(({ shot, want }) => ({ file: shot.file, kind: shot.kind, duration: shot.duration, say: want.say ?? want.scene, query: want.subject?.trim() || want.scene })));
+    spent(r.costMicros, r.notes);
+    return new Set([...r.rejected].map((k) => items[k]!.index));
+  };
 }
 
 /** What to show for each spoken sentence: the hook, then each line. */
 export function shotWants(script: NewsScript, story: Pick<PickedStory, "topic">): ShotWant[] {
   const first = script.hookScene?.trim() || script.lines[0]?.scene?.trim() || story.topic;
   return [
-    { scene: first, ...(script.hookSubject?.trim() ? { subject: script.hookSubject.trim() } : {}), seconds: 0 },
-    ...script.lines.map((l) => ({ scene: l.scene?.trim() || l.screen, ...(l.subject?.trim() ? { subject: l.subject.trim() } : {}), seconds: 0 })),
+    { scene: first, ...(script.hookSubject?.trim() ? { subject: script.hookSubject.trim() } : {}), seconds: 0, say: script.hook },
+    ...script.lines.map((l) => ({ scene: l.scene?.trim() || l.screen, ...(l.subject?.trim() ? { subject: l.subject.trim() } : {}), seconds: 0, say: l.say })),
   ];
 }
 const utcDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -282,6 +294,7 @@ export async function makeNewsShort(
     return { ok: false, why: `voice: ${errMessage(e).slice(0, 200)}`, costMicros: cost };
   }
   const totalS = narration.durationS + OUTRO_S;
+  const lookNotes: string[] = [];
   const timeline = buildNewsTimeline(script, narration.segments, totalS, { pop: style.pop });
   const kit = await loadBrandKit(db, product);
   const dateLabel = ctx.when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -291,6 +304,8 @@ export async function makeNewsShort(
     segments: narration.segments,
     keys: footageKeysOf(newsSettingsOf(org)),
     signal: ctx.signal,
+    // Every clip and photo is looked at next to its sentence before it is used; misfits are swapped or left out.
+    plan: { judge: shotJudge(db, org.id, product.id, `${script.title}. ${script.summary}`, ctx.signal, (c, notes) => { cost += c; lookNotes.push(...notes); }) },
   }, style);
   if (!rendered.ok) return { ok: false, why: rendered.error, costMicros: cost };
 
@@ -317,6 +332,7 @@ export async function makeNewsShort(
       generator: rendered.shots ? "kokoro+ffmpeg+footage" : "kokoro+ffmpeg",
       footage: rendered.credits ?? [],
       ...(rendered.note ? { footageNote: rendered.note } : {}),
+      ...(lookNotes.length ? { pictureCheck: lookNotes.slice(0, 12) } : {}),
       creative: plan,
       ...(rendered.qa ? { qa: rendered.qa } : {}),
       silent: false,
