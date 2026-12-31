@@ -409,7 +409,7 @@ function aiRouter(opts: { failCheckFor?: string; fixable?: boolean; checks?: str
     return { ok: false, reason: "error", message: `unexpected ${call.purpose}`, costMicros: 0 };
   });
   m.narrate.mockResolvedValue({ wav: new Uint8Array(100), durationS: 16, segments: [0, 1, 2, 3].map((i) => ({ start: i * 4, end: i * 4 + 3.5 })) });
-  m.render.mockImplementation(async () => ({ ok: true, bytes: new Uint8Array(20_000).map((_, i) => (i * 7 + Math.floor(Math.random() * 255)) % 256), durationMs: 17_600, frames: 12 }));
+  m.render.mockImplementation(async () => ({ ok: true, bytes: new Uint8Array(20_000).map((_, i) => (i * 7 + Math.floor(Math.random() * 255)) % 256), durationMs: 17_600, frames: 12, shots: 3, credits: ["Video by Ann on Pexels (https://www.pexels.com/video/2/)"] }));
 }
 
 // At 10 a day the slots are 1.7 hours apart, so two fall in the three hours after 10:00 UTC.
@@ -429,6 +429,7 @@ describe("hourly news Shorts job", () => {
       expect(r).toMatchObject({ channel: "youtube", status: "scheduled", source: "ai", angle: "news" });
       expect(r.body).toMatch(/\[\[video:\d+\]\]/);
       expect(r.body).toContain("Sources:");
+      expect(r.body).toContain("Footage and photos:\n- Video by Ann on Pexels");
       // Titled by the news: the script's "...: what we know" title is replaced by a source headline.
       expect(HEADLINES.map((h) => h.title)).toContain(r.body.split("\n")[0]);
       expect(r.scheduledAt!.getTime()).toBeGreaterThan(JOB_NOW.getTime());
@@ -443,6 +444,11 @@ describe("hourly news Shorts job", () => {
     expect(p).toMatchObject({ autonomous: false, name: "Daily Trends (news Shorts)" });
     // The channel name from the connection is drawn on the cards.
     expect((m.render.mock.calls[0]![2] as { channelName: string }).channelName).toBe("Daily Trends");
+    // Every spoken sentence asks for a picture, timed by the narration.
+    const footage = m.render.mock.calls[0]![6] as { wants: { scene: string }[]; segments: unknown[]; keys: object };
+    expect(footage.wants).toHaveLength(footage.segments.length);
+    expect(footage.wants.every((w) => w.scene.length > 0)).toBe(true);
+    expect(footage.keys).toEqual({ pexels: undefined, pixabay: undefined });
 
     // The next run an hour later does not fill the same slots again or repeat the stories.
     const again = await newsShorts(db, new Date(JOB_NOW.getTime() + 60_000), { organizationId: org.id, headlines: HEADLINES, trends: [] });

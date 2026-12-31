@@ -65,6 +65,8 @@ export default async function NewsShortsPage() {
               channelPlaceholder: channelTitle || s.organization.name,
               voice: settings.voice ?? DEFAULT_VOICE,
               voices: VOICES.map((id) => ({ id, label: VOICE_LABELS[id] ?? id })),
+              hasPexels: !!settings.footage?.pexels,
+              hasPixabay: !!settings.footage?.pixabay,
             }}
           />
         </Card>

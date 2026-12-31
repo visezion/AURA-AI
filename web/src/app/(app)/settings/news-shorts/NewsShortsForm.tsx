@@ -4,7 +4,30 @@ import { useActionState } from "react";
 import { btnPrimary, input, label } from "@/components/ui";
 import { saveNewsShorts, type NewsShortsState } from "./actions";
 
-export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[] };
+export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean };
+
+function KeyField({ kind, name, saved, href }: { kind: "pexels" | "pixabay"; name: string; saved: boolean; href: string }) {
+  return (
+    <div>
+      <label className={label} htmlFor={`${kind}Key`}>
+        {name} API key {saved ? <span className="ml-1 text-xs font-normal text-emerald-700 dark:text-emerald-400">saved</span> : null}
+      </label>
+      <input id={`${kind}Key`} name={`${kind}Key`} type="password" autoComplete="off" className={input} placeholder={saved ? "Leave empty to keep the saved key" : "Paste the key"} />
+      <p className="mt-1 text-xs text-stone-500">
+        Free from{" "}
+        <a className="underline" href={href} target="_blank" rel="noreferrer">
+          {href.replace(/^https:\/\//, "")}
+        </a>
+        .
+      </p>
+      {saved ? (
+        <label className="mt-1 flex items-center gap-2 text-xs text-stone-500">
+          <input type="checkbox" name={`${kind}Remove`} className="h-3.5 w-3.5 rounded border-stone-300" /> Remove the saved key
+        </label>
+      ) : null}
+    </div>
+  );
+}
 
 function Msg({ state }: { state: NewsShortsState }) {
   if (!state) return null;
@@ -46,6 +69,18 @@ export function NewsShortsForm({ initial, canEdit }: { initial: NewsShortsFormVa
               ))}
             </select>
             <p className="mt-1 text-xs text-stone-500">Kokoro, an open-source voice. Keeping one voice helps viewers recognise the channel.</p>
+          </div>
+        </div>
+        <div className="space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
+          <div>
+            <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Real footage</p>
+            <p className="text-sm text-stone-500 dark:text-stone-400">
+              Each sentence gets its own moving picture: stock video from Pexels or Pixabay (free licences that allow use in videos), and photos of the people and places in the story from Wikimedia Commons (only free licences, credited in the description). Stock video is labelled as illustrative on screen. Without a key, Aura uses Commons photos and colour backgrounds.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <KeyField kind="pexels" name="Pexels" saved={initial.hasPexels} href="https://www.pexels.com/api/" />
+            <KeyField kind="pixabay" name="Pixabay" saved={initial.hasPixabay} href="https://pixabay.com/api/docs/" />
           </div>
         </div>
         <button type="submit" className={btnPrimary}>

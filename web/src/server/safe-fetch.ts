@@ -111,8 +111,8 @@ export type SafeBytesResult = { url: string; status: number; contentType: string
  * Fetches a public file as bytes (images, stylesheets, fonts) with the same address checks as safeFetch.
  * Only the listed content types are accepted; a file larger than `maxBytes` is refused rather than cut.
  */
-export async function safeFetchBytes(rawUrl: string, opts: { types: string[]; maxBytes: number; accept?: string; signal?: AbortSignal }): Promise<SafeBytesResult> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+export async function safeFetchBytes(rawUrl: string, opts: { types: string[]; maxBytes: number; accept?: string; signal?: AbortSignal; timeoutMs?: number }): Promise<SafeBytesResult> {
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
   const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
   let current = rawUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {

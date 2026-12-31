@@ -173,6 +173,8 @@ export type NewsShortsSettings = {
   rampNote?: string;
   /** When the ramp last looked at the channel's numbers. */
   checkedAt?: string;
+  /** Free stock-footage API keys (Pexels, Pixabay), each stored encrypted. Never sent to the browser. */
+  footage?: { pexels?: string; pixabay?: string };
 };
 
 export type BrandingSettings = {

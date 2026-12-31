@@ -20,6 +20,8 @@ import { collectTrends, trafficLabel, type Trend } from "./trends";
 import { NEWS_H, NEWS_W } from "./frames";
 import { clampPerDay, median, nextPerDay, slotTimes, type RampStats } from "./ramp";
 import { OUTRO_S, buildNewsTimeline, renderNewsShort } from "./render";
+import type { FootageKeys, ShotWant } from "./footage";
+import { decryptSecret } from "../crypto";
 import { checkScript, isSourceHeadline, pickStories, reviseScript, sourceBlock, writeScript, type NewsScript, type PickedStory } from "./script";
 import { NEWS_SOURCES_HEADING, NEWS_TOPIC_PREFIX } from "./topic";
 import { DEFAULT_VOICE, narrate, ttsAvailable } from "./tts";
@@ -44,9 +46,33 @@ const SLOT_TOLERANCE_MS = 50 * 60_000;
 const RECENT_DAYS = 3;
 const DAY = 86_400_000;
 /** Shown in every description: an honest note on how the video was made. */
-export const AI_NOTE = "Narrated by an AI voice. Summary written with AI from the reports above and checked against them. No footage from the outlets is used.";
+export const AI_NOTE = "Narrated by an AI voice. Summary written with AI from the reports above and checked against them. No footage from the outlets is used: stock footage is illustrative.";
+/** Heading for the picture credits in the description. */
+export const NEWS_CREDITS_HEADING = "Footage and photos:";
 
 export const newsSettingsOf = (org: Pick<Organization, "newsShorts">): NewsShortsSettings => (org.newsShorts ?? {}) as NewsShortsSettings;
+
+/** The stock-footage API keys saved in Settings › News Shorts (stored encrypted). */
+export function footageKeysOf(settings: NewsShortsSettings): FootageKeys {
+  const open = (v?: string) => {
+    if (!v) return undefined;
+    try {
+      return decryptSecret(v) || undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  return { pexels: open(settings.footage?.pexels), pixabay: open(settings.footage?.pixabay) };
+}
+
+/** What to show for each spoken sentence: the hook, then each line. */
+export function shotWants(script: NewsScript, story: Pick<PickedStory, "topic">): ShotWant[] {
+  const first = script.hookScene?.trim() || script.lines[0]?.scene?.trim() || story.topic;
+  return [
+    { scene: first, ...(script.hookSubject?.trim() ? { subject: script.hookSubject.trim() } : {}), seconds: 0 },
+    ...script.lines.map((l) => ({ scene: l.scene?.trim() || l.screen, ...(l.subject?.trim() ? { subject: l.subject.trim() } : {}), seconds: 0 })),
+  ];
+}
 const utcDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
 /** The product row that holds the news posts and videos; created (not autonomous, so no marketing runs for it) on first use. */
@@ -149,14 +175,15 @@ async function readArticles(story: PickedStory, signal?: AbortSignal): Promise<{
 }
 
 /** The post text: title, summary, sources with links, the AI note and hashtags. */
-export function newsPostText(script: NewsScript, story: PickedStory): string {
+export function newsPostText(script: NewsScript, story: PickedStory, credits: string[] = []): string {
   const sources = story.items
     .filter((h) => !h.rankOnly)
     .filter((h, i, a) => a.findIndex((x) => x.outlet === h.outlet) === i)
     .slice(0, 4)
     .map((h) => `- ${h.outlet}: ${h.url}`);
   const tags = ["Shorts", "News", ...script.hashtags].filter((t, i, a) => a.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i).slice(0, 5);
-  return [script.title, "", script.summary, "", NEWS_SOURCES_HEADING, ...sources, "", AI_NOTE, "", tags.map((t) => `#${t}`).join(" ")].join("\n");
+  const footage = credits.length ? ["", NEWS_CREDITS_HEADING, ...credits.slice(0, 8).map((c) => `- ${c}`)] : [];
+  return [script.title, "", script.summary, "", NEWS_SOURCES_HEADING, ...sources, ...footage, "", AI_NOTE, "", tags.map((t) => `#${t}`).join(" ")].join("\n");
 }
 
 export type MadeShort = { ok: true; postId: number; title: string; costMicros: number } | { ok: false; why: string; costMicros: number };
@@ -200,7 +227,12 @@ export async function makeNewsShort(
   const kit = await loadBrandKit(db, product);
   const dateLabel = ctx.when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const outlets = [...new Set(story.items.map((h) => h.outlet))];
-  const rendered = await renderNewsShort(org.id, timeline, { category: story.category, channelName: ctx.channelName, dateLabel, outlets, kit }, narration.wav, totalS);
+  const rendered = await renderNewsShort(org.id, timeline, { category: story.category, channelName: ctx.channelName, dateLabel, outlets, kit }, narration.wav, totalS, 300_000, {
+    wants: shotWants(script, story),
+    segments: narration.segments,
+    keys: footageKeysOf(newsSettingsOf(org)),
+    signal: ctx.signal,
+  });
   if (!rendered.ok) return { ok: false, why: rendered.error, costMicros: cost };
 
   const { asset } = await saveAsset(db, {
@@ -223,11 +255,13 @@ export async function makeNewsShort(
       sources: story.items.filter((h) => !h.rankOnly).map((h) => ({ outlet: h.outlet, url: h.url, title: h.title })),
       script,
       voice: ctx.voice,
-      generator: "kokoro+ffmpeg",
+      generator: rendered.shots ? "kokoro+ffmpeg+footage" : "kokoro+ffmpeg",
+      footage: rendered.credits ?? [],
+      ...(rendered.note ? { footageNote: rendered.note } : {}),
       silent: false,
     },
   });
-  const body = `${newsPostText(script, story)}\n\n${postMediaMarker("video", asset.id)}`;
+  const body = `${newsPostText(script, story, rendered.credits ?? [])}\n\n${postMediaMarker("video", asset.id)}`;
   const [row] = await db
     .insert(posts)
     .values({ organizationId: org.id, productId: product.id, channel: "youtube", body, source: "ai", angle: "news", topic: `${NEWS_TOPIC_PREFIX}${story.topic}`.slice(0, 300), status: "scheduled", scheduledAt: ctx.when })
