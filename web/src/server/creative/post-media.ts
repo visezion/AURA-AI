@@ -7,6 +7,7 @@ import { parsePostMedia, postMediaMarker } from "../connectors/media";
 import { brandSignature, generateImage } from "./index";
 import { loadBrandKit } from "./kit";
 import { ensureSiteBrand } from "./site-brand";
+import { designPostImage } from "./post-design";
 
 /**
  * Channels whose posts get a picture automatically. Threads and Google Business Profile fetch it by URL and fall back
@@ -15,7 +16,7 @@ import { ensureSiteBrand } from "./site-brand";
 export const VISUAL_CHANNELS: readonly string[] = ["mastodon", "bluesky", "linkedin", "facebook", "pinterest", "threads", "telegram", "google_business"];
 
 const IMAGE_MIME = new Set(["image/png", "image/jpeg"]);
-const KIND_RANK: Record<string, number> = { og_image: 0, brand_image: 1, infographic: 2, diagram: 3, screenshot: 4, banner: 5 };
+const KIND_RANK: Record<string, number> = { social_image: 0, og_image: 1, brand_image: 2, infographic: 3, diagram: 4, screenshot: 5, banner: 6 };
 
 /** A feed-friendly shape: roughly square up to the 1.91:1 link-card ratio. Story and banner crops are left out. */
 const feedShaped = (a: Pick<Asset, "width" | "height">) => !a.width || !a.height || (a.width / a.height >= 0.9 && a.width / a.height <= 2.0);
@@ -23,27 +24,52 @@ const feedShaped = (a: Pick<Asset, "width" | "height">) => !a.width || !a.height
 export type PickedMedia = { assetId: number; title: string; generated: boolean };
 
 /**
- * Chooses a ready image of the product that was used least (and longest ago) in recent posts. When the product has
- * none, renders a branded headline image from the product's own name and tagline (no claims, no concept art), if the
- * organization's asset_generation policy allows it. Returns null (with a reason) when nothing suitable can be attached.
+ * The picture for one post. With the post's text (and when the asset_generation policy allows it), an AI art
+ * director designs a new picture for that post: a short hook from the post over a photo or AI-made background in
+ * the product's brand (see post-design.ts), up to a daily allowance. Otherwise it chooses a ready image of the product
+ * that was used least (and longest ago) in recent posts; with none, it renders a branded headline image from the
+ * product's own name and tagline. Returns null (with a reason) when nothing suitable can be attached.
  */
 export async function pickPostImage(
   db: Db,
   org: Organization,
   productIn: Product,
+  opts: { text?: string } = {},
 ): Promise<{ media: PickedMedia | null; note: string }> {
   const product = await ensureSiteBrand(db, productIn);
   const kit = await loadBrandKit(db, product);
   const sig = brandSignature(product, kit.signature);
-  // Template images drawn before the brand changed (or before it was read from the website) are not reused.
+  let designNote = "";
+  if (opts.text?.trim()) {
+    const auth = await authorize(db, org, "asset_generation");
+    if (auth.decision === "allow") {
+      const d = await designPostImage(db, org, product, kit, sig, opts.text).catch((e: unknown) => ({ ok: false as const, note: e instanceof Error ? e.message : "error" }));
+      if (d.ok) {
+        await recordDecision(db, {
+          organizationId: org.id,
+          productId: product.id,
+          actor: "creative",
+          category: "asset_generation",
+          action: "assets.post_design",
+          rationale: `Designed a picture for this post: ${d.note}.`,
+          inputs: { assetId: d.asset.id },
+          policyDecision: "allow",
+          outcome: "done",
+        });
+        return { media: { assetId: d.asset.id, title: d.asset.title, generated: true }, note: d.note };
+      }
+      designNote = ` (no new design: ${d.note})`;
+    }
+  }
+  // Images drawn before the brand changed (or before it was read from the website) are not reused.
   const current = (a: Asset) => {
     const sp = a.spec as { generator?: string; brandSig?: string };
-    return sp.generator !== "og-template" || sp.brandSig === sig;
+    return (sp.generator !== "og-template" && sp.generator !== "poster") || sp.brandSig === sig;
   };
   const rows = await db
     .select()
     .from(assets)
-    .where(and(eq(assets.organizationId, org.id), eq(assets.productId, product.id), eq(assets.status, "ready"), inArray(assets.kind, ["og_image", "brand_image", "infographic", "diagram", "screenshot", "banner"])))
+    .where(and(eq(assets.organizationId, org.id), eq(assets.productId, product.id), eq(assets.status, "ready"), inArray(assets.kind, ["social_image", "og_image", "brand_image", "infographic", "diagram", "screenshot", "banner"])))
     .orderBy(desc(assets.createdAt))
     .limit(60);
   const candidates = rows.filter((a) => IMAGE_MIME.has(a.mime) && feedShaped(a) && current(a));
@@ -69,7 +95,7 @@ export async function pickPostImage(
       const ub = uses.get(b.id);
       return (ua?.n ?? 0) - (ub?.n ?? 0) || (ub?.last ?? 1e9) - (ua?.last ?? 1e9) || (KIND_RANK[a.kind] ?? 9) - (KIND_RANK[b.kind] ?? 9) || b.id - a.id;
     })[0]!;
-    return { media: { assetId: best.id, title: best.title, generated: false }, note: "reused a ready Creative Studio image" };
+    return { media: { assetId: best.id, title: best.title, generated: false }, note: `reused a ready Creative Studio image${designNote}` };
   }
 
   const auth = await authorize(db, org, "asset_generation");

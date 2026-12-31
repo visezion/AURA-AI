@@ -260,7 +260,7 @@ export async function runContent(db: Db, input: AgentInput) {
         // Visual channels get a picture: a ready Creative Studio image of this product, or a branded one made within policy.
         if (VISUAL_CHANNELS.includes(p.channel)) {
           try {
-            const pick = await pickPostImage(db, org, product);
+            const pick = await pickPostImage(db, org, product, { text: body });
             if (pick.media) {
               await db.update(posts).set({ body: bodyWithImage(body, pick.media.assetId) }).where(and(eq(posts.id, row!.id), eq(posts.organizationId, input.organizationId)));
               withImage++;

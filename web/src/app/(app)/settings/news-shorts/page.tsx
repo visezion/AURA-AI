@@ -67,6 +67,7 @@ export default async function NewsShortsPage() {
               voices: VOICES.map((id) => ({ id, label: VOICE_LABELS[id] ?? id })),
               hasPexels: !!settings.footage?.pexels,
               hasPixabay: !!settings.footage?.pixabay,
+              hasCloudflare: !!settings.footage?.cfToken,
             }}
           />
         </Card>

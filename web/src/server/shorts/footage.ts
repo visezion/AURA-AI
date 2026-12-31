@@ -345,3 +345,9 @@ export async function gatherFootage(wants: ShotWant[], dir: string, plan: Footag
 export function footageCredits(shots: (Shot | null)[]): string[] {
   return [...new Set(shots.filter((s): s is Shot => !!s).map((s) => s.attribution))];
 }
+
+/** Downloads a photo candidate for drawing in an image (JPEG or PNG only: the image renderer cannot draw WebP). */
+export async function photoBytes(c: Candidate, signal?: AbortSignal): Promise<{ bytes: Uint8Array; type: string }> {
+  const r = await safeFetchBytes(c.url, { types: ["image/jpeg", "image/png"], maxBytes: MAX_IMAGE_BYTES, timeoutMs: 30_000, userAgent: UA, signal });
+  return { bytes: r.bytes, type: r.contentType };
+}

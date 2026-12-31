@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
 import { assets, type Product } from "@/db/schema";
@@ -102,4 +103,14 @@ export async function renderFonts(kit: BrandKit | undefined): Promise<KitFont[] 
   if (!kit?.fonts.length) return undefined;
   const g = await bundledFont();
   return g ? [...kit.fonts, g] : kit.fonts;
+}
+
+let bold: Promise<KitFont | null> | null = null;
+/** Montserrat ExtraBold (SIL Open Font Licence, bundled), the heavy face social captions and posters use. */
+export function boldFont(): Promise<KitFont | null> {
+  bold ??= fs
+    .readFile(path.join(process.cwd(), "src/server/media/fonts/Montserrat-ExtraBold.ttf"))
+    .then((buf) => ({ name: "Montserrat", data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, weight: 800 as const, style: "normal" as const }))
+    .catch(() => null);
+  return bold;
 }

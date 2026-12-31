@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db";
-import { auditLog, posts } from "@/db/schema";
+import { assets, auditLog, posts } from "@/db/schema";
 import { saveAsset } from "@/server/creative/storage";
 import { createTestDb, makeOrg, makeProduct } from "./db";
 
@@ -51,7 +51,11 @@ describe("attachMissingPostImages", () => {
     expect(res.attached).toBe(1);
 
     const body = async (id: number) => (await db.select().from(posts).where(eq(posts.id, id)))[0]!.body;
-    expect(await body(target.id)).toBe(`A post about the product\n\n[[image:${asset.id}]]`);
+    // The post gets a picture designed for it (a fresh social_image), not the old headline image.
+    const attachedId = Number(/\[\[image:(\d+)\]\]$/.exec(await body(target.id))?.[1]);
+    expect(attachedId).not.toBe(asset.id);
+    const [made] = await db.select().from(assets).where(eq(assets.id, attachedId));
+    expect(made).toMatchObject({ kind: "social_image", mime: "image/png", width: 1080, height: 1080 });
     for (const p of [text, manual, draft, soon, removed]) expect(await body(p.id)).toBe("A post about the product");
     expect(await body(hasOne.id)).toBe("Already has one\n\n[[image:999]]");
 

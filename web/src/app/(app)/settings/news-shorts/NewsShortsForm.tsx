@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { btnPrimary, input, label } from "@/components/ui";
 import { saveNewsShorts, type NewsShortsState } from "./actions";
 
-export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean };
+export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean; hasCloudflare: boolean };
 
 function KeyField({ kind, name, saved, href }: { kind: "pexels" | "pixabay"; name: string; saved: boolean; href: string }) {
   return (
@@ -82,6 +82,38 @@ export function NewsShortsForm({ initial, canEdit }: { initial: NewsShortsFormVa
             <KeyField kind="pexels" name="Pexels" saved={initial.hasPexels} href="https://www.pexels.com/api/" />
             <KeyField kind="pixabay" name="Pixabay" saved={initial.hasPixabay} href="https://pixabay.com/api/docs/" />
           </div>
+        </div>
+        <div className="space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
+          <div>
+            <p className="text-sm font-medium text-stone-900 dark:text-stone-100">
+              AI pictures for posts {initial.hasCloudflare ? <span className="ml-1 text-xs font-normal text-emerald-700 dark:text-emerald-400">on</span> : null}
+            </p>
+            <p className="text-sm text-stone-500 dark:text-stone-400">
+              Every social post gets its own picture, designed by Aura&apos;s AI art director: a short hook from the post in your brand&apos;s colours, logo and fonts over a photo (the Pexels key above, or free Wikimedia Commons photos). Add a free Cloudflare Workers AI token and the backgrounds are made by an AI image model (FLUX.1 schnell) instead; they are marked &quot;AI-generated image&quot; in a corner. Cloudflare&apos;s free daily allowance covers well over a hundred pictures.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className={label} htmlFor="cfAccount">Cloudflare account ID</label>
+              <input id="cfAccount" name="cfAccount" autoComplete="off" className={input} placeholder={initial.hasCloudflare ? "Leave empty to keep the saved one" : "32 letters and digits"} />
+            </div>
+            <div>
+              <label className={label} htmlFor="cfToken">Workers AI API token</label>
+              <input id="cfToken" name="cfToken" type="password" autoComplete="off" className={input} placeholder={initial.hasCloudflare ? "Leave empty to keep the saved token" : "Paste the token"} />
+            </div>
+          </div>
+          <p className="text-xs text-stone-500">
+            Free:{" "}
+            <a className="underline" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">
+              dash.cloudflare.com › API tokens
+            </a>{" "}
+            › Create token › &quot;Workers AI&quot; template. The account ID is on the Workers AI page.
+          </p>
+          {initial.hasCloudflare ? (
+            <label className="flex items-center gap-2 text-xs text-stone-500">
+              <input type="checkbox" name="cloudflareRemove" className="h-3.5 w-3.5 rounded border-stone-300" /> Remove the saved Cloudflare keys
+            </label>
+          ) : null}
         </div>
         <button type="submit" className={btnPrimary}>
           {pending ? "Saving…" : "Save"}

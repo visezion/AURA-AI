@@ -1,7 +1,5 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { ImageResponse } from "next/og";
-import { bundledFont, ffam, type BrandKit, type KitFont } from "../creative/kit";
+import { boldFont, bundledFont, ffam, type BrandKit, type KitFont } from "../creative/kit";
 import type { NewsCategory } from "./script";
 
 /**
@@ -63,16 +61,6 @@ export function headlineSize(text: string, kind: NewsFrame["kind"]): number {
   const n = text.length;
   if (kind === "hook") return n <= 30 ? 104 : n <= 50 ? 90 : n <= 70 ? 78 : 68;
   return n <= 14 ? 120 : n <= 24 ? 100 : n <= 36 ? 86 : 74;
-}
-
-let bold: Promise<KitFont | null> | null = null;
-/** Montserrat ExtraBold (SIL Open Font Licence, bundled), the heavy face social captions use. */
-function boldFont(): Promise<KitFont | null> {
-  bold ??= fs
-    .readFile(path.join(process.cwd(), "src/server/media/fonts/Montserrat-ExtraBold.ttf"))
-    .then((buf) => ({ name: "Montserrat", data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, weight: 800 as const, style: "normal" as const }))
-    .catch(() => null);
-  return bold;
 }
 
 /** Fonts for a frame: the brand's, the bold caption face and the bundled fallback for any other glyph. */

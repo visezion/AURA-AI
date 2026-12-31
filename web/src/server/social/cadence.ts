@@ -283,7 +283,7 @@ export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
   // Instagram pictures are fetched by URL, so they need AURA's public address; its videos are uploaded directly.
   const imageOk = VISUAL_CHANNELS.includes(channel) || (channel === "instagram" && isPublicBase());
   if (media === "none" && imageOk) {
-    const pick = await pickPostImage(db, org, product).catch(() => ({ media: null, note: "" }));
+    const pick = await pickPostImage(db, org, product, { text: body }).catch(() => ({ media: null, note: "" }));
     if (pick.media) {
       mediaBody = bodyWithImage(body, pick.media.assetId);
       media = "image";

@@ -173,8 +173,11 @@ export type NewsShortsSettings = {
   rampNote?: string;
   /** When the ramp last looked at the channel's numbers. */
   checkedAt?: string;
-  /** Free stock-footage API keys (Pexels, Pixabay), each stored encrypted. Never sent to the browser. */
-  footage?: { pexels?: string; pixabay?: string };
+  /**
+   * Free media keys, each stored encrypted and never sent to the browser: stock footage and photos (Pexels, Pixabay)
+   * and Cloudflare Workers AI (account ID and API token) for AI-made backgrounds in post pictures.
+   */
+  footage?: { pexels?: string; pixabay?: string; cfAccount?: string; cfToken?: string };
 };
 
 export type BrandingSettings = {
@@ -1634,7 +1637,7 @@ export const decisions = pgTable(
   (t) => [index("decisions_org_created_idx").on(t.organizationId, t.createdAt)],
 );
 
-export const ASSET_KINDS = ["banner", "og_image", "infographic", "diagram", "screenshot", "video", "subtitle", "logo", "brand_image"] as const;
+export const ASSET_KINDS = ["banner", "og_image", "infographic", "diagram", "screenshot", "video", "subtitle", "logo", "brand_image", "social_image"] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
 /** Generated or uploaded creative files. Files live in tenant-scoped storage: <data>/assets/<orgId>/<sha256>.<ext>. */

@@ -20,6 +20,7 @@ export const metadata: Metadata = { title: "Creative Studio" };
 export const dynamic = "force-dynamic";
 
 const GROUPS: { title: string; kinds: Asset["kind"][] }[] = [
+  { title: "Post pictures (designed by AI for each post)", kinds: ["social_image"] },
   { title: "Images and banners", kinds: ["og_image", "banner"] },
   { title: "Infographics and diagrams", kinds: ["infographic", "diagram"] },
   { title: "Videos", kinds: ["video"] },

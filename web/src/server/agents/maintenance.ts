@@ -97,7 +97,7 @@ export async function attachMissingPostImages(db: Db): Promise<{ attached: numbe
         skipped++;
         continue;
       }
-      const pick = await pickPostImage(db, org, product);
+      const pick = await pickPostImage(db, org, product, { text: row.body });
       if (!pick.media) {
         skipped++;
         continue;
