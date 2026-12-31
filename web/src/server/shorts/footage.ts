@@ -309,7 +309,8 @@ export async function openversePhotos(query: string, fetcher: Fetcher, signal?: 
     if (!relevantTo(query, `${r.title ?? ""} ${(r.tags ?? []).map((t) => t.name ?? "").join(" ")}`)) return [];
     const who = clean(r.creator ?? "").slice(0, 80) || "unknown author";
     const from = clean(r.source ?? "").replace(/_/g, " ");
-    return [{ id: `openverse-${r.id}`, url: r.url, ext, kind: "image" as const, source: "openverse" as const, credit: `Illustrative photo · ${licence}`, attribution: `Photo by ${who}, ${licence}, via Openverse${from ? ` (${from})` : ""}${r.foreign_landing_url ? ` (${r.foreign_landing_url})` : ""}`, illustrative: true, landscape: (r.width ?? 0) > (r.height ?? 0) * 0.8 }];
+    // Through Openverse's own image proxy: some hosts (Flickr) refuse direct downloads from servers.
+    return [{ id: `openverse-${r.id}`, url: `https://api.openverse.org/v1/images/${encodeURIComponent(r.id)}/thumb/?full_size=true`, ext: "jpg", kind: "image" as const, source: "openverse" as const, credit: `Illustrative photo · ${licence}`, attribution: `Photo by ${who}, ${licence}, via Openverse${from ? ` (${from})` : ""}${r.foreign_landing_url ? ` (${r.foreign_landing_url})` : ""}`, illustrative: true, landscape: (r.width ?? 0) > (r.height ?? 0) * 0.8 }];
   });
 }
 
@@ -437,21 +438,24 @@ export async function gatherFootage(wants: ShotWant[], dir: string, plan: Footag
         searched.set(key, list);
       }
       const open = () => list!.filter((c) => !used.has(c.id) && !tried[i]!.has(c.id));
-      // Nothing (left) in the first sources: search the wider ones once for this search.
-      if (!open().length && !extended.has(key)) {
-        extended.add(key);
-        list.push(...(await moreCandidatesFor(want, plan)).filter((c) => !list!.some((x) => x.id === c.id)));
-      }
-      for (const c of open()) {
-        tried[i]!.add(c.id);
-        const file = path.join(dir, round ? `shot${i}-${round}.${c.ext}` : `shot${i}.${c.ext}`);
-        try {
-          await (plan.download ? plan.download(c, file) : defaultDownload(c, file, plan.signal, plan.keys));
-        } catch {
-          continue;
+      // Try what is left; when none of it downloads (or nothing is left), search the wider sources once and try again.
+      for (let pass = 0; pass < 2; pass++) {
+        if (pass === 1 || !open().length) {
+          if (extended.has(key)) break;
+          extended.add(key);
+          list.push(...(await moreCandidatesFor(want, plan)).filter((c) => !list!.some((x) => x.id === c.id)));
         }
-        used.add(c.id);
-        return { kind: c.kind, file, source: c.source, credit: c.credit, attribution: c.attribution, illustrative: c.illustrative, ...(c.duration ? { duration: c.duration } : {}), ...(c.landscape ? { landscape: true } : {}), ...(c.trusted ? { trusted: true } : {}) };
+        for (const c of open()) {
+          tried[i]!.add(c.id);
+          const file = path.join(dir, round ? `shot${i}-${round}.${c.ext}` : `shot${i}.${c.ext}`);
+          try {
+            await (plan.download ? plan.download(c, file) : defaultDownload(c, file, plan.signal, plan.keys));
+          } catch {
+            continue;
+          }
+          used.add(c.id);
+          return { kind: c.kind, file, source: c.source, credit: c.credit, attribution: c.attribution, illustrative: c.illustrative, ...(c.duration ? { duration: c.duration } : {}), ...(c.landscape ? { landscape: true } : {}), ...(c.trusted ? { trusted: true } : {}) };
+        }
       }
     } catch {
       // nothing for this one

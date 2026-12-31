@@ -23,6 +23,7 @@ describe("more free picture sources", () => {
     const list = await openversePhotos("football stadium crowd", fetcher);
     expect(list.map((c) => c.id)).toEqual(["openverse-a"]);
     expect(list[0]!.attribution).toBe("Photo by Sam, CC BY 2.0, via Openverse (flickr) (https://www.flickr.com/photos/a)");
+    expect(list[0]!.url).toBe("https://api.openverse.org/v1/images/a/thumb/?full_size=true");
     expect(urls[0]).toContain("license=cc0,pdm,by");
     expect(urls[0]).toContain("mature=false");
   });
@@ -81,6 +82,22 @@ describe("the picture check", () => {
     expect(shots[0]).toMatchObject({ source: "openverse" });
     expect(shots[1]).toBeNull();
     expect(seen[0]).toHaveLength(2);
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("searches the wider sources when none of the first candidates downloads", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wide-"));
+    const fetcher = async (url: string) => {
+      if (url.startsWith("https://commons.wikimedia.org/")) return json({ query: { pages: [{ title: "File:Harbour fireworks.jpg", imageinfo: [{ thumburl: "https://upload.wikimedia.org/h.jpg", width: 2000, height: 1500, mime: "image/jpeg", extmetadata: { LicenseShortName: { value: "CC0" }, Artist: { value: "A" } } }] }] } });
+      if (url.startsWith("https://api.openverse.org/")) return json({ results: [ov("w", "cc0", "Harbour fireworks", { tags: [{ name: "fireworks" }] })] });
+      return json({}, 404);
+    };
+    const download = async (c: Candidate, file: string) => {
+      if (c.source === "commons") throw new Error("HTTP 403");
+      await fs.writeFile(file, c.id);
+    };
+    const [shot] = await gatherFootage([{ scene: "harbour fireworks", seconds: 3 }], dir, { keys: {}, fetcher, download });
+    expect(shot).toMatchObject({ source: "openverse" });
     await fs.rm(dir, { recursive: true, force: true });
   });
 
