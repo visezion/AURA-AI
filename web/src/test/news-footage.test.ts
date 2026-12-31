@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { encryptSecret } from "@/server/crypto";
 import {
+  bestCommonsVideo,
   bestPexelsFile,
   candidatesFor,
   commonsFileName,
@@ -98,9 +99,39 @@ describe("footage sources", () => {
       busyOnce: true,
       commons: { "Jane Smith filetype:bitmap": [commonsPage("Jane_Smith_2024.jpg", "CC BY 4.0"), commonsPage("Jane_Austen.jpg", "CC BY 4.0"), commonsPage("Crowd.jpg", "CC BY 4.0")] },
     });
-    const list = await candidatesFor({ scene: "", subject: "Jane Smith", seconds: 5 }, { keys: {}, fetcher });
+    const list = await candidatesFor({ scene: "", subject: "Jane Smith", seconds: 5 }, { keys: {}, fetcher, retryMs: 1 });
     expect(list.map((c) => c.id)).toEqual(["commons-File:Jane_Smith_2024.jpg"]);
     expect(calls.filter((u) => u.includes("generator=search"))).toHaveLength(2);
+  });
+
+  it("without stock keys, uses freely licensed Commons video clips, picking the ready-made copy closest to 1080 tall", async () => {
+    const vid = (title: string, licence: string, duration = 20) => ({
+      title: `File:${title}`,
+      videoinfo: [
+        {
+          url: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${title}`,
+          size: 900_000_000,
+          width: 3840,
+          height: 2160,
+          duration,
+          mime: "video/webm",
+          descriptionurl: `https://commons.wikimedia.org/wiki/File:${title}`,
+          extmetadata: { LicenseShortName: { value: licence }, Artist: { value: "Sam" } },
+          derivatives: [
+            { src: "https://upload.wikimedia.org/x.360p.webm", type: 'video/webm; codecs="vp9, opus"', width: 640, height: 360 },
+            { src: "https://upload.wikimedia.org/x.720p.webm", type: 'video/webm; codecs="vp9, opus"', width: 1280, height: 720 },
+            { src: "https://upload.wikimedia.org/x.1080p.webm", type: 'video/webm; codecs="vp9, opus"', width: 1920, height: 1080 },
+          ],
+        },
+      ],
+    });
+    const { fetcher } = fakeWeb({ busyOnce: true, commons: { "fireworks filetype:video": [vid("Fireworks.webm", "CC BY 3.0"), vid("Shared.webm", "CC BY-SA 4.0"), vid("Short.webm", "CC0", 1)] } });
+    const list = await candidatesFor({ scene: "fireworks", seconds: 5 }, { keys: {}, fetcher, retryMs: 1 });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ kind: "video", ext: "webm", url: "https://upload.wikimedia.org/x.1080p.webm", illustrative: true, credit: "Illustrative footage · Wikimedia Commons", attribution: "Video by Sam, CC BY 3.0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Fireworks.webm)" });
+    // An original small enough is used when there is no ready-made copy; a huge one is not.
+    expect(bestCommonsVideo({ url: "https://u/o.webm", mime: "video/webm", size: 5_000_000, height: 1080 })).toEqual({ url: "https://u/o.webm", ext: "webm" });
+    expect(bestCommonsVideo({ url: "https://u/o.webm", mime: "video/webm", size: 900_000_000, height: 2160 })).toBeNull();
   });
 
   it("without stock keys, searches Commons for the scene", async () => {
@@ -108,6 +139,7 @@ describe("footage sources", () => {
     const list = await candidatesFor({ scene: "fireworks", seconds: 5 }, { keys: {}, fetcher });
     expect(list).toHaveLength(1);
     expect(list[0]!.landscape).toBe(false);
+    expect(list[0]).toMatchObject({ illustrative: true, credit: "Illustrative photo · Wikimedia Commons · CC0" });
   });
 
   it("downloads one picture per sentence, never the same one twice, skips failed downloads and leaves a gap when nothing fits", async () => {

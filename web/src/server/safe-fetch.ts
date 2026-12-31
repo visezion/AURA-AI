@@ -111,13 +111,13 @@ export type SafeBytesResult = { url: string; status: number; contentType: string
  * Fetches a public file as bytes (images, stylesheets, fonts) with the same address checks as safeFetch.
  * Only the listed content types are accepted; a file larger than `maxBytes` is refused rather than cut.
  */
-export async function safeFetchBytes(rawUrl: string, opts: { types: string[]; maxBytes: number; accept?: string; signal?: AbortSignal; timeoutMs?: number }): Promise<SafeBytesResult> {
+export async function safeFetchBytes(rawUrl: string, opts: { types: string[]; maxBytes: number; accept?: string; signal?: AbortSignal; timeoutMs?: number; userAgent?: string }): Promise<SafeBytesResult> {
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
   const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
   let current = rawUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const url = await assertPublicUrl(current);
-    const res = await fetch(url, { redirect: "manual", signal, headers: { "User-Agent": "AuraBot/1.0 (brand import)", Accept: opts.accept ?? "*/*" } });
+    const res = await fetch(url, { redirect: "manual", signal, headers: { "User-Agent": opts.userAgent ?? "AuraBot/1.0 (brand import)", Accept: opts.accept ?? "*/*" } });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       await res.body?.cancel();
       current = new URL(res.headers.get("location")!, url).toString();

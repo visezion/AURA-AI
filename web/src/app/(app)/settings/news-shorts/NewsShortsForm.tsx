@@ -75,7 +75,7 @@ export function NewsShortsForm({ initial, canEdit }: { initial: NewsShortsFormVa
           <div>
             <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Real footage</p>
             <p className="text-sm text-stone-500 dark:text-stone-400">
-              Each sentence gets its own moving picture: stock video from Pexels or Pixabay (free licences that allow use in videos), and photos of the people and places in the story from Wikimedia Commons (only free licences, credited in the description). Stock video is labelled as illustrative on screen. Without a key, Aura uses Commons photos and colour backgrounds.
+              Each sentence gets its own moving picture: freely licensed video clips from Wikimedia Commons (no key needed), photos of the people and places in the story from their Wikipedia articles, and, with a free key, many more stock clips from Pixabay or Pexels. Only licences that allow use in videos; every picture is credited in the description, and stock pictures are labelled as illustrative on screen.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

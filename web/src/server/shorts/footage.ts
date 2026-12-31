@@ -35,6 +35,8 @@ export type Shot = {
   illustrative: boolean;
   /** Clip length in seconds (videos). */
   duration?: number;
+  /** File type of a video download (Commons serves WebM). */
+  ext?: string;
   /** A wide photo: shown whole over a blurred copy instead of cropped to vertical. */
   landscape?: boolean;
 };
@@ -43,9 +45,18 @@ export type Candidate = Omit<Shot, "file"> & { id: string; url: string; ext: str
 const API_TIMEOUT_MS = 15_000;
 const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
-const VIDEO_TYPES = ["video/mp4"];
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const UA = "AuraBot/1.0 (news shorts footage)";
+/**
+ * Wikimedia asks automated clients to name themselves with a way to reach the operator (and throttles anonymous-
+ * looking ones first): the server's public address, else the project's home page.
+ */
+function userAgent(): string {
+  const base = (process.env.AURA_PUBLIC_URL ?? "").replace(/\/+$/, "");
+  const contact = /^https:\/\//.test(base) && !/localhost|127\.0\.0\.1/.test(base) ? base : `https://github.com/${process.env.AURA_UPDATE_REPO || "visezion/AURA-AI"}`;
+  return `AuraBot/1.0 (${contact}; news shorts footage) node-fetch`;
+}
+const UA = userAgent();
+const VIDEO_DOWNLOAD_TYPES = ["video/mp4", "video/webm", "video/ogg"];
 
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -153,7 +164,7 @@ export async function wikipediaPhoto(subject: string, fetcher: Fetcher, signal?:
   const file = sum && sum.type !== "disambiguation" && sum.originalimage?.source ? commonsFileName(sum.originalimage.source) : null;
   if (!file) return [];
   const j = await getJson<{ query?: { pages?: CommonsPage[] } }>(fetcher, `${COMMONS_API}&titles=${encodeURIComponent(`File:${file}`)}`, {}, signal);
-  return commonsCandidates(j?.query?.pages ?? [], subject, false);
+  return commonsCandidates(j?.query?.pages ?? [], subject, false, false);
 }
 
 export async function commonsPhotos(query: string, fetcher: Fetcher, signal?: AbortSignal, opts: { mustMatch?: boolean; retryMs?: number } = {}): Promise<Candidate[]> {
@@ -162,14 +173,62 @@ export async function commonsPhotos(query: string, fetcher: Fetcher, signal?: Ab
   type Answer = { query?: { pages?: CommonsPage[] }; error?: { code?: string } };
   let j = await getJson<Answer>(fetcher, url, {}, signal);
   // Commons' search sometimes answers "too busy": try once more after a short pause.
-  if (j?.error?.code?.includes("too-busy")) {
-    await new Promise((r) => setTimeout(r, opts.retryMs ?? 2000));
+  for (let i = 0; i < 2 && j?.error?.code?.includes("too-busy"); i++) {
+    await new Promise((r) => setTimeout(r, (opts.retryMs ?? 2000) * (i + 1)));
     j = await getJson<Answer>(fetcher, url, {}, signal);
   }
-  return commonsCandidates(j?.query?.pages ?? [], query, !!opts.mustMatch);
+  // A named subject's photo shows that subject; a scene search only illustrates the sentence.
+  return commonsCandidates(j?.query?.pages ?? [], query, !!opts.mustMatch, !opts.mustMatch);
 }
 
-function commonsCandidates(pages: CommonsPage[], query: string, mustMatch: boolean): Candidate[] {
+type CommonsVideoPage = {
+  title?: string;
+  videoinfo?: {
+    url?: string;
+    size?: number;
+    width?: number;
+    height?: number;
+    duration?: number;
+    mime?: string;
+    descriptionurl?: string;
+    extmetadata?: Record<string, { value?: string }>;
+    derivatives?: { src?: string; type?: string; width?: number; height?: number }[];
+  }[];
+};
+
+/** The Commons copy of a video closest to 1080 tall (its ready-made WebM or MP4 versions, else a small original). */
+export function bestCommonsVideo(v: NonNullable<CommonsVideoPage["videoinfo"]>[number]): { url: string; ext: string } | null {
+  const ok = (type = "") => /^video\/(webm|mp4)/.test(type);
+  const ders = (v.derivatives ?? []).filter((d) => d.src && ok(d.type) && (d.height ?? 0) >= 480 && (d.height ?? 0) <= 1440);
+  const best = ders.sort((a, b) => Math.abs((a.height ?? 0) - 1080) - Math.abs((b.height ?? 0) - 1080))[0];
+  if (best?.src) return { url: best.src, ext: /mp4/.test(best.type ?? "") ? "mp4" : "webm" };
+  if (v.url && ok(v.mime) && (v.size ?? Infinity) <= MAX_VIDEO_BYTES && (v.height ?? 0) >= 480) return { url: v.url, ext: /mp4/.test(v.mime ?? "") ? "mp4" : "webm" };
+  return null;
+}
+
+/** Freely licensed video clips on Wikimedia Commons: stock footage that needs no key. */
+export async function commonsVideos(query: string, fetcher: Fetcher, signal?: AbortSignal, opts: { retryMs?: number } = {}): Promise<Candidate[]> {
+  const url =
+    "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit=10" +
+    `&gsrsearch=${encodeURIComponent(`${query.slice(0, 80)} filetype:video`)}&prop=videoinfo&viprop=url|size|mime|extmetadata|derivatives`;
+  type Answer = { query?: { pages?: CommonsVideoPage[] }; error?: { code?: string } };
+  let j = await getJson<Answer>(fetcher, url, {}, signal);
+  for (let i = 0; i < 2 && j?.error?.code?.includes("too-busy"); i++) {
+    await new Promise((r) => setTimeout(r, (opts.retryMs ?? 2000) * (i + 1)));
+    j = await getJson<Answer>(fetcher, url, {}, signal);
+  }
+  return (j?.query?.pages ?? []).flatMap((p) => {
+    const v = p.videoinfo?.[0];
+    const licence = clean(v?.extmetadata?.LicenseShortName?.value ?? "");
+    if (!v || !commonsLicenceOk(licence) || (v.duration ?? 0) < 3) return [];
+    const file = bestCommonsVideo(v);
+    if (!file) return [];
+    const artist = clean(v.extmetadata?.Artist?.value ?? "").slice(0, 80) || "unknown author";
+    return [{ id: `commons-v-${p.title}`, url: file.url, ext: file.ext, kind: "video" as const, source: "commons" as const, credit: "Illustrative footage · Wikimedia Commons", attribution: `Video by ${artist}, ${licence}, via Wikimedia Commons${v.descriptionurl ? ` (${v.descriptionurl})` : ""}`, illustrative: true, duration: v.duration }];
+  });
+}
+
+function commonsCandidates(pages: CommonsPage[], query: string, mustMatch: boolean, illustrative: boolean): Candidate[] {
   const words = nameWords(query);
   const opts = { mustMatch };
   return pages.flatMap((p) => {
@@ -185,13 +244,13 @@ function commonsCandidates(pages: CommonsPage[], query: string, mustMatch: boole
     const artist = clean(meta.Artist?.value ?? "").slice(0, 80) || "unknown author";
     const page = info.descriptionurl ?? "";
     const ext = (info.mime ?? "image/jpeg").split("/")[1]!.replace("jpeg", "jpg");
-    return [{ id: `commons-${p.title}`, url: src, ext, kind: "image" as const, source: "commons" as const, credit: `Photo: ${artist.slice(0, 40)} · Wikimedia Commons · ${licence}`, attribution: `Photo by ${artist}, ${licence}, via Wikimedia Commons${page ? ` (${page})` : ""}`, illustrative: false, landscape: (info.width ?? 0) > (info.height ?? 0) * 0.8 }];
+    return [{ id: `commons-${p.title}`, url: src, ext, kind: "image" as const, source: "commons" as const, credit: illustrative ? `Illustrative photo · Wikimedia Commons · ${licence}` : `Photo: ${artist.slice(0, 40)} · Wikimedia Commons · ${licence}`, attribution: `Photo by ${artist}, ${licence}, via Wikimedia Commons${page ? ` (${page})` : ""}`, illustrative, landscape: (info.width ?? 0) > (info.height ?? 0) * 0.8 }];
   });
 }
 
 // ---------- choosing and downloading ----------
 
-export type FootagePlan = { keys: FootageKeys; fetcher?: Fetcher; signal?: AbortSignal; download?: (c: Candidate, file: string) => Promise<void> };
+export type FootagePlan = { keys: FootageKeys; fetcher?: Fetcher; signal?: AbortSignal; download?: (c: Candidate, file: string) => Promise<void>; retryMs?: number };
 
 /** Candidates for one shot, best first: a photo of the named subject, then stock video, then stock and Commons photos. */
 export async function candidatesFor(want: ShotWant, plan: FootagePlan): Promise<Candidate[]> {
@@ -200,25 +259,28 @@ export async function candidatesFor(want: ShotWant, plan: FootagePlan): Promise<
   const scene = want.scene.trim();
   if (want.subject?.trim()) {
     const lead = await wikipediaPhoto(want.subject, fetcher, plan.signal);
-    out.push(...(lead.length ? lead : (await commonsPhotos(want.subject.trim(), fetcher, plan.signal, { mustMatch: true })).slice(0, 3)));
+    out.push(...(lead.length ? lead : (await commonsPhotos(want.subject.trim(), fetcher, plan.signal, { mustMatch: true, retryMs: plan.retryMs })).slice(0, 3)));
   }
   if (scene && plan.keys.pexels) out.push(...(await pexelsVideos(plan.keys.pexels, scene, fetcher, plan.signal)));
   if (scene && plan.keys.pixabay) out.push(...(await pixabayVideos(plan.keys.pixabay, scene, fetcher, plan.signal)));
   // Long enough clips first among the videos, so a clip rarely has to loop.
   const enough = (c: Candidate) => (c.kind === "video" && (c.duration ?? 0) + 0.5 < want.seconds ? 1 : 0);
-  const subjectPhotos = out.filter((c) => c.source === "commons");
+  // No stock-video key, or nothing found: freely licensed clips from Wikimedia Commons.
+  if (scene && !out.some((c) => c.kind === "video")) out.push(...(await commonsVideos(scene, fetcher, plan.signal, { retryMs: plan.retryMs })).slice(0, 4));
+  const subjectPhotos = out.filter((c) => c.source === "commons" && c.kind === "image");
   const videos = out.filter((c) => c.kind === "video").sort((a, b) => enough(a) - enough(b));
   const rest: Candidate[] = [];
   if (scene && plan.keys.pexels) rest.push(...(await pexelsPhotos(plan.keys.pexels, scene, fetcher, plan.signal)));
-  if (scene && !videos.length && !rest.length) rest.push(...(await commonsPhotos(scene, fetcher, plan.signal)).slice(0, 3));
+  if (scene && !videos.length && !rest.length) rest.push(...(await commonsPhotos(scene, fetcher, plan.signal, { retryMs: plan.retryMs })).slice(0, 3));
   return [...subjectPhotos, ...videos, ...rest];
 }
 
 async function defaultDownload(c: Candidate, file: string, signal?: AbortSignal): Promise<void> {
   const r = await safeFetchBytes(c.url, {
-    types: c.kind === "video" ? VIDEO_TYPES : IMAGE_TYPES,
+    types: c.kind === "video" ? VIDEO_DOWNLOAD_TYPES : IMAGE_TYPES,
     maxBytes: c.kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES,
     timeoutMs: c.kind === "video" ? 90_000 : 30_000,
+    userAgent: UA,
     signal,
   });
   await fs.writeFile(file, r.bytes);
