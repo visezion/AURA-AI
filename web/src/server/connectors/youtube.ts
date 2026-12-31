@@ -92,7 +92,8 @@ export function createYouTubeConnector(opts: {
         body: JSON.stringify({
           // 25 = News & Politics for news Shorts; otherwise the connection's category (28 = Science & Technology).
           snippet: { title: meta.title, description: meta.description, categoryId: input.category === "news" ? "25" : opts.categoryId || "28" },
-          status: { privacyStatus: privacy, selfDeclaredMadeForKids: false },
+          // AI-generated footage or pictures are disclosed as altered or synthetic content.
+          status: { privacyStatus: privacy, selfDeclaredMadeForKids: false, ...(media.synthetic ? { containsSyntheticMedia: true } : {}) },
         }),
         signal,
       });

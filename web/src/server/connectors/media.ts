@@ -55,6 +55,7 @@ export async function loadPostMedia(db: Db, organizationId: number, assetId: num
     width: a.width,
     height: a.height,
     durationMs: a.durationMs,
+    ...(isSynthetic(a) ? { synthetic: true } : {}),
     ...(isPublicBase() ? { publicUrl: `${publicBase()}${publicUrl(a)}` } : {}),
     async read(start, end) {
       const h = await fs.open(file, "r");
@@ -67,6 +68,12 @@ export async function loadPostMedia(db: Db, organizationId: number, assetId: num
       }
     },
   };
+}
+
+/** True when the asset contains AI-made pictures or footage (recorded in its spec when it was made). */
+export function isSynthetic(a: Pick<Asset, "spec">): boolean {
+  const sp = (a.spec ?? {}) as { aiGenerated?: unknown; aiVideo?: unknown };
+  return sp.aiGenerated === true || sp.aiVideo === true;
 }
 
 /** Alt text: an explicit spec.alt when present, else the asset title (which names the headline shown in the image). */

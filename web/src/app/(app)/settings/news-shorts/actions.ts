@@ -10,6 +10,7 @@ import { requireSession } from "@/server/auth";
 import { enqueue } from "@/server/jobs/queue";
 import { NEWS_START } from "@/server/shorts/ramp";
 import { VOICES } from "@/server/shorts/voices";
+import { AI_VIDEO_MODES, type AiVideoMode } from "@/server/media/ai-video";
 
 export type NewsShortsState = { ok: boolean; message: string } | null;
 
@@ -72,12 +73,24 @@ export async function saveNewsShorts(_prev: NewsShortsState, formData: FormData)
       footage.cfToken = encryptSecret(token);
     }
   }
+  // AI video clips: how much of each video, and the most to spend on them per day.
+  const modeIn = text(formData.get("aiVideo"), 10);
+  const aiVideo = (AI_VIDEO_MODES as readonly string[]).includes(modeIn) ? (modeIn as AiVideoMode) : undefined;
+  const capIn = text(formData.get("aiVideoCap"), 10);
+  let capCents: number | null = null;
+  if (capIn) {
+    const dollars = Number(capIn.replace(/^\$/, ""));
+    if (!Number.isFinite(dollars) || dollars < 0 || dollars > 50) return { ok: false, message: "The daily AI video limit must be between $0 and $50." };
+    capCents = Math.round(dollars * 100);
+  }
   const next: NewsShortsSettings = {
     ...current,
     footage,
     enabled,
     voice: voice || undefined,
     channelName: text(formData.get("channelName"), 40) || undefined,
+    ...(aiVideo ? { aiVideo } : {}),
+    ...(capCents !== null ? { aiVideoCapCents: capCents } : {}),
     // Switching on for the first time starts the ramp at its first step.
     perDay: current.perDay ?? NEWS_START,
   };

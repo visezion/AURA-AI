@@ -179,6 +179,11 @@ describe("youtube connector", () => {
     expect(bodyJson(start).snippet.title).toBe("Convert PST files without Outlook");
     expect(bodyJson(start).snippet.description).toContain("#Shorts");
     expect(bodyJson(start).status).toEqual({ privacyStatus: "public", selfDeclaredMadeForKids: false });
+
+    // A video with AI-made footage is disclosed as altered or synthetic content.
+    await yt.publish({ text: "AI clip", idempotencyKey: "k2", media: { ...media(), synthetic: true } });
+    const second = calls.filter((c) => c.url.includes("/upload/youtube/")).at(-1)!;
+    expect(bodyJson(second).status).toEqual({ privacyStatus: "public", selfDeclaredMadeForKids: false, containsSyntheticMedia: true });
   });
 
   it("reports when Google keeps the upload private, and refuses posts without a video", async () => {

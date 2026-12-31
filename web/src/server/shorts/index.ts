@@ -24,6 +24,7 @@ import { OUTRO_S, buildNewsTimeline, renderNewsShort } from "./render";
 import type { FootageKeys, ShotJudge, ShotWant } from "./footage";
 import { lookAtPictures } from "../media/look";
 import { imageGenKeysOf } from "../creative/backdrop";
+import { aiClipMaker, aiVideoCapMicros, aiVideoModeOf } from "../media/ai-video";
 import { decryptSecret } from "../crypto";
 import { checkScript, isSourceHeadline, pickStories, reviseScript, sourceBlock, writeScript, type NewsScript, type PickedStory } from "./script";
 import { NEWS_SOURCES_HEADING, NEWS_TOPIC_PREFIX } from "./topic";
@@ -295,6 +296,11 @@ export async function makeNewsShort(
   }
   const totalS = narration.durationS + OUTRO_S;
   const lookNotes: string[] = [];
+  // Real AI-generated clips (paid, within the daily cap) when Cloudflare is connected and AI video is not switched off.
+  const newsSettings = newsSettingsOf(org);
+  const genKeys = imageGenKeysOf(newsSettings);
+  const aiMode = aiVideoModeOf(newsSettings);
+  const aiVideo = genKeys && aiMode !== "off" && !org.zeroBudget ? { mode: aiMode, make: aiClipMaker(db, { organizationId: org.id, productId: product.id, keys: genKeys, capMicros: aiVideoCapMicros(newsSettings), signal: ctx.signal, notes: lookNotes }) } : undefined;
   const timeline = buildNewsTimeline(script, narration.segments, totalS, { pop: style.pop });
   const kit = await loadBrandKit(db, product);
   const dateLabel = ctx.when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -305,7 +311,10 @@ export async function makeNewsShort(
     keys: footageKeysOf(newsSettingsOf(org)),
     signal: ctx.signal,
     // Every clip and photo is looked at next to its sentence before it is used; misfits are swapped or left out.
-    plan: { judge: shotJudge(db, org.id, product.id, `${script.title}. ${script.summary}`, ctx.signal, (c, notes) => { cost += c; lookNotes.push(...notes); }) },
+    plan: {
+      judge: shotJudge(db, org.id, product.id, `${script.title}. ${script.summary}`, ctx.signal, (c, notes) => { cost += c; lookNotes.push(...notes); }),
+      ...(aiVideo ? { aiVideo } : {}),
+    },
   }, style);
   if (!rendered.ok) return { ok: false, why: rendered.error, costMicros: cost };
 
@@ -333,6 +342,8 @@ export async function makeNewsShort(
       footage: rendered.credits ?? [],
       ...(rendered.note ? { footageNote: rendered.note } : {}),
       ...(lookNotes.length ? { pictureCheck: lookNotes.slice(0, 12) } : {}),
+      ...(rendered.aiVideo ? { aiVideo: true } : {}),
+      ...(rendered.aiStill ? { aiGenerated: true } : {}),
       creative: plan,
       ...(rendered.qa ? { qa: rendered.qa } : {}),
       silent: false,

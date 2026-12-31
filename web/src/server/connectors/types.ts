@@ -14,6 +14,8 @@ export type PublishMedia = {
    * address. Instagram images, Threads and Google Business Profile can only attach media by URL.
    */
   publicUrl?: string;
+  /** The file contains AI-generated pictures or footage (platforms that ask are told it is synthetic content). */
+  synthetic?: boolean;
   /** Bytes [start, end) of the file. */
   read(start: number, end: number): Promise<Uint8Array>;
 };
