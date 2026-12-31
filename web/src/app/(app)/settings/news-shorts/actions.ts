@@ -85,7 +85,14 @@ export async function saveNewsShorts(_prev: NewsShortsState, formData: FormData)
   await db.update(organizations).set({ newsShorts: next }).where(eq(organizations.id, s.organization.id));
   await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "organization.news_shorts.changed", "", { enabled, voice: next.voice ?? null, channelName: next.channelName ?? null, pexels: !!footage.pexels, pixabay: !!footage.pixabay, aiImages: !!footage.cfToken });
   revalidatePath("/settings/news-shorts");
-  return { ok: true, message: enabled ? "News Shorts are on. Aura makes the next videos within the hour, a few hours before each slot." : "News Shorts are off. Videos already scheduled stay scheduled." };
+  // Say which picture sources were just connected or removed, so a key is never entered twice.
+  const names = { pexels: "Pexels", pixabay: "Pixabay", cfToken: "AI images (Cloudflare)" } as const;
+  const was = current.footage ?? {};
+  const added = (Object.keys(names) as (keyof typeof names)[]).filter((k) => footage[k] && footage[k] !== was[k]).map((k) => names[k]);
+  const removed = (Object.keys(names) as (keyof typeof names)[]).filter((k) => !footage[k] && was[k]).map((k) => names[k]);
+  const keys = [added.length ? `${added.join(", ")} connected.` : "", removed.length ? `${removed.join(", ")} removed.` : ""].filter(Boolean).join(" ");
+  const status = enabled ? "News Shorts are on. Aura makes the next videos within the hour, a few hours before each slot." : "News Shorts are off. Videos already scheduled stay scheduled.";
+  return { ok: true, message: keys ? `${keys} ${status}` : status };
 }
 
 /** Makes one video now and publishes it as soon as it is ready, instead of waiting for the hourly run. */
