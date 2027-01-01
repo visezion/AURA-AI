@@ -14,6 +14,9 @@ const { buildNewsTimeline, renderNewsShort, sceneArgs, sceneDirection, splitScen
 const { VIDEO_STYLES } = await import("@/server/media/video-craft");
 const { renderNewsBackdrop } = await import("@/server/shorts/frames");
 const { encodeWav } = await import("@/server/shorts/tts");
+const { ffmpegAvailable } = await import("@/server/creative/video");
+/** The full render needs FFmpeg (the servers and a developer machine have it; the CI runner does not). */
+const hasFfmpeg = await ffmpegAvailable();
 import type { Db } from "@/db";
 import type { NewsScript } from "@/server/shorts/script";
 import type { Candidate } from "@/server/shorts/footage";
@@ -151,7 +154,7 @@ describe("the final review", () => {
     expect((await videoReviewer(db, { organizationId: 1, productId: 2, story: "A" })([frame(0)], 0)).checked).toBe(false);
   });
 
-  it("renders a directed video with a graphic, redoes the shots the reviewer flags, and refuses a weak video", async () => {
+  it.skipIf(!hasFfmpeg)("renders a directed video with a graphic, redoes the shots the reviewer flags, and refuses a weak video", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "directed-"));
     const png = await renderNewsBackdrop("science");
     const page = (title: string) => ({ title: `File:Night sky aurora ${title}.jpg`, imageinfo: [{ thumburl: `https://upload.wikimedia.org/${title}.jpg`, width: 1200, height: 2000, mime: "image/jpeg", extmetadata: { LicenseShortName: { value: "CC0" }, Artist: { value: title } } }] });
