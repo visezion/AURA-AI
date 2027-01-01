@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { btnPrimary, input, label } from "@/components/ui";
 import { saveNewsShorts, type NewsShortsState } from "./actions";
 
-export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean; hasCloudflare: boolean; aiVideo: "off" | "fallback" | "key" | "all"; aiVideoCapCents: number; aiVideoSpentCents: number };
+export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean; hasCloudflare: boolean; aiVideo: "off" | "fallback" | "key" | "all"; aiVideoCapCents: number; aiVideoSpentCents: number; aiVideoProblem?: string | null };
 
 /** A green "Connected" badge: the key is saved and Aura uses it by itself, so it never needs entering again. */
 function Connected({ text = "Connected" }: { text?: string }) {
@@ -153,8 +153,11 @@ export function NewsShortsForm({ initial, canEdit }: { initial: NewsShortsFormVa
               {initial.hasCloudflare && initial.aiVideo !== "off" ? <Connected text={`On · ${money(initial.aiVideoSpentCents)} of ${money(initial.aiVideoCapCents)} today`} /> : <span className="text-xs text-stone-500">{initial.hasCloudflare ? "Off" : "Needs the Cloudflare connection above"}</span>}
             </div>
             <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-              Real moving footage made by an AI video model (Pruna P-Video on your Cloudflare account, about $0.02 per second, paid by Cloudflare billing). Clips show the scene of a sentence, never the real event or real people; they are labelled &quot;AI-generated video&quot; and the upload is marked as AI content on YouTube. Aura never spends more than the daily limit, then uses real footage.
+              Real moving footage made by an AI video model (Pruna P-Video on your Cloudflare account, about $0.02 per second, paid from your Cloudflare AI Gateway credits). Clips show the scene of a sentence, never the real event or real people; they are labelled &quot;AI-generated video&quot; and the upload is marked as AI content on YouTube. Aura never spends more than the daily limit, then uses real footage.
             </p>
+            {initial.hasCloudflare && initial.aiVideo !== "off" && initial.aiVideoProblem ? (
+              <p role="status" className="mt-2 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{initial.aiVideoProblem}</p>
+            ) : null}
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={label} htmlFor="aiVideo">How much of each video</label>

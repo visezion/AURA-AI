@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { aiUsage, type NewsShortsSettings } from "@/db/schema";
 import { safeFetchBytes } from "../safe-fetch";
@@ -63,6 +63,26 @@ export async function aiVideoSpentToday(db: Db, organizationId: number, now = ne
     .from(aiUsage)
     .where(and(eq(aiUsage.organizationId, organizationId), eq(aiUsage.purpose, "media.ai_video"), gte(aiUsage.createdAt, day)));
   return Number(r?.micros ?? 0);
+}
+
+/** Why the latest clip failed, in plain words, when the latest request in the last two days failed; else null. */
+export async function aiVideoProblem(db: Db, organizationId: number, now = new Date()): Promise<string | null> {
+  const [r] = await db
+    .select({ status: aiUsage.status, error: aiUsage.error })
+    .from(aiUsage)
+    .where(and(eq(aiUsage.organizationId, organizationId), eq(aiUsage.purpose, "media.ai_video"), gte(aiUsage.createdAt, new Date(now.getTime() - 2 * 86_400_000))))
+    .orderBy(desc(aiUsage.createdAt), desc(aiUsage.id))
+    .limit(1);
+  if (!r || r.status === "ok") return null;
+  return explainClipError(r.error ?? "");
+}
+
+/** A failed clip's error, said so the owner knows what to do. */
+export function explainClipError(error: string): string {
+  if (/\b402\b|credit|billing/i.test(error)) return "Cloudflare needs prepaid credits for AI video: add them in the Cloudflare dashboard under AI › AI Gateway › Credits. Until then Aura uses real footage.";
+  if (/\b(401|403)\b/.test(error)) return "Cloudflare refused the token for AI video: create a new Workers AI token and save it above.";
+  if (/\b429\b/.test(error)) return "Cloudflare is limiting AI video requests for now; Aura tries again with the next video.";
+  return `The last AI clip failed (${error.slice(0, 120)}); Aura used real footage and tries again with the next video.`;
 }
 
 export type ClipResult = { ok: true; bytes: Uint8Array } | { ok: false; error: string };

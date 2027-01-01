@@ -92,12 +92,12 @@ describe("backgrounds", () => {
       calls.push({ url, body: String(init?.body) });
       return new Response(JSON.stringify({ result: { image: Buffer.from(PNG).toString("base64") }, success: true }), { status: 200 });
     };
-    const bg = await aiBackdrop({ account: "a".repeat(32), token: "t" }, "A calm desk.", { seed: 7, fetcher: ok });
+    const bg = await aiBackdrop({ account: "a".repeat(32), token: "t" }, "A calm desk.", { fetcher: ok });
     expect(bg).toMatchObject({ ai: true });
     expect(bg!.src.startsWith("data:image/png;base64,")).toBe(true);
     expect(calls[0]!.url).toContain("/accounts/aaaaaaaa");
     expect(calls[0]!.url).toContain("flux-1-schnell");
-    expect(JSON.parse(calls[0]!.body)).toMatchObject({ seed: 7 });
+    expect(Object.keys(JSON.parse(calls[0]!.body)).sort()).toEqual(["prompt", "steps"]);
     expect(JSON.parse(calls[0]!.body).prompt).toMatch(/A calm desk\. .*no text/);
     const junk = async () => new Response(JSON.stringify({ result: { image: Buffer.from("hello").toString("base64") } }), { status: 200 });
     expect(await aiBackdrop({ account: "a", token: "t" }, "x", { fetcher: junk })).toBeNull();

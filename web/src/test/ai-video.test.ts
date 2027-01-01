@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db";
 import { aiUsage } from "@/db/schema";
-import { aiClipMaker, aiVideoFirst, aiVideoModeOf, aiVideoPrompt, aiVideoSpentToday, clipCostMicros, clipSeconds, generateClip } from "@/server/media/ai-video";
+import { aiClipMaker, aiVideoFirst, aiVideoModeOf, aiVideoPrompt, aiVideoProblem, aiVideoSpentToday, clipCostMicros, explainClipError, clipSeconds, generateClip } from "@/server/media/ai-video";
 import { gatherFootage, type Candidate } from "@/server/shorts/footage";
 import { isSynthetic } from "@/server/connectors/media";
 import { createTestDb, makeOrg } from "./db";
@@ -96,6 +96,19 @@ describe("AI clips in a video", () => {
       ["error", 0, "media.ai_video"],
       ["error", 0, "media.ai_video"],
     ]);
+  });
+
+  it("tells the owner in plain words why clips fail (missing Cloudflare credits first) and nothing once one works", async () => {
+    expect(await aiVideoProblem(db, (await makeOrg(db, {})).id)).toBeNull();
+    const org = await makeOrg(db, {});
+    const broke = aiClipMaker(db, { organizationId: org.id, keys: KEYS, capMicros: 10_000_000, fetcher: async () => json({ errors: [{ message: "Insufficient unified billing credits." }] }, 402), download: async () => CLIP });
+    await broke("x", 3);
+    expect(await aiVideoProblem(db, org.id)).toMatch(/prepaid credits.*AI Gateway/);
+    const fine = aiClipMaker(db, { organizationId: org.id, keys: KEYS, capMicros: 10_000_000, fetcher: async () => json({ result: { video: "https://examples.aig.cloudflare.com/x.mp4" } }), download: async () => CLIP });
+    await fine("y", 3);
+    expect(await aiVideoProblem(db, org.id)).toBeNull();
+    expect(explainClipError("Cloudflare answered 403: no access")).toMatch(/new Workers AI token/);
+    expect(explainClipError("download failed (timeout)")).toMatch(/real footage/);
   });
 
   it("puts an AI clip first on the chosen sentences and uses one where nothing real fits", async () => {

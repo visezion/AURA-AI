@@ -42,7 +42,7 @@ export const pixabayKeyOf = (settings: NewsShortsSettings | null | undefined) =>
 const dataUri = (bytes: Uint8Array, type: string) => `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
 
 /** One AI-made background. Returns null when the service refuses or answers with something that is not a picture. */
-export async function aiBackdrop(keys: ImageGenKeys, art: string, opts: { seed?: number; fetcher?: Fetcher; signal?: AbortSignal } = {}): Promise<Backdrop | null> {
+export async function aiBackdrop(keys: ImageGenKeys, art: string, opts: { fetcher?: Fetcher; signal?: AbortSignal } = {}): Promise<Backdrop | null> {
   const bytes = await fluxImage(keys, art, opts);
   const type = bytes && imageMime(bytes);
   return bytes && type ? { src: dataUri(bytes, type), ai: true } : null;

@@ -90,7 +90,7 @@ export async function designPostImage(db: Db, org: Organization, product: Produc
     const settings = org.newsShorts ?? {};
     const gen = imageGenKeysOf(settings);
     if (gen && brief.art) {
-      backdrop = await aiBackdrop(gen, brief.art, { seed: Math.floor(random() * 1e9) });
+      backdrop = await aiBackdrop(gen, brief.art);
       if (backdrop) from = "ai";
     }
     if (!backdrop && brief.scene) {
