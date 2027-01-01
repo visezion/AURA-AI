@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
 import { fluxImage, type ImageGenKeys } from "../media/flux";
-import { aiVideoFirst, clipSeconds, type AiVideoMode } from "../media/ai-video";
 import path from "node:path";
 import { safeFetchBytes } from "../safe-fetch";
 
@@ -26,7 +25,7 @@ export type ShotWant = {
   /** The sentence spoken over the shot (for the picture check). */
   say?: string;
 };
-export type ShotSource = "pexels" | "pixabay" | "commons" | "openverse" | "nasa" | "ai" | "aivideo";
+export type ShotSource = "pexels" | "pixabay" | "commons" | "openverse" | "nasa" | "ai";
 export type Shot = {
   kind: "video" | "image";
   file: string;
@@ -356,9 +355,7 @@ export const aiPrompt = (scene: string) => `Editorial illustration of ${scene}, 
 
 /** Looks at the chosen shots and returns the indexes of those that do not fit their sentence. */
 export type ShotJudge = (items: { index: number; shot: Shot; want: ShotWant }[]) => Promise<Set<number>>;
-/** AI-generated video clips: which mode, and the maker (which keeps to the daily cap and records the cost). */
-export type AiVideoPlan = { mode: AiVideoMode; make: (scene: string, seconds: number) => Promise<Uint8Array | null> };
-export type FootagePlan = { keys: FootageKeys; fetcher?: Fetcher; signal?: AbortSignal; download?: (c: Candidate, file: string) => Promise<void>; retryMs?: number; judge?: ShotJudge; aiVideo?: AiVideoPlan };
+export type FootagePlan = { keys: FootageKeys; fetcher?: Fetcher; signal?: AbortSignal; download?: (c: Candidate, file: string) => Promise<void>; retryMs?: number; judge?: ShotJudge };
 /** Times a rejected shot is replaced by the next candidate before it is left out. */
 export const JUDGE_ROUNDS = 2;
 
@@ -415,8 +412,8 @@ export async function moreCandidatesFor(want: ShotWant, plan: FootagePlan): Prom
   await add(openversePhotos(scene, fetcher, plan.signal));
   if (plan.keys.pixabay) await add(pixabayPhotos(plan.keys.pixabay, scene, fetcher, plan.signal));
   await add(nasaPhotos(scene, fetcher, plan.signal));
-  // With AI video on, a sentence no real picture fits gets an AI clip instead of an AI still.
-  if (plan.keys.imageGen && !(plan.aiVideo && plan.aiVideo.mode !== "off")) out.push(aiCandidate(want));
+  // Last: an AI-made still of the scene (free Cloudflare allowance), moved by the renderer like any photo.
+  if (plan.keys.imageGen) out.push(aiCandidate(want));
   return out;
 }
 
@@ -433,28 +430,7 @@ export async function gatherFootage(wants: ShotWant[], dir: string, plan: Footag
   const tried = wants.map(() => new Set<string>());
   const extended = new Set<string>();
   let round = 0;
-  const ai = plan.aiVideo && plan.aiVideo.mode !== "off" ? plan.aiVideo : null;
-  const aiFirst = ai ? aiVideoFirst(ai.mode, wants) : new Set<number>();
-  const aiTried = new Set<number>();
-  /** An AI-generated clip of the sentence's scene (each sentence asks at most once per video). */
-  const aiClip = async (i: number, want: ShotWant): Promise<Shot | null> => {
-    if (!ai || aiTried.has(i) || !want.scene.trim()) return null;
-    aiTried.add(i);
-    try {
-      const bytes = await ai.make(want.scene, want.seconds);
-      if (!bytes) return null;
-      const file = path.join(dir, `shot${i}-ai.mp4`);
-      await fs.writeFile(file, bytes);
-      return { kind: "video", file, source: "aivideo", credit: "AI-generated video", attribution: "Illustrative clip generated with AI (Pruna P-Video)", illustrative: true, duration: clipSeconds(want.seconds) };
-    } catch {
-      return null;
-    }
-  };
   const pick = async (i: number, want: ShotWant): Promise<Shot | null> => {
-    if (aiFirst.has(i)) {
-      const clip = await aiClip(i, want);
-      if (clip) return clip;
-    }
     try {
       const key = `${want.scene.trim().toLowerCase()}|${want.subject?.trim().toLowerCase() ?? ""}`;
       let list = searched.get(key);
@@ -485,8 +461,7 @@ export async function gatherFootage(wants: ShotWant[], dir: string, plan: Footag
     } catch {
       // nothing for this one
     }
-    // Nothing real fits: an AI clip when AI video is on (any mode but off).
-    return aiClip(i, want);
+    return null;
   };
   const shots: (Shot | null)[] = [];
   for (const [i, want] of wants.entries()) shots.push(await pick(i, want));

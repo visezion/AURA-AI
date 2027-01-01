@@ -11,7 +11,6 @@ import { newsToday } from "@/server/shorts/stats";
 import { NEWS_MAX, NEWS_START, clampPerDay } from "@/server/shorts/ramp";
 import { NEWS_TOPIC_PREFIX } from "@/server/shorts/topic";
 import { DEFAULT_VOICE, VOICES } from "@/server/shorts/voices";
-import { DEFAULT_AI_VIDEO_CAP_CENTS, aiVideoModeOf, aiVideoProblem, aiVideoSpentToday } from "@/server/media/ai-video";
 import { NewsShortsForm } from "./NewsShortsForm";
 import { makeNewsShortNow } from "./actions";
 
@@ -69,10 +68,6 @@ export default async function NewsShortsPage() {
               hasPexels: !!settings.footage?.pexels,
               hasPixabay: !!settings.footage?.pixabay,
               hasCloudflare: !!settings.footage?.cfToken,
-              aiVideo: aiVideoModeOf(settings),
-              aiVideoCapCents: settings.aiVideoCapCents ?? DEFAULT_AI_VIDEO_CAP_CENTS,
-              aiVideoSpentCents: Math.round((await aiVideoSpentToday(db, s.organization.id)) / 10_000),
-              aiVideoProblem: await aiVideoProblem(db, s.organization.id),
             }}
           />
         </Card>

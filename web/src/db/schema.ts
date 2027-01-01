@@ -178,10 +178,6 @@ export type NewsShortsSettings = {
    * and Cloudflare Workers AI (account ID and API token) for AI-made backgrounds in post pictures.
    */
   footage?: { pexels?: string; pixabay?: string; cfAccount?: string; cfToken?: string };
-  /** AI-generated video clips (Cloudflare, paid per second): off, only where no real footage fits, key moments, or every sentence. */
-  aiVideo?: "off" | "fallback" | "key" | "all";
-  /** Most spent on AI video clips per day, in US cents. */
-  aiVideoCapCents?: number;
 };
 
 export type BrandingSettings = {

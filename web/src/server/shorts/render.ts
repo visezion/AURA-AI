@@ -96,7 +96,7 @@ export function buildNewsArgs(listFile: string, wavFile: string, outFile: string
   ];
 }
 
-export type NewsRender = { ok: true; bytes: Uint8Array; durationMs: number; frames: number; credits?: string[]; shots?: number; note?: string; qa?: QaFacts; aiVideo?: boolean; aiStill?: boolean } | { ok: false; error: string };
+export type NewsRender = { ok: true; bytes: Uint8Array; durationMs: number; frames: number; credits?: string[]; shots?: number; note?: string; qa?: QaFacts; aiStill?: boolean } | { ok: false; error: string };
 
 /** One scene per sentence: from its start (0 for the hook) until the next sentence starts; the last runs to the end. */
 export function sceneSpans(segments: { start: number; end: number }[], totalS: number): { start: number; end: number }[] {
@@ -331,7 +331,7 @@ async function renderWithFootage(
   const bytes = new Uint8Array(await fs.readFile(out));
   if (bytes.byteLength < 10_000) return { ok: false, error: "FFmpeg produced an empty file." };
   const used = shots.filter(Boolean).length;
-  return { ok: true, bytes, durationMs: Math.round(totalS * 1000), frames: drawn.size, credits: footageCredits(shots), shots: used, qa: qa.facts, aiVideo: shots.some((s) => s?.source === "aivideo"), aiStill: shots.some((s) => s?.source === "ai") };
+  return { ok: true, bytes, durationMs: Math.round(totalS * 1000), frames: drawn.size, credits: footageCredits(shots), shots: used, qa: qa.facts, aiStill: shots.some((s) => s?.source === "ai") };
 }
 
 /** Draws the frames (identical ones once), writes the narration and muxes the MP4 in a temp folder that is removed after. */

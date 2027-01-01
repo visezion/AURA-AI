@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { btnPrimary, input, label } from "@/components/ui";
 import { saveNewsShorts, type NewsShortsState } from "./actions";
 
-export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean; hasCloudflare: boolean; aiVideo: "off" | "fallback" | "key" | "all"; aiVideoCapCents: number; aiVideoSpentCents: number; aiVideoProblem?: string | null };
+export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean; hasCloudflare: boolean };
 
 /** A green "Connected" badge: the key is saved and Aura uses it by itself, so it never needs entering again. */
 function Connected({ text = "Connected" }: { text?: string }) {
@@ -43,7 +43,6 @@ function Source({ name, adds, connected, children, getIt }: { name: string; adds
   );
 }
 
-const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 const ext = (href: string, text: string) => (
   <a className="underline" href={href} target="_blank" rel="noreferrer">
@@ -146,33 +145,6 @@ export function NewsShortsForm({ initial, canEdit }: { initial: NewsShortsFormVa
                 </label>
               ) : null}
             </Source>
-          </div>
-          <div className="rounded-lg border border-stone-200 p-3 dark:border-stone-800">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-stone-900 dark:text-stone-100">AI video clips</p>
-              {initial.hasCloudflare && initial.aiVideo !== "off" ? <Connected text={`On · ${money(initial.aiVideoSpentCents)} of ${money(initial.aiVideoCapCents)} today`} /> : <span className="text-xs text-stone-500">{initial.hasCloudflare ? "Off" : "Needs the Cloudflare connection above"}</span>}
-            </div>
-            <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-              Real moving footage made by an AI video model (Pruna P-Video on your Cloudflare account, about $0.02 per second, paid from your Cloudflare AI Gateway credits). Clips show the scene of a sentence, never the real event or real people; they are labelled &quot;AI-generated video&quot; and the upload is marked as AI content on YouTube. Aura never spends more than the daily limit, then uses real footage.
-            </p>
-            {initial.hasCloudflare && initial.aiVideo !== "off" && initial.aiVideoProblem ? (
-              <p role="status" className="mt-2 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{initial.aiVideoProblem}</p>
-            ) : null}
-            <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={label} htmlFor="aiVideo">How much of each video</label>
-                <select id="aiVideo" name="aiVideo" className={input} defaultValue={initial.aiVideo}>
-                  <option value="key">The hook and 2 key moments (about $0.30 a video)</option>
-                  <option value="all">Every sentence (about $0.60 a video)</option>
-                  <option value="fallback">Only where no real footage fits</option>
-                  <option value="off">Off</option>
-                </select>
-              </div>
-              <div>
-                <label className={label} htmlFor="aiVideoCap">Most to spend per day (US$)</label>
-                <input id="aiVideoCap" name="aiVideoCap" type="number" min={0} max={50} step={0.5} className={input} defaultValue={(initial.aiVideoCapCents / 100).toFixed(2)} />
-              </div>
-            </div>
           </div>
         </div>
         <button type="submit" className={btnPrimary}>
