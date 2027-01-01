@@ -377,7 +377,7 @@ const HEADLINES: Headline[] = [
   ...Array.from({ length: 8 }, (_, i) => head(10 + i, "DW", `Filler headline number ${i} about something`)),
 ];
 
-function aiRouter(opts: { failCheckFor?: string; fixable?: boolean; checks?: string[] } = {}) {
+function aiRouter(opts: { failCheckFor?: string; fixable?: boolean; checks?: string[]; direct?: boolean } = {}) {
   m.runAI.mockImplementation(async (_db: unknown, call: { purpose: string; prompt: string }) => {
     if (call.purpose === "news shorts: fix script") return { ok: true, costMicros: 2, data: { ...SCRIPT, hook: "Fixed hook: millions looked up last night and saw the sky glowing pink." } };
     if (call.purpose === "news shorts: pick stories")
@@ -406,6 +406,18 @@ function aiRouter(opts: { failCheckFor?: string; fixable?: boolean; checks?: str
         data: { claims: [{ claim: "The storm peaked on Monday", verdict: bad ? "unsupported" : "supported", why: bad ? "the date is not in the sources" : "" }, { claim: "Seen far south", verdict: "minor", why: "wording" }], copied: false },
       };
     }
+    if (call.purpose === "news shorts: direct" && opts.direct)
+      return {
+        ok: true,
+        costMicros: 4,
+        data: {
+          shots: [
+            { n: 0, move: "push_in", cut: "punch", pace: 2, why: "open on the sky" },
+            { n: 1, move: "pan_left", cut: "cut", pace: 2, graphic: { type: "points", title: "What happened", items: ["A solar storm", "Lights seen far south"] }, why: "sum it up" },
+            { n: 2, move: "hold", cut: "flash", pace: 1, graphic: { type: "number", value: "99", suffix: "%", label: "made up" }, why: "" },
+          ],
+        },
+      };
     return { ok: false, reason: "error", message: `unexpected ${call.purpose}`, costMicros: 0 };
   });
   m.narrate.mockResolvedValue({ wav: new Uint8Array(100), durationS: 16, segments: [0, 1, 2, 3].map((i) => ({ start: i * 4, end: i * 4 + 3.5 })) });
@@ -460,6 +472,27 @@ describe("hourly news Shorts job", () => {
     // The next run an hour later does not fill the same slots again or repeat the stories.
     const again = await newsShorts(db, new Date(JOB_NOW.getTime() + 60_000), { organizationId: org.id, headlines: HEADLINES, trends: [] });
     expect(again.created).toBe(0);
+  });
+
+  it("passes the AI director's plan and the reviewer to the renderer and records both with the video", async () => {
+    const org = await newsOrg({ perDay: 10 });
+    aiRouter({ direct: true });
+    m.render.mockImplementation(async () => ({ ok: true, bytes: new Uint8Array(20_000).map((_, i) => (i * 7 + Math.floor(Math.random() * 255)) % 256), durationMs: 17_600, frames: 12, shots: 3, graphics: 1, review: { checked: true, scores: { hook: 8, clarity: 7, relevance: 8 }, notes: [], redone: 0 } }));
+    const run = await newsShorts(db, JOB_NOW, { organizationId: org.id, headlines: HEADLINES, trends: [] });
+    expect(run.created).toBeGreaterThan(0);
+    const footage = m.render.mock.calls[0]![6] as { wants: unknown[]; direction?: { move: string; cut: string; graphic?: { type: string } }[]; review?: unknown };
+    // One plan entry per spoken sentence (missing ones filled with the style's defaults).
+    expect(footage.direction).toHaveLength(footage.wants.length);
+    expect(footage.direction![0]).toMatchObject({ move: "push_in" });
+    expect(footage.direction![1]!.graphic).toMatchObject({ type: "points" });
+    // A number that is not in the sources never reaches the screen.
+    expect(footage.direction![2]!.graphic).toBeUndefined();
+    expect(footage.review).toBeTypeOf("function");
+    const videos = await db.select().from(assets).where(eq(assets.organizationId, org.id));
+    const spec = videos[0]!.spec as { direction?: unknown[]; directionNotes?: string[]; graphics?: number; review?: { scores: object } };
+    expect(spec.direction?.length).toBeGreaterThan(0);
+    expect(spec.directionNotes?.join(" ")).toMatch(/not in the sources/);
+    expect(spec).toMatchObject({ graphics: 1, review: { scores: { hook: 8 } } });
   });
 
   it("fixes the flagged statements once and checks again, without fact-checking a quoted headline", async () => {

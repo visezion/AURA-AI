@@ -23,6 +23,8 @@ import { clampPerDay, median, nextPerDay, slotTimes, type RampStats } from "./ra
 import { OUTRO_S, buildNewsTimeline, renderNewsShort } from "./render";
 import type { FootageKeys, ShotJudge, ShotWant } from "./footage";
 import { lookAtPictures } from "../media/look";
+import { directVideo } from "./director";
+import { videoReviewer } from "./review";
 import { imageGenKeysOf } from "../creative/backdrop";
 import { decryptSecret } from "../crypto";
 import { checkScript, isSourceHeadline, pickStories, reviseScript, sourceBlock, writeScript, type NewsScript, type PickedStory } from "./script";
@@ -295,6 +297,16 @@ export async function makeNewsShort(
   }
   const totalS = narration.durationS + OUTRO_S;
   const lookNotes: string[] = [];
+  // The AI director plans each sentence: camera move, cut, pace, and up to two animated explainer graphics.
+  const directed = await directVideo(db, { organizationId: org.id, productId: product.id, script, category: story.category, style, sources, signal: ctx.signal });
+  cost += directed.costMicros;
+  const review = videoReviewer(db, { organizationId: org.id, productId: product.id, story: `${script.title}. ${script.summary}`, signal: ctx.signal });
+  const reviewCost = { micros: 0 };
+  const reviewing: typeof review = async (frames, round) => {
+    const r = await review(frames, round);
+    reviewCost.micros += r.costMicros;
+    return r;
+  };
   const timeline = buildNewsTimeline(script, narration.segments, totalS, { pop: style.pop });
   const kit = await loadBrandKit(db, product);
   const dateLabel = ctx.when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -308,7 +320,11 @@ export async function makeNewsShort(
     plan: {
       judge: shotJudge(db, org.id, product.id, `${script.title}. ${script.summary}`, ctx.signal, (c, notes) => { cost += c; lookNotes.push(...notes); }),
     },
+    ...(directed.direction ? { direction: directed.direction } : {}),
+    // The finished video is watched by the AI reviewer; weak shots are redone once, a very weak video is not published.
+    review: reviewing,
   }, style);
+  cost += reviewCost.micros;
   if (!rendered.ok) return { ok: false, why: rendered.error, costMicros: cost };
 
   const { asset } = await saveAsset(db, {
@@ -337,6 +353,10 @@ export async function makeNewsShort(
       ...(lookNotes.length ? { pictureCheck: lookNotes.slice(0, 12) } : {}),
       ...(rendered.aiStill ? { aiGenerated: true } : {}),
       creative: plan,
+      ...(directed.direction ? { direction: directed.direction } : {}),
+      ...(directed.notes.length ? { directionNotes: directed.notes } : {}),
+      ...(rendered.graphics ? { graphics: rendered.graphics } : {}),
+      ...(rendered.review ? { review: rendered.review } : {}),
       ...(rendered.qa ? { qa: rendered.qa } : {}),
       silent: false,
     },

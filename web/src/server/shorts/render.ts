@@ -9,6 +9,10 @@ import { captionChunks, timeChunks, type NewsScript } from "./script";
 import { decodeWav, encodeWav, mixSoundtrack, moodFor } from "../media/soundtrack";
 import { CRAFT, VIDEO_STYLES, seedFor, type VideoStyle } from "../media/video-craft";
 import { checkVideo, type QaFacts } from "../media/qa";
+import { grabFrame } from "../media/look";
+import { DEFAULT_MOVES, type Cut, type Direction, type Move } from "./director";
+import { graphicTimeline, renderGraphicFrame, type Graphic } from "./graphics";
+import { PASS_SCORE, overallScore, type ReviewFrame, type ReviewScores, type VideoReviewer } from "./review";
 
 /** Seconds the closing card stays on screen after the last sentence. */
 export const OUTRO_S = 1.6;
@@ -96,7 +100,12 @@ export function buildNewsArgs(listFile: string, wavFile: string, outFile: string
   ];
 }
 
-export type NewsRender = { ok: true; bytes: Uint8Array; durationMs: number; frames: number; credits?: string[]; shots?: number; note?: string; qa?: QaFacts; aiStill?: boolean } | { ok: false; error: string };
+/** What the final review found: scores before and after the redo, its notes and how many shots were redone. */
+export type RenderReview = { checked: boolean; scores?: ReviewScores; before?: ReviewScores; notes: string[]; redone: number };
+export type NewsRender =
+  | { ok: true; bytes: Uint8Array; durationMs: number; frames: number; credits?: string[]; shots?: number; note?: string; qa?: QaFacts; aiStill?: boolean; graphics?: number; review?: RenderReview }
+  /** `refused`: the final review judged the video too weak to publish (no plainer version is made instead). */
+  | { ok: false; error: string; refused?: boolean };
 
 /** One scene per sentence: from its start (0 for the hook) until the next sentence starts; the last runs to the end. */
 export function sceneSpans(segments: { start: number; end: number }[], totalS: number): { start: number; end: number }[] {
@@ -110,11 +119,17 @@ export type ScenePiece = { start: number; end: number; want: ShotWant; sentence:
  * Splits each sentence's scene into shots no longer than `maxS` (up to three), so the picture changes every few
  * seconds. The first shot of a sentence looks for its subject; the others for more footage of its scene.
  */
-export function splitScenes(spans: { start: number; end: number }[], wants: ShotWant[], maxS: number = CRAFT.maxShotS): ScenePiece[] {
+export function splitScenes(spans: { start: number; end: number }[], wants: ShotWant[], maxS: number = CRAFT.maxShotS, opts: { pace?: number[]; graphicAt?: Set<number> } = {}): ScenePiece[] {
   const out: ScenePiece[] = [];
   spans.forEach((sp, i) => {
     const want = wants[i]!;
-    const n = Math.min(3, Math.max(1, Math.ceil((sp.end - sp.start) / maxS - 0.15)));
+    const span = sp.end - sp.start;
+    let n = Math.min(3, Math.max(1, Math.ceil(span / maxS - 0.15)));
+    // The director's pace: 1 to 3 shots, none shorter than 1.5 s and none held much longer than the style allows.
+    const pace = opts.pace?.[i];
+    if (pace) n = Math.min(3, Math.max(pace, Math.ceil(span / (maxS * 1.8))), Math.max(1, Math.floor(span / 1.5)));
+    // A graphic (the sentence's first shot) needs at least 2.2 s to be read.
+    if (opts.graphicAt?.has(i)) while (n > 1 && span / n < 2.2) n--;
     const len = (sp.end - sp.start) / n;
     for (let k = 0; k < n; k++) {
       const start = rnd(sp.start + k * len);
@@ -163,8 +178,8 @@ export function fillGaps(pieces: { start: number; end: number }[], shots: (Shot 
     if (s) return s;
     let j = -1;
     for (let d = 1; d < shots.length && j < 0; d++) {
-      if (shots[i - d]) j = i - d;
-      else if (shots[i + d]) j = i + d;
+      if (shots[i - d] && !shots[i - d]!.graphic) j = i - d;
+      else if (shots[i + d] && !shots[i + d]!.graphic) j = i + d;
     }
     if (j < 0) return null;
     const src = shots[j]!;
@@ -183,11 +198,25 @@ const ENCODE = [
   "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-chroma_sample_location", "left",
 ];
 const HEAD = ["-y", "-hide_banner", "-loglevel", "error", "-nostdin"];
-/** Zoom factor for the first quarter second of a shot: starts zoomed in by the style's punch and settles (1 for none). */
-const punch = (st: VideoStyle) => (st.punch > 0 ? `1+${st.punch}*max(0,1-on/8)` : "1");
-/** The style's colour and a soft vignette; the style decides which cuts flash white. */
-const look = (index: number, st: VideoStyle) =>
-  `eq=contrast=${st.contrast}:saturation=${st.saturation},vignette=angle=PI/5,${st.flashEvery > 0 && index > 0 && index % st.flashEvery === 0 ? "fade=t=in:st=0:d=0.16:color=white," : ""}`;
+/** How the director wants one shot: its camera move, how the cut into it lands, and darker when captions were hard to read. */
+export type SceneDirection = { move?: Move; cut?: Cut; dark?: boolean };
+/** Punch-in strength: the style's, or with a director's cut only when the cut is a punch. */
+const punchOf = (st: VideoStyle, d?: SceneDirection) => (d?.cut ? (d.cut === "punch" ? Math.max(st.punch, 0.06) : 0) : st.punch);
+/** Zoom factor for the first quarter second of a shot: starts zoomed in by the punch and settles (1 for none). */
+const punch = (st: VideoStyle, d?: SceneDirection) => {
+  const p = punchOf(st, d);
+  return p > 0 ? `1+${p}*max(0,1-on/8)` : "1";
+};
+/** The style's colour and a soft vignette; a white flash or a dip from black on the cut (the director's, else the style's rhythm). */
+const look = (index: number, st: VideoStyle, d?: SceneDirection) => {
+  const flash = d?.cut ? d.cut === "flash" : st.flashEvery > 0 && index > 0 && index % st.flashEvery === 0;
+  return (
+    `eq=contrast=${st.contrast}:saturation=${st.saturation}${d?.dark ? ":brightness=-0.1" : ""},vignette=angle=PI/5,` +
+    (flash ? "fade=t=in:st=0:d=0.16:color=white," : "") +
+    (d?.cut === "dip" ? "fade=t=in:st=0:d=0.22:color=black," : "")
+  );
+};
+export { DEFAULT_MOVES };
 
 /**
  * ffmpeg arguments for one scene, exactly `seconds` long at 1080x1920 and 30 fps without sound:
@@ -196,21 +225,32 @@ const look = (index: number, st: VideoStyle) =>
  * - a photo moves slowly (zoom in, pan, zoom out, in turn); a landscape photo sits over a blurred copy of itself
  *   instead of being cropped to a sliver.
  */
-export function sceneArgs(shot: Pick<Shot, "kind" | "file" | "duration" | "landscape" | "skip">, seconds: number, out: string, index: number, style: VideoStyle = VIDEO_STYLES.energetic): string[] {
+export function sceneArgs(shot: Pick<Shot, "kind" | "file" | "duration" | "landscape" | "skip">, seconds: number, out: string, index: number, style: VideoStyle = VIDEO_STYLES.energetic, dir?: SceneDirection): string[] {
   const t = Math.max(0.2, seconds);
   if (shot.kind === "video") {
     const d = shot.duration ?? 0;
     const offset = shot.skip !== undefined ? shot.skip : d > t + 2 ? Math.min(1.5, (d - t) / 3) : 0;
     const n = Math.max(1, Math.round(t * 30));
-    // a punch-in on the cut, then a slow push towards the middle
-    const zoom = `zoompan=z='${punch(style)}+${style.push}*on/${n}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${NEWS_W}x${NEWS_H}:fps=30`;
+    // a punch-in on the cut, then the move: by default a slow push towards the middle
+    const pz = punch(style, dir);
+    const mv = dir?.move ?? "push_in";
+    const f = `on/${n}`;
+    const vz =
+      mv === "pull_out" ? { z: `${pz}+${style.push}*(1-${f})`, x: "iw/2-(iw/zoom/2)", y: "ih/2-(ih/zoom/2)" } :
+      mv === "hold" ? { z: `${pz}+0.01*${f}`, x: "iw/2-(iw/zoom/2)", y: "ih/2-(ih/zoom/2)" } :
+      mv === "pan_left" ? { z: `(${pz})*1.1`, x: `(iw-iw/zoom)*(1-${f})`, y: "ih/2-(ih/zoom/2)" } :
+      mv === "pan_right" ? { z: `(${pz})*1.1`, x: `(iw-iw/zoom)*${f}`, y: "ih/2-(ih/zoom/2)" } :
+      mv === "tilt_up" ? { z: `(${pz})*1.1`, x: "iw/2-(iw/zoom/2)", y: `(ih-ih/zoom)*(1-${f})` } :
+      mv === "tilt_down" ? { z: `(${pz})*1.1`, x: "iw/2-(iw/zoom/2)", y: `(ih-ih/zoom)*${f}` } :
+      { z: `${pz}+${style.push}*${f}`, x: "iw/2-(iw/zoom/2)", y: "ih/2-(ih/zoom/2)" };
+    const zoom = `zoompan=z='${vz.z}':x='${vz.x}':y='${vz.y}':d=1:s=${NEWS_W}x${NEWS_H}:fps=30`;
     return [
       ...HEAD,
       "-stream_loop", "-1",
       ...(offset > 0 ? ["-ss", offset.toFixed(2)] : []),
       "-i", shot.file,
       "-t", t.toFixed(3), "-an",
-      "-vf", `scale=${NEWS_W}:${NEWS_H}:force_original_aspect_ratio=increase,crop=${NEWS_W}:${NEWS_H},setsar=1,fps=30,${zoom},${look(index, style)}${SAME}`,
+      "-vf", `scale=${NEWS_W}:${NEWS_H}:force_original_aspect_ratio=increase,crop=${NEWS_W}:${NEWS_H},setsar=1,fps=30,${zoom},${look(index, style, dir)}${SAME}`,
       ...ENCODE,
       out,
     ];
@@ -220,14 +260,19 @@ export function sceneArgs(shot: Pick<Shot, "kind" | "file" | "duration" | "lands
   const H = Math.round(NEWS_H * 1.5);
   // eased moves (smoothstep): they start and end gently instead of at a constant speed
   const e = `(on/${n})*(on/${n})*(3-2*on/${n})`;
-  const moves = [
-    { z: `1+0.12*${e}`, x: "(iw-iw/zoom)/2", y: "(ih-ih/zoom)/2" },
-    { z: "1.1", x: `(iw-iw/zoom)*${e}`, y: "(ih-ih/zoom)/2" },
-    { z: `1.12-0.12*${e}`, x: "(iw-iw/zoom)/2", y: "(ih-ih/zoom)/2" },
-    { z: "1.1", x: "(iw-iw/zoom)/2", y: `(ih-ih/zoom)*(1-${e})` },
-  ];
-  const m = moves[index % moves.length]!;
-  const zoom = `zoompan=z='(${m.z})*(${punch(style)})':x='${m.x}':y='${m.y}':d=${n}:s=${NEWS_W}x${NEWS_H}:fps=30,setsar=1,${look(index, style)}${SAME}`;
+  const cx = "(iw-iw/zoom)/2";
+  const cy = "(ih-ih/zoom)/2";
+  const moves: Record<Move, { z: string; x: string; y: string }> = {
+    push_in: { z: `1+0.12*${e}`, x: cx, y: cy },
+    pan_right: { z: "1.1", x: `(iw-iw/zoom)*${e}`, y: cy },
+    pull_out: { z: `1.12-0.12*${e}`, x: cx, y: cy },
+    tilt_up: { z: "1.1", x: cx, y: `(ih-ih/zoom)*(1-${e})` },
+    pan_left: { z: "1.1", x: `(iw-iw/zoom)*(1-${e})`, y: cy },
+    tilt_down: { z: "1.1", x: cx, y: `(ih-ih/zoom)*${e}` },
+    hold: { z: `1.03+0.02*${e}`, x: cx, y: cy },
+  };
+  const m = moves[dir?.move ?? DEFAULT_MOVES[index % DEFAULT_MOVES.length]!];
+  const zoom = `zoompan=z='(${m.z})*(${punch(style, dir)})':x='${m.x}':y='${m.y}':d=${n}:s=${NEWS_W}x${NEWS_H}:fps=30,setsar=1,${look(index, style, dir)}${SAME}`;
   const fill = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
   const graph = shot.landscape
     ? `[0:v]split[a][b];[a]${fill},boxblur=40:4,eq=brightness=-0.08[bg];[b]scale=${W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2-${Math.round(H * 0.12)},${zoom}[v]`
@@ -257,7 +302,47 @@ export function buildFootageArgs(sceneList: string, overlayList: string, wavFile
   ];
 }
 
-export type FootageRequest = { wants: ShotWant[]; segments: { start: number; end: number }[]; keys: FootageKeys; signal?: AbortSignal; plan?: Partial<FootagePlan> };
+export type FootageRequest = {
+  wants: ShotWant[];
+  segments: { start: number; end: number }[];
+  keys: FootageKeys;
+  signal?: AbortSignal;
+  plan?: Partial<FootagePlan>;
+  /** The AI director's plan, one entry per sentence (moves, cuts, pace, graphics). */
+  direction?: Direction;
+  /** Reviews the finished video; weak shots are redone once. */
+  review?: VideoReviewer;
+};
+
+/** A shot that is an explainer graphic instead of a picture. */
+export const graphicShot = (graphic: Graphic): Shot => ({ kind: "image", file: "", source: "graphic", credit: "", attribution: "", illustrative: false, graphic });
+
+/**
+ * How the director wants shot `i`: its sentence's move and cut on the sentence's first shot; later shots of the same
+ * sentence take the next moves in turn (a held sentence stays held) and cut with the style's punch.
+ */
+export function sceneDirection(pieces: Pick<ScenePiece, "sentence">[], i: number, direction: Direction | undefined, style: VideoStyle, dark = false): SceneDirection | undefined {
+  const d = direction?.[pieces[i]!.sentence];
+  if (!d) return dark ? { dark: true } : undefined;
+  let k = 0;
+  while (i - k - 1 >= 0 && pieces[i - k - 1]!.sentence === pieces[i]!.sentence) k++;
+  const move: Move = k === 0 || d.move === "hold" ? d.move : DEFAULT_MOVES[(DEFAULT_MOVES.indexOf(d.move) + k + DEFAULT_MOVES.length) % DEFAULT_MOVES.length]!;
+  const cut: Cut = k === 0 ? d.cut : style.punch > 0 ? "punch" : "cut";
+  return { move, cut, ...(dark ? { dark: true } : {}) };
+}
+
+/** ffmpeg arguments that turn a graphic's drawn frames (a concat list) into a scene like any other. */
+export function graphicSceneArgs(list: string, seconds: number, out: string, index: number, style: VideoStyle, dir?: SceneDirection): string[] {
+  const n = Math.max(1, Math.round(Math.max(0.2, seconds) * 30));
+  return [...HEAD, "-f", "concat", "-safe", "0", "-i", list, "-vf", `fps=30,scale=${NEWS_W}:${NEWS_H},setsar=1,${look(index, style, dir?.cut ? { cut: dir.cut } : undefined)}${SAME}`, "-frames:v", String(n), ...ENCODE, out];
+}
+
+type FootageExtra = {
+  direction?: Direction;
+  review?: VideoReviewer;
+  /** A new picture for shot `i`, never one of `avoid` (the reviewer's rejects and what the video already uses). */
+  replace?: (i: number, avoid: Set<string>) => Promise<Shot | null>;
+};
 
 async function renderWithFootage(
   dir: string,
@@ -265,73 +350,184 @@ async function renderWithFootage(
   common: Pick<NewsFrame, "category" | "channelName" | "dateLabel" | "outlets" | "kit">,
   wavFile: string,
   totalS: number,
-  spans: { start: number; end: number }[],
+  pieces: ScenePiece[],
   shots: (Shot | null)[],
   deadline: number,
   style: VideoStyle,
+  extra: FootageExtra = {},
 ): Promise<NewsRender> {
   const left = () => Math.max(10_000, deadline - Date.now());
+  const spans = pieces;
   let backdrop: string | null = null;
+  const dark = new Set<number>();
   const scenes: string[] = [];
-  for (const [i, span] of spans.entries()) {
-    let shot: Shot | null = shots[i] ?? null;
-    if (!shot) {
-      if (!backdrop) {
-        backdrop = path.join(dir, "backdrop.png");
-        await fs.writeFile(backdrop, await renderNewsBackdrop(common.category));
-      }
-      shot = { kind: "image", file: backdrop, source: "commons", credit: "", attribution: "", illustrative: false };
+  const plainBackdrop = async () => {
+    if (!backdrop) {
+      backdrop = path.join(dir, "backdrop.png");
+      await fs.writeFile(backdrop, await renderNewsBackdrop(common.category));
     }
+    return backdrop;
+  };
+  /** Builds scene `i` (again, after a redo); an error message when it cannot. */
+  const buildScene = async (i: number): Promise<string | null> => {
+    const span = spans[i]!;
+    const seconds = span.end - span.start;
+    const sd = sceneDirection(pieces, i, extra.direction, style, dark.has(i));
     const out = path.join(dir, `scene${i}.mp4`);
-    let r = await runProcess(ffmpegBinary(), sceneArgs(shot, span.end - span.start, out, i, style), left());
+    scenes[i] = out;
+    const g = shots[i]?.graphic;
+    if (g) {
+      const times = graphicTimeline(g, seconds);
+      const files: string[] = [];
+      for (const [k, fr] of times.entries()) {
+        const file = path.join(dir, `g${i}-${k}.png`);
+        await fs.writeFile(file, await renderGraphicFrame(g, fr.t, common.category, common.kit));
+        files.push(file);
+      }
+      const list = path.join(dir, `g${i}.txt`);
+      await fs.writeFile(list, concatList(files, times.map((t) => t.seconds)));
+      const r = await runProcess(ffmpegBinary(), graphicSceneArgs(list, seconds, out, i, style, sd), left());
+      if (r.timedOut) return "FFmpeg timed out while animating a graphic.";
+      if (r.code === 0) return null;
+      // A graphic that cannot be made: the story's colours instead.
+      shots[i] = null;
+    }
+    let shot: Shot = shots[i] ?? { kind: "image", file: await plainBackdrop(), source: "commons", credit: "", attribution: "", illustrative: false };
+    let r = await runProcess(ffmpegBinary(), sceneArgs(shot, seconds, out, i, style, sd), left());
     if (r.code !== 0 && shot.file !== backdrop) {
       // A file ffmpeg cannot read: the colour background instead of losing the video.
-      if (!backdrop) {
-        backdrop = path.join(dir, "backdrop.png");
-        await fs.writeFile(backdrop, await renderNewsBackdrop(common.category));
-      }
       shots[i] = null;
-      r = await runProcess(ffmpegBinary(), sceneArgs({ kind: "image", file: backdrop }, span.end - span.start, out, i, style), left());
+      shot = { kind: "image", file: await plainBackdrop(), source: "commons", credit: "", attribution: "", illustrative: false };
+      r = await runProcess(ffmpegBinary(), sceneArgs(shot, seconds, out, i, style, sd), left());
     }
-    if (r.timedOut) return { ok: false, error: "FFmpeg timed out while preparing the footage." };
-    if (r.code !== 0) return { ok: false, error: `FFmpeg could not prepare scene ${i + 1}: ${r.stderr.trim().split("\n").slice(-2).join(" ").slice(0, 200)}` };
-    scenes.push(out);
-  }
-  const sceneList = path.join(dir, "scenes.txt");
-  await fs.writeFile(sceneList, `ffconcat version 1.0\n${scenes.map((f) => `file '${f.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join("\n")}\n`);
-
-  const creditAt = (t: number) => {
-    const i = spans.findIndex((sp) => t >= sp.start - 0.01 && t < sp.end);
-    return shots[i < 0 ? spans.length - 1 : i]?.credit ?? "";
+    if (r.timedOut) return "FFmpeg timed out while preparing the footage.";
+    if (r.code !== 0) return `FFmpeg could not prepare scene ${i + 1}: ${r.stderr.trim().split("\n").slice(-2).join(" ").slice(0, 200)}`;
+    return null;
   };
-  const drawn = new Map<string, string>();
-  const files: string[] = [];
-  for (const f of timeline) {
-    const progress = Math.round((f.end / Math.max(0.1, totalS)) * 20) / 20;
-    const credit = f.kind === "outro" ? "" : creditAt((f.start + f.end) / 2);
-    const key = JSON.stringify([f.kind, f.headline, f.caption, f.word, f.pop, f.intro, credit]);
-    let file = drawn.get(key);
-    if (!file) {
-      file = path.join(dir, `o${drawn.size}.png`);
-      await fs.writeFile(file, await renderNewsOverlay({ ...common, ...f, progress, credit }));
-      drawn.set(key, file);
-    }
-    files.push(file);
+  for (let i = 0; i < spans.length; i++) {
+    const err = await buildScene(i);
+    if (err) return { ok: false, error: err };
   }
-  const overlayList = path.join(dir, "overlays.txt");
-  await fs.writeFile(overlayList, concatList(files, timeline.map((f) => f.end - f.start)));
+
+  const drawn = new Map<string, string>();
   const shade = path.join(dir, "shade.png");
   await fs.writeFile(shade, await renderNewsShade());
   const out = path.join(dir, "out.mp4");
-  const r = await runProcess(ffmpegBinary(), buildFootageArgs(sceneList, overlayList, wavFile, out, totalS, shade, style.ending === "fade"), left());
-  if (r.timedOut) return { ok: false, error: "FFmpeg timed out while rendering the news video." };
-  if (r.code !== 0) return { ok: false, error: `FFmpeg failed: ${r.stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300)}` };
-  const qa = await checkVideo(out, { width: NEWS_W, height: NEWS_H, durationS: totalS, sound: true }, left());
-  if (!qa.ok) return { ok: false, error: `quality check: ${qa.problems.join("; ")}` };
+  /** Joins the scenes, lays the text over them, adds the sound and measures the result. */
+  const compose = async (): Promise<{ ok: true; qa: QaFacts } | { ok: false; error: string }> => {
+    const sceneList = path.join(dir, "scenes.txt");
+    await fs.writeFile(sceneList, `ffconcat version 1.0\n${scenes.map((f) => `file '${f.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join("\n")}\n`);
+    const creditAt = (t: number) => {
+      const i = spans.findIndex((sp) => t >= sp.start - 0.01 && t < sp.end);
+      return shots[i < 0 ? spans.length - 1 : i]?.credit ?? "";
+    };
+    const files: string[] = [];
+    for (const f of timeline) {
+      const progress = Math.round((f.end / Math.max(0.1, totalS)) * 20) / 20;
+      const credit = f.kind === "outro" ? "" : creditAt((f.start + f.end) / 2);
+      const key = JSON.stringify([f.kind, f.headline, f.caption, f.word, f.pop, f.intro, credit]);
+      let file = drawn.get(key);
+      if (!file) {
+        file = path.join(dir, `o${drawn.size}.png`);
+        await fs.writeFile(file, await renderNewsOverlay({ ...common, ...f, progress, credit }));
+        drawn.set(key, file);
+      }
+      files.push(file);
+    }
+    const overlayList = path.join(dir, "overlays.txt");
+    await fs.writeFile(overlayList, concatList(files, timeline.map((f) => f.end - f.start)));
+    const r = await runProcess(ffmpegBinary(), buildFootageArgs(sceneList, overlayList, wavFile, out, totalS, shade, style.ending === "fade"), left());
+    if (r.timedOut) return { ok: false, error: "FFmpeg timed out while rendering the news video." };
+    if (r.code !== 0) return { ok: false, error: `FFmpeg failed: ${r.stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300)}` };
+    const qa = await checkVideo(out, { width: NEWS_W, height: NEWS_H, durationS: totalS, sound: true }, left());
+    if (!qa.ok) return { ok: false, error: `quality check: ${qa.problems.join("; ")}` };
+    return { ok: true, qa: qa.facts };
+  };
+  let made = await compose();
+  if (!made.ok) return made;
+
+  // The final review: one frame of every shot, looked at with its sentence; weak shots are redone once.
+  let review: RenderReview | undefined;
+  if (extra.review) {
+    const frames = async (): Promise<ReviewFrame[]> => {
+      const list: ReviewFrame[] = [];
+      for (const [i, p] of pieces.entries()) {
+        const image = await grabFrame(out, Math.min(p.start + (p.end - p.start) * 0.62, totalS - 0.2), 360);
+        if (!image) continue;
+        const sh = shots[i];
+        list.push({ index: i, image, say: p.want.say ?? p.want.scene, kind: !sh ? "plain" : sh.graphic ? "graphic" : sh.kind === "video" ? "footage" : "photo", query: p.want.subject?.trim() || p.want.scene });
+      }
+      return list;
+    };
+    const first = await extra.review(await frames(), 0);
+    review = { checked: first.checked, ...(first.scores ? { scores: first.scores } : {}), notes: [...first.notes], redone: 0 };
+    if (first.checked && first.weak.size) {
+      const avoid = new Set(shots.map((sh) => sh?.id).filter((id): id is string => !!id));
+      const redo: number[] = [];
+      for (const [i, problem] of first.weak) {
+        if (Date.now() > deadline - 90_000) break;
+        const old = shots[i] ?? null;
+        if (problem === "unreadable") {
+          // Captions hard to read over this picture: the same picture, darker (a graphic is already dark enough).
+          if (!old?.graphic) {
+            dark.add(i);
+            redo.push(i);
+          }
+          continue;
+        }
+        const fresh = extra.replace ? await extra.replace(i, avoid).catch(() => null) : null;
+        if (fresh) {
+          shots[i] = fresh;
+          if (fresh.id) avoid.add(fresh.id);
+          redo.push(i);
+        } else if (problem !== "dull" || old?.graphic) {
+          // Nothing better found: borrow a neighbouring picture rather than keep one that does not fit.
+          const borrowed = fillGaps(pieces, shots.map((sh, k) => (k === i ? null : sh)))[i] ?? null;
+          shots[i] = borrowed;
+          redo.push(i);
+        }
+      }
+      if (redo.length) {
+        for (const i of redo) {
+          const err = await buildScene(i);
+          if (err) return { ok: false, error: err };
+        }
+        made = await compose();
+        if (!made.ok) return made;
+        const second = await extra.review(await frames(), 1);
+        review = {
+          checked: second.checked || first.checked,
+          ...(second.scores ? { scores: second.scores } : first.scores ? { scores: first.scores } : {}),
+          ...(first.scores && second.scores ? { before: first.scores } : {}),
+          notes: [...first.notes, ...second.notes.map((n) => `after the redo: ${n}`)].slice(0, 16),
+          redone: redo.length,
+        };
+        // The gate judges the redone video; when its review failed, the redo stands.
+        if (second.checked && second.scores && overallScore(second.scores) < PASS_SCORE) {
+          return { ok: false, refused: true, error: `video review: it scored ${overallScore(second.scores)}/10 after its weak shots were redone (${second.notes.slice(0, 2).join("; ") || "weak hook or pictures"})` };
+        }
+      }
+    }
+    if (review.redone === 0 && first.checked && first.scores && overallScore(first.scores) < PASS_SCORE) {
+      return { ok: false, refused: true, error: `video review: it scored ${overallScore(first.scores)}/10 (${first.notes.slice(0, 2).join("; ") || "weak hook or pictures"})` };
+    }
+  }
   const bytes = new Uint8Array(await fs.readFile(out));
   if (bytes.byteLength < 10_000) return { ok: false, error: "FFmpeg produced an empty file." };
-  const used = shots.filter(Boolean).length;
-  return { ok: true, bytes, durationMs: Math.round(totalS * 1000), frames: drawn.size, credits: footageCredits(shots), shots: used, qa: qa.facts, aiStill: shots.some((s) => s?.source === "ai") };
+  const used = shots.filter((sh) => sh && !sh.graphic).length;
+  const graphics = shots.filter((sh) => sh?.graphic).length;
+  return {
+    ok: true,
+    bytes,
+    durationMs: Math.round(totalS * 1000),
+    frames: drawn.size,
+    credits: footageCredits(shots),
+    shots: used,
+    qa: made.qa,
+    aiStill: shots.some((sh) => sh?.source === "ai"),
+    ...(graphics ? { graphics } : {}),
+    ...(review ? { review } : {}),
+  };
 }
 
 /** Draws the frames (identical ones once), writes the narration and muxes the MP4 in a temp folder that is removed after. */
@@ -370,10 +566,18 @@ export async function renderNewsShort(
   try {
     // Real footage and photos when any can be found; the text-card video otherwise, or when the footage render fails.
     if (footage && footage.wants.length === footage.segments.length && footage.wants.length > 0) {
-      // A new picture every few seconds: long sentences get two or three shots.
-      const split = splitScenes(sceneSpans(footage.segments, totalS), footage.wants, style.maxShotS);
-      const found = await gatherFootage(split.map((p) => p.want), dir, { keys: footage.keys, signal: footage.signal, ...footage.plan });
-      if (found.some(Boolean)) {
+      // A new picture every few seconds (the director's pace when there is a plan); a graphic takes its sentence's first shot.
+      const direction = footage.direction && footage.direction.length === footage.wants.length ? footage.direction : undefined;
+      const graphicAt = new Set(direction?.flatMap((d, i) => (d.graphic ? [i] : [])) ?? []);
+      const split = splitScenes(sceneSpans(footage.segments, totalS), footage.wants, style.maxShotS, { pace: direction?.map((d) => d.pace), graphicAt });
+      const isGraphic = split.map((p, k) => graphicAt.has(p.sentence) && (k === 0 || split[k - 1]!.sentence !== p.sentence));
+      const real = split.map((_, k) => k).filter((k) => !isGraphic[k]);
+      const gathered = await gatherFootage(real.map((k) => split[k]!.want), dir, { keys: footage.keys, signal: footage.signal, ...footage.plan });
+      const found: (Shot | null)[] = split.map((p, k) => (isGraphic[k] ? graphicShot(direction![p.sentence]!.graphic!) : null));
+      real.forEach((k, j) => {
+        found[k] = gathered[j] ?? null;
+      });
+      if (found.some((f) => f && !f.graphic)) {
         const merged = mergeEmpty(split, found);
         const pieces = merged.pieces;
         const shots = fillGaps(pieces, merged.shots);
@@ -381,8 +585,16 @@ export async function renderNewsShort(
           pieces.map((p) => p.start),
           pieces.filter((p, k) => k > 0 && p.sentence !== pieces[k - 1]!.sentence).map((p) => p.start),
         );
-        const r = await renderWithFootage(dir, timeline, common, wavFile, totalS, pieces, shots, Date.now() + timeoutMs * 2, style);
-        if (r.ok) return r;
+        // A reviewer's rejected shot gets a new search in its own folder (file names there cannot clash).
+        const replace = async (i: number, avoid: Set<string>): Promise<Shot | null> => {
+          const p = pieces[i]!;
+          const sub = path.join(dir, `redo${i}-${randomBytes(3).toString("hex")}`);
+          await fs.mkdir(sub, { recursive: true });
+          const [s] = await gatherFootage([{ ...p.want, seconds: p.end - p.start }], sub, { keys: footage.keys, signal: footage.signal, ...footage.plan, avoid });
+          return s ?? null;
+        };
+        const r = await renderWithFootage(dir, timeline, common, wavFile, totalS, pieces, shots, Date.now() + timeoutMs * 2, style, { direction, review: footage.review, replace });
+        if (r.ok || r.refused) return r;
         note = `Made without footage: ${r.error}`;
       } else note = "No suitable footage or photos were found, so the video uses text cards.";
     }

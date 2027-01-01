@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import type { Graphic } from "./graphics";
 import { fluxImage, type ImageGenKeys } from "../media/flux";
 import path from "node:path";
 import { safeFetchBytes } from "../safe-fetch";
@@ -25,7 +26,7 @@ export type ShotWant = {
   /** The sentence spoken over the shot (for the picture check). */
   say?: string;
 };
-export type ShotSource = "pexels" | "pixabay" | "commons" | "openverse" | "nasa" | "ai";
+export type ShotSource = "pexels" | "pixabay" | "commons" | "openverse" | "nasa" | "ai" | "graphic";
 export type Shot = {
   kind: "video" | "image";
   file: string;
@@ -46,8 +47,12 @@ export type Shot = {
   skip?: number;
   /** The lead photo of the subject's own Wikipedia article: known to show the subject, so it skips the picture check. */
   trusted?: boolean;
+  /** The search result it came from (so a reviewer's rejected picture is not chosen again). */
+  id?: string;
+  /** An animated explainer graphic drawn by Aura instead of a picture (source "graphic", no file). */
+  graphic?: Graphic;
 };
-export type Candidate = Omit<Shot, "file"> & { id: string; url: string; ext: string };
+export type Candidate = Omit<Shot, "file" | "id" | "graphic"> & { id: string; url: string; ext: string };
 
 const API_TIMEOUT_MS = 15_000;
 const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
@@ -355,7 +360,7 @@ export const aiPrompt = (scene: string) => `Editorial illustration of ${scene}, 
 
 /** Looks at the chosen shots and returns the indexes of those that do not fit their sentence. */
 export type ShotJudge = (items: { index: number; shot: Shot; want: ShotWant }[]) => Promise<Set<number>>;
-export type FootagePlan = { keys: FootageKeys; fetcher?: Fetcher; signal?: AbortSignal; download?: (c: Candidate, file: string) => Promise<void>; retryMs?: number; judge?: ShotJudge };
+export type FootagePlan = { keys: FootageKeys; fetcher?: Fetcher; signal?: AbortSignal; download?: (c: Candidate, file: string) => Promise<void>; retryMs?: number; judge?: ShotJudge; avoid?: Set<string> };
 /** Times a rejected shot is replaced by the next candidate before it is left out. */
 export const JUDGE_ROUNDS = 2;
 
@@ -438,7 +443,7 @@ export async function gatherFootage(wants: ShotWant[], dir: string, plan: Footag
         list = await candidatesFor(want, plan);
         searched.set(key, list);
       }
-      const open = () => list!.filter((c) => !used.has(c.id) && !tried[i]!.has(c.id));
+      const open = () => list!.filter((c) => !used.has(c.id) && !tried[i]!.has(c.id) && !plan.avoid?.has(c.id));
       // Try what is left; when none of it downloads (or nothing is left), search the wider sources once and try again.
       for (let pass = 0; pass < 2; pass++) {
         if (pass === 1 || !open().length) {
@@ -455,7 +460,7 @@ export async function gatherFootage(wants: ShotWant[], dir: string, plan: Footag
             continue;
           }
           used.add(c.id);
-          return { kind: c.kind, file, source: c.source, credit: c.credit, attribution: c.attribution, illustrative: c.illustrative, ...(c.duration ? { duration: c.duration } : {}), ...(c.landscape ? { landscape: true } : {}), ...(c.trusted ? { trusted: true } : {}) };
+          return { kind: c.kind, file, id: c.id, source: c.source, credit: c.credit, attribution: c.attribution, illustrative: c.illustrative, ...(c.duration ? { duration: c.duration } : {}), ...(c.landscape ? { landscape: true } : {}), ...(c.trusted ? { trusted: true } : {}) };
         }
       }
     } catch {
@@ -489,7 +494,7 @@ export async function gatherFootage(wants: ShotWant[], dir: string, plan: Footag
 
 /** Description lines crediting every picture used, without repeats. */
 export function footageCredits(shots: (Shot | null)[]): string[] {
-  return [...new Set(shots.filter((s): s is Shot => !!s).map((s) => s.attribution))];
+  return [...new Set(shots.filter((s): s is Shot => !!s && !!s.attribution).map((s) => s.attribution))];
 }
 
 /** Downloads a photo candidate for drawing in an image (JPEG or PNG only: the image renderer cannot draw WebP). */

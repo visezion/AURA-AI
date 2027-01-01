@@ -37,6 +37,21 @@ export async function lookFrame(item: Pick<LookItem, "file" | "kind" | "duration
   }
 }
 
+/** A small JPEG of one moment of a video (`atS` seconds in), `width` pixels wide; null when it cannot be read. */
+export async function grabFrame(file: string, atS: number, width = FRAME_WIDTH, timeoutMs = 30_000): Promise<ChatImage | null> {
+  const out = `${file}.${Math.round(atS * 1000)}.grab.jpg`;
+  try {
+    const r = await runProcess(ffmpegBinary(), ["-y", "-v", "error", "-ss", Math.max(0, atS).toFixed(2), "-i", file, "-frames:v", "1", "-vf", `scale=${width}:-2`, "-q:v", "5", out], timeoutMs);
+    if (r.code !== 0) return null;
+    const bytes = await fs.readFile(out);
+    return bytes.byteLength > 200 ? { mime: "image/jpeg", data: bytes.toString("base64") } : null;
+  } catch {
+    return null;
+  } finally {
+    await fs.rm(out, { force: true }).catch(() => {});
+  }
+}
+
 const VerdictSchema = z.object({ verdicts: z.array(z.object({ n: z.number().int(), fits: z.boolean(), why: z.string().max(200).catch("") })).max(LOOK_BATCH * 2) });
 
 export const LOOK_SYSTEM =
