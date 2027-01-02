@@ -17,6 +17,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
+  // Talk plays the CMO's answers (Kokoro voice clips fetched from /api/talk/speech) from blob: URLs.
+  "media-src 'self' blob:",
   `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
   "object-src 'none'",
   "base-uri 'self'",

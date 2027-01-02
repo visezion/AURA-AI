@@ -252,8 +252,30 @@ async function fetchSpeech(text: string, signal: AbortSignal): Promise<string> {
   return URL.createObjectURL(await res.blob());
 }
 
-/** A silent clip played from a tap or key press, so the browser lets the answer play when it arrives later. */
-const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+/**
+ * A tenth of a second of silence (16-bit mono WAV) played from a tap or key press, so the browser lets the answer play
+ * when it arrives later. A blob: URL, which the page's security policy allows for media.
+ */
+function silentClipUrl(): string {
+  const rate = 8000;
+  const samples = rate / 10;
+  const buf = new ArrayBuffer(44 + samples * 2);
+  const v = new DataView(buf);
+  const str = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  str(0, "RIFF");
+  v.setUint32(4, 36 + samples * 2, true);
+  str(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  str(36, "data");
+  v.setUint32(40, samples * 2, true);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
 
 /* Client-only values, read without a hydration mismatch (the server renders the fallback). */
 const noSubscribe = () => () => {};
@@ -340,8 +362,12 @@ export function TalkChat({
     if (audioUnlocked.current) return;
     audioUnlocked.current = true;
     const a = player();
-    a.src = SILENT_WAV;
-    void a.play().catch(() => {});
+    const url = silentClipUrl();
+    a.src = url;
+    void a
+      .play()
+      .catch(() => {})
+      .finally(() => setTimeout(() => URL.revokeObjectURL(url), 1000));
   }, [player]);
 
   useEffect(() => {
