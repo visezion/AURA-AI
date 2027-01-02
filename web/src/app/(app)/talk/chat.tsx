@@ -221,13 +221,16 @@ export function speakable(text: string): string {
     .trim();
 }
 
-/** Short chunks: some browsers stop reading long utterances part-way. */
-export function speechChunks(text: string, max = 220): string[] {
+/**
+ * Pieces of an answer for the voice, whole sentences each. The first is kept short so the voice starts soon; the next
+ * piece is made while the one before it plays.
+ */
+export function speechChunks(text: string, max = 220, firstMax = max): string[] {
   const sentences = speakable(text).match(/[^.!?]+[.!?]*/g) ?? [];
   const out: string[] = [];
   let cur = "";
   for (const s of sentences.map((x) => x.trim()).filter(Boolean)) {
-    if (cur && (cur + " " + s).length > max) {
+    if (cur && (cur + " " + s).length > (out.length ? max : firstMax)) {
       out.push(cur);
       cur = s;
     } else cur = cur ? `${cur} ${s}` : s;
@@ -235,6 +238,22 @@ export function speechChunks(text: string, max = 220): string[] {
   if (cur) out.push(cur);
   return out;
 }
+
+/**
+ * One piece read by the organisation's Kokoro voice (the News Shorts voice), made on the server: never the browser's
+ * own voice. Returns an object URL for the WAV.
+ */
+async function fetchSpeech(text: string, signal: AbortSignal): Promise<string> {
+  const res = await fetch("/api/talk/speech", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }), signal });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(j?.message ?? "The voice could not be reached.");
+  }
+  return URL.createObjectURL(await res.blob());
+}
+
+/** A silent clip played from a tap or key press, so the browser lets the answer play when it arrives later. */
+const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
 
 /* Client-only values, read without a hydration mismatch (the server renders the fallback). */
 const noSubscribe = () => () => {};
@@ -289,10 +308,10 @@ export function TalkChat({
   const [pending, start] = useTransition();
   const [lastBrief, setLastBrief] = useState(lastBriefInitial);
   const voiceOk = useSyncExternalStore(noSubscribe, () => !!recognitionCtor(), () => false);
-  const ttsOk = useSyncExternalStore(noSubscribe, () => "speechSynthesis" in window, () => false);
   const speakOn = useSyncExternalStore(subscribeSpeak, speakEnabled, () => true);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [voiceLoading, setVoiceLoading] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [showFocus, setShowFocus] = useState(false);
   // Times are formatted in the browser's locale and time zone, so they render only after hydration.
@@ -302,47 +321,113 @@ export function TalkChat({
   const rec = useRef<Rec | null>(null);
   const handsFreeRef = useRef(false);
   const listenRef = useRef<() => void>(() => {});
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const audioUnlocked = useRef(false);
+  const speechRun = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => {
       rec.current?.abort();
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      speechRun.current?.abort();
+      audio.current?.pause();
     };
   }, []);
+
+  const player = useCallback(() => (audio.current ??= new Audio()), []);
+
+  /** Call from a tap or key press: Safari and some phones only allow sound that a person started. */
+  const unlockAudio = useCallback(() => {
+    if (audioUnlocked.current) return;
+    audioUnlocked.current = true;
+    const a = player();
+    a.src = SILENT_WAV;
+    void a.play().catch(() => {});
+  }, [player]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [msgs, pending]);
 
   const stopSpeaking = useCallback(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    speechRun.current?.abort();
+    speechRun.current = null;
+    audio.current?.pause();
     setSpeaking(false);
+    setVoiceLoading(false);
   }, []);
 
-  const speak = useCallback((content: string, force = false) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window) || (!force && !speakEnabled())) {
-      if (handsFreeRef.current) listenRef.current();
-      return;
-    }
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const chunks = speechChunks(content);
-    if (!chunks.length) return;
-    setSpeaking(true);
-    chunks.forEach((c, i) => {
-      const u = new SpeechSynthesisUtterance(c);
-      u.lang = document.documentElement.lang || navigator.language || "en-US";
-      u.rate = 1.02;
-      if (i === chunks.length - 1) {
-        u.onend = () => {
-          setSpeaking(false);
-          if (handsFreeRef.current) listenRef.current();
-        };
-        u.onerror = () => setSpeaking(false);
+  /** Reads an answer with the Kokoro voice, piece by piece; the next piece is fetched while one plays. */
+  const speak = useCallback(
+    (content: string, force = false) => {
+      if (!force && !speakEnabled()) {
+        if (handsFreeRef.current) listenRef.current();
+        return;
       }
-      synth.speak(u);
-    });
-  }, []);
+      if (force) unlockAudio();
+      speechRun.current?.abort();
+      const chunks = speechChunks(content, 260, 140);
+      if (!chunks.length) return;
+      const run = new AbortController();
+      speechRun.current = run;
+      const a = player();
+      a.pause();
+      setSpeaking(true);
+      setVoiceLoading(true);
+      const urls: string[] = [];
+      const fetched = new Map<number, Promise<string>>();
+      const get = (i: number) => {
+        let p = fetched.get(i);
+        if (!p) {
+          p = fetchSpeech(chunks[i]!, run.signal).then((u) => (urls.push(u), u));
+          p.catch(() => {});
+          fetched.set(i, p);
+        }
+        return p;
+      };
+      const playToEnd = () =>
+        new Promise<void>((resolve, reject) => {
+          if (run.signal.aborted) return resolve();
+          const off = () => {
+            a.removeEventListener("ended", done);
+            a.removeEventListener("error", bad);
+            run.signal.removeEventListener("abort", done);
+          };
+          const done = () => (off(), resolve());
+          const bad = () => (off(), reject(new Error("The voice clip could not be played.")));
+          a.addEventListener("ended", done);
+          a.addEventListener("error", bad);
+          run.signal.addEventListener("abort", done);
+        });
+      void (async () => {
+        try {
+          for (let i = 0; i < chunks.length; i++) {
+            const url = await get(i);
+            if (run.signal.aborted) return;
+            if (i + 1 < chunks.length) void get(i + 1);
+            setVoiceLoading(false);
+            a.src = url;
+            await a.play();
+            await playToEnd();
+            if (run.signal.aborted) return;
+          }
+          if (handsFreeRef.current) listenRef.current();
+        } catch (e) {
+          if (!run.signal.aborted) {
+            const err = e as Error;
+            setError(err.name === "NotAllowedError" ? "The browser blocked the sound. Press Listen under the answer to hear it." : err.message);
+          }
+        } finally {
+          if (speechRun.current === run) {
+            speechRun.current = null;
+            setSpeaking(false);
+            setVoiceLoading(false);
+          }
+          urls.forEach((u) => URL.revokeObjectURL(u));
+        }
+      })();
+    },
+    [player, unlockAudio],
+  );
 
   const applyResult = useCallback(
     (r: Awaited<ReturnType<typeof askAgents>>) => {
@@ -363,18 +448,20 @@ export function TalkChat({
       setError("");
       setText("");
       stopSpeaking();
+      unlockAudio();
       setMsgs((m) => [...m, { id: `tmp-${Date.now()}`, role: "user", content: q, mode: null, note: null, kind: null, at: new Date().toISOString() }]);
       start(async () => {
         applyResult(await askAgents({ question: q, agent: agent || null, productId: productId ? Number(productId) : null, days: Number(days) }));
       });
     },
-    [pending, agent, productId, days, applyResult, stopSpeaking],
+    [pending, agent, productId, days, applyResult, stopSpeaking, unlockAudio],
   );
 
   function brief() {
     if (pending) return;
     setError("");
     stopSpeaking();
+    unlockAudio();
     start(async () => {
       const r = await briefMe();
       applyResult(r);
@@ -386,6 +473,7 @@ export function TalkChat({
     const Ctor = recognitionCtor();
     if (!Ctor || listening) return;
     stopSpeaking();
+    unlockAudio();
     setError("");
     const r = new Ctor();
     r.lang = document.documentElement.lang || navigator.language || "en-US";
@@ -418,14 +506,14 @@ export function TalkChat({
     } catch {
       setListening(false);
     }
-  }, [listening, send, stopSpeaking]);
+  }, [listening, send, stopSpeaking, unlockAudio]);
 
   useEffect(() => {
     listenRef.current = listen;
   }, [listen]);
 
   const busy = pending || listening;
-  const status = listening ? "Listening..." : speaking ? "Speaking" : pending ? "Thinking..." : "Online";
+  const status = listening ? "Listening..." : voiceLoading ? "Getting the voice ready..." : speaking ? "Speaking" : pending ? "Thinking..." : "Online";
   const toggleMic = () => (listening ? rec.current?.stop() : listen());
 
   return (
@@ -567,11 +655,9 @@ export function TalkChat({
                       )}
                       <div className="mt-2 flex items-center gap-3 text-[11px] text-stone-500 dark:text-stone-400">
                         <span>{clock(m.at, { dateStyle: "medium", timeStyle: "short" })}</span>
-                        {ttsOk && (
-                          <button type="button" className="inline-flex items-center gap-1 hover:text-teal-700 dark:hover:text-teal-300" onClick={() => speak(m.content, true)}>
-                            <Play className="size-3" aria-hidden /> Listen
-                          </button>
-                        )}
+                        <button type="button" className="inline-flex items-center gap-1 hover:text-teal-700 dark:hover:text-teal-300" onClick={() => speak(m.content, true)}>
+                          <Play className="size-3" aria-hidden /> Listen
+                        </button>
                       </div>
                     </div>
                   </li>
@@ -702,18 +788,17 @@ export function TalkChat({
         </section>
 
         <section className={`${card} p-2`} aria-label="Voice settings">
-          {ttsOk && (
-            <Switch
-              on={speakOn}
-              icon={speakOn ? Volume2 : VolumeX}
-              label="Read replies aloud"
-              hint="The CMO speaks each answer"
-              onChange={() => {
-                setSpeakEnabled(!speakOn);
-                if (speakOn) stopSpeaking();
-              }}
-            />
-          )}
+          <Switch
+            on={speakOn}
+            icon={speakOn ? Volume2 : VolumeX}
+            label="Read replies aloud"
+            hint="In your Kokoro voice, the one your videos use"
+            onChange={() => {
+              setSpeakEnabled(!speakOn);
+              if (speakOn) stopSpeaking();
+              else unlockAudio();
+            }}
+          />
           {voiceOk && (
             <Switch
               on={handsFree}
@@ -730,7 +815,7 @@ export function TalkChat({
             {voiceOk
               ? "Your browser turns speech into text (Chrome and Edge use their online speech service). "
               : "Voice input works in Chrome, Edge and Safari; in this browser, type instead. "}
-            The CMO only reports from your data and never changes anything.
+            Answers are read by Kokoro, the open-source voice your News Shorts use (Settings › News Shorts), on your own server. The CMO only reports from your data and never changes anything.
           </p>
         </section>
       </aside>

@@ -272,6 +272,8 @@ describe("talk page", () => {
     const chunks = speechChunks("One. Two is longer. Three!", 12);
     expect(chunks).toEqual(["One.", "Two is longer.", "Three!"]);
     expect(speechChunks("")).toEqual([]);
+    // A short first piece so the voice starts soon; longer pieces after it.
+    expect(speechChunks("Aa bb. Cc dd. Ee ff. Gg hh.", 14, 7)).toEqual(["Aa bb.", "Cc dd. Ee ff.", "Gg hh."]);
   });
 });
 

@@ -8,6 +8,7 @@ import { socialCadence } from "../social/cadence";
 import { refreshStaleVideos } from "../creative/refresh";
 import { newsShorts } from "../shorts";
 import { socialReplies } from "../social/replies";
+import { SpeakPayload, speakForTalk } from "../talk/voice";
 import { syndicateBacklog } from "../publishing/syndicate";
 import { executeAction, publishDue } from "../agents/publishing";
 import { runFollowUps } from "../agents/sales";
@@ -54,6 +55,8 @@ export const handlers: Record<string, JobHandler> = {
   "social.cadence": async ({ db }) => ({ refreshedVideos: await refreshStaleVideos(db), ...(await socialCadence(db)), syndicated: await syndicateBacklog(db) }),
   // Narrated trending-news Shorts for YouTube (only for organisations that switched them on).
   // A payload { organizationId, force } (the "Make one now" button) makes one video for that organisation at once.
+  // Talk reads the CMO's answers aloud with the Kokoro voice (the web server waits for this job).
+  "talk.speak": ({ job }) => speakForTalk(parse(SpeakPayload, job.payload, job.kind)),
   "news.shorts": ({ db, job, signal }) => {
     const p = parse(NewsPayload, job.payload, job.kind);
     return newsShorts(db, new Date(), { signal, organizationId: p.organizationId, force: p.force });
@@ -94,4 +97,4 @@ export const JOB_CANCEL_HOOKS: NonNullable<WorkerOptions["onCancelled"]> = {
 };
 
 /** Maximum simultaneous jobs per kind. */
-export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1, "teach.extract": 1, "news.shorts": 1, "social.replies": 1 };
+export const JOB_KIND_LIMITS: Record<string, number> = { "cycle.stage": 2, "action.execute": 3, "intel.run": 2, "acquisition.import": 1, "teach.extract": 1, "news.shorts": 1, "social.replies": 1, "talk.speak": 1 };
