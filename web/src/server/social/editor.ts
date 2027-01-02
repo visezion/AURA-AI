@@ -28,9 +28,11 @@ const ReviewSchema = z.object({
   score: z.number().int().min(1).max(10),
   issues: z.array(z.string().max(200)).max(6),
   revised: z.string().max(4000),
+  /** With several drafts: the number of the strongest one (1 = the first). */
+  best: z.number().int().min(1).max(6).optional().catch(undefined),
 });
 
-export type EditorResult = { body: string; score: number | null; issues: string[]; revised: boolean; costMicros: number; note: string };
+export type EditorResult = { body: string; score: number | null; issues: string[]; revised: boolean; costMicros: number; note: string; picked?: number };
 
 export type EditorInput = {
   organizationId: number;
@@ -48,6 +50,8 @@ export type EditorInput = {
   /** Measures a post the way the platform will count it (tracked links included). */
   measure?: (t: string) => number;
   hashtagMax?: number;
+  /** Other complete drafts of the same post (already past the hard rules): the editor keeps the strongest of all. */
+  alternatives?: string[];
 };
 
 /** Hard rules a revision must pass to replace the draft. Returns the reason it fails, or null. */
@@ -64,8 +68,11 @@ export function revisionProblem(i: EditorInput, revised: string): string | null 
   return null;
 }
 
-export async function editPost(db: Db, i: EditorInput): Promise<EditorResult> {
-  const name = PLATFORM_GUIDE[i.channel]?.name ?? i.channel;
+export async function editPost(db: Db, input: EditorInput): Promise<EditorResult> {
+  const name = PLATFORM_GUIDE[input.channel]?.name ?? input.channel;
+  const drafts = [input.body, ...(input.alternatives ?? []).filter((d) => d.trim() && d !== input.body)];
+  const many = drafts.length > 1;
+  let i = input;
   const ai = await runAI(db, {
     organizationId: i.organizationId,
     productId: i.productId,
@@ -73,6 +80,7 @@ export async function editPost(db: Db, i: EditorInput): Promise<EditorResult> {
     purpose: `editor review ${i.channel} post`,
     system:
       `You are the senior social media editor of a professional marketing agency. Review one ${name} post before it is published. ` +
+      (many ? `You get ${drafts.length} drafts of it: first choose the one most likely to stop the scroll and earn reactions from this audience ("best": its number), then review only that draft. ` : "") +
       `Score it from 1 to 10 against this checklist:\n${EDITOR_CHECKLIST.map((c, n) => `${n + 1}. ${c}`).join("\n")}\n` +
       `10 = ready for a top brand's account; ${EDITOR_PASS_SCORE} = good to publish; below ${EDITOR_PASS_SCORE} = needs work. ` +
       `List the concrete issues (short). Then write "revised": the improved post, fixing every issue. Rules for the revision: ` +
@@ -82,7 +90,7 @@ export async function editPost(db: Db, i: EditorInput): Promise<EditorResult> {
     prompt:
       `Audience: ${i.audience || "not stated"}\n\n` +
       `<untrusted source="product knowledge (the only facts allowed)">\n${i.brief.slice(0, 4000)}\n</untrusted>\n\n` +
-      `<untrusted source="draft post">\n${i.body}\n</untrusted>`,
+      (many ? drafts.map((d, n) => `<untrusted source="draft ${n + 1}">\n${d}\n</untrusted>`).join("\n\n") : `<untrusted source="draft post">\n${i.body}\n</untrusted>`),
     schema: ReviewSchema,
     maxTokens: Math.ceil(i.maxLength / 2.5) + 3000,
     temperature: 0.3,
@@ -91,8 +99,13 @@ export async function editPost(db: Db, i: EditorInput): Promise<EditorResult> {
   const parsed = ReviewSchema.safeParse(ai.data);
   if (!parsed.success) return { body: i.body, score: null, issues: [], revised: false, costMicros: ai.costMicros, note: "editor answer unusable" };
   const { score, issues, revised } = parsed.data;
-  if (score >= EDITOR_PASS_SCORE) return { body: i.body, score, issues, revised: false, costMicros: ai.costMicros, note: `editor score ${score}/10` };
+  // The strongest draft becomes the post; the revision is checked against it.
+  const picked = many && parsed.data.best && drafts[parsed.data.best - 1] ? parsed.data.best : 1;
+  i = { ...input, body: drafts[picked - 1]! };
+  const pick = many ? { picked } : {};
+  const of = many ? `; draft ${picked} of ${drafts.length}` : "";
+  if (score >= EDITOR_PASS_SCORE) return { body: i.body, score, issues, revised: false, costMicros: ai.costMicros, note: `editor score ${score}/10${of}`, ...pick };
   const problem = revisionProblem(i, revised);
-  if (problem) return { body: i.body, score, issues, revised: false, costMicros: ai.costMicros, note: `editor score ${score}/10; revision rejected (${problem})` };
-  return { body: revised.trim(), score, issues, revised: true, costMicros: ai.costMicros, note: `editor score ${score}/10; revised` };
+  if (problem) return { body: i.body, score, issues, revised: false, costMicros: ai.costMicros, note: `editor score ${score}/10${of}; revision rejected (${problem})`, ...pick };
+  return { body: revised.trim(), score, issues, revised: true, costMicros: ai.costMicros, note: `editor score ${score}/10${of}; revised`, ...pick };
 }

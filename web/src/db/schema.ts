@@ -166,6 +166,11 @@ export type NewsShortsSettings = {
   voice?: string;
   /** Name shown on the videos. */
   channelName?: string;
+  /**
+   * Which story categories each video network gets (network → categories, see src/server/shorts/networks.ts). The
+   * videos grow the pages themselves, never a product. Absent: YouTube gets every category.
+   */
+  networks?: Partial<Record<string, string[]>>;
   /** Product row that holds the news posts and videos (created when the feature is switched on). */
   productId?: number;
   /** When the ramp last changed perDay, and why (shown in Settings). */

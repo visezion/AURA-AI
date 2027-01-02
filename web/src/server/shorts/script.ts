@@ -57,8 +57,10 @@ export function trendHeadlines(trends: Trend[], firstId: number): { headlines: H
  */
 export async function pickStories(
   db: Db,
-  ctx: { organizationId: number; productId: number; headlines: Headline[]; trends?: Trend[]; recentTopics: string[]; want: number; signal?: AbortSignal },
+  ctx: { organizationId: number; productId: number; headlines: Headline[]; trends?: Trend[]; recentTopics: string[]; want: number; categories?: readonly NewsCategory[]; signal?: AbortSignal },
 ): Promise<{ stories: PickedStory[]; costMicros: number; note?: string }> {
+  // Only the categories the chosen networks want (all of them when every category is wanted).
+  const only = ctx.categories && ctx.categories.length && ctx.categories.length < NEWS_CATEGORIES.length ? ctx.categories : null;
   const trends = ctx.trends ?? [];
   const extra = trendHeadlines(trends, Math.max(0, ...ctx.headlines.map((h) => h.id)) + 1);
   const all = [...ctx.headlines, ...extra.headlines];
@@ -81,6 +83,7 @@ export async function pickStories(
           "and be the news behind that search. List the numbers of every headline about it, from the trend's own articles and the news feeds, from different outlets when possible. Rank the most searched first. "
         : "From the numbered headlines, pick the stories that are trending right now: covered by several different outlets, new, and interesting to ordinary people. " +
           "For each story list the numbers of every headline about it (from different outlets when possible). Rank the most widely covered first. ") +
+      (only ? `Pick only stories in these categories: ${only.join(", ")}. ` : "") +
       "Mix categories when you can. Skip stories the channel already covered. " +
       SENSITIVE +
       " Return JSON only.",
@@ -102,6 +105,7 @@ export async function pickStories(
   for (const s of ai.data.stories) {
     // Already covered (or a close follow-up), whatever the wording: skip it, so the channel never repeats a story.
     if (isCovered(s.topic, covered)) continue;
+    if (only && !only.includes(s.category)) continue;
     let trend: Trend | undefined;
     if (trends.length) {
       trend = s.trend ? trendById.get(s.trend.trim().toUpperCase()) : undefined;

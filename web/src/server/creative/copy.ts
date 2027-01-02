@@ -137,6 +137,9 @@ export const AD_ANGLES: Record<string, string> = {
   curiosity: "Open with an intriguing, honest statement about the audience's situation that makes them want the next scene.",
   howto: "Open with a quick promise to show how something works, then walk through it in plain steps.",
   identity: "Open by naming who this is for in the audience's own words, so the right people stop scrolling.",
+  myth: "Open by naming a common belief the audience holds about the problem, then turn it around with the truth and show how the product fits.",
+  beforeafter: "Open on the old way (the everyday struggle), then cut to the better way with the product, in concrete before-and-after scenes.",
+  mistake: "Open on one common mistake the audience makes with the problem, why it costs them, and how the product helps avoid it.",
 };
 
 /** Plain scenes from the product's own words (fallback when AI is unavailable or its copy fails the checks). */

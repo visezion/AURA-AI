@@ -213,3 +213,41 @@ describe("cleanPostText", () => {
     expect(cleanPostText("```\n\"Titles matter: here is why\"\n```")).toBe("Titles matter: here is why");
   });
 });
+
+describe("engaging drafts", () => {
+  it("splits the writer's drafts and drops draft labels", async () => {
+    const { splitDrafts } = await import("@/server/social/cadence");
+    expect(splitDrafts("First hook here\n\nBody one.\n=====\nDraft 2:\nSecond hook\n\nBody two.\n\n=====\n\n**Draft 3**\nThird hook")).toEqual(["First hook here\n\nBody one.", "Second hook\n\nBody two.", "Third hook"]);
+    expect(splitDrafts("Only one post")).toEqual(["Only one post"]);
+  });
+
+  it("asks for three drafts built for a reaction, and publishes the one the editor picks", async () => {
+    const { org } = await setup();
+    let editorPrompt = "";
+    runAI.mockImplementation(async (_db: Db, call: { purpose: string; prompt: string }) => {
+      if (call.purpose.startsWith("editor review")) {
+        editorPrompt ||= call.prompt;
+        return { ok: true, data: { score: 9, issues: [], revised: "", best: 2 }, text: "", model: "m", provider: "p", costMicros: 10 };
+      }
+      n++;
+      const text = [`Plain opener ${n} ${words[n % words.length]}`, `Sharp hook ${n} ${words[(n * 3) % words.length]} ${"z".repeat(n)}`, `Third take ${n} ${words[(n * 5) % words.length]}`].join("\n=====\n");
+      return { ok: true, data: text, text, model: "m", provider: "p", costMicros: 100 };
+    });
+    await socialCadence(db, noon, { organizationId: org.id });
+    const call = runAI.mock.calls.find((c) => c[1].purpose === "cadence bluesky post")![1] as { prompt: string };
+    expect(call.prompt).toMatch(/Goal: Built to be (saved|shared|earn comments)/);
+    expect(call.prompt).toContain("Write 3 different complete drafts");
+    expect(call.prompt).toContain("the first line is the hook");
+    expect(editorPrompt).toContain('<untrusted source="draft 2">');
+    const rows = await db.select().from(posts).where(eq(posts.organizationId, org.id));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((p) => p.body.startsWith("Sharp hook"))).toBe(true);
+  });
+
+  it("offers list, myth, before-and-after, mistake and example posts once the basics have run", () => {
+    const basics = ["tip", "problem", "question", "how-it-works", "story"];
+    expect(pickAngle(basics, false).key).toBe("list");
+    expect(pickAngle([...basics, "list", "myth", "before-after"], false).key).toBe("mistake");
+    expect(pickAngle([...basics, "list", "myth", "before-after", "mistake"], false).key).toBe("use-case");
+  });
+});

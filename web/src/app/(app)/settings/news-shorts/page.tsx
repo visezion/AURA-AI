@@ -10,6 +10,8 @@ import { channelConnector } from "@/server/connectors/registry";
 import { newsToday } from "@/server/shorts/stats";
 import { NEWS_MAX, NEWS_START, clampPerDay } from "@/server/shorts/ramp";
 import { NEWS_TOPIC_PREFIX } from "@/server/shorts/topic";
+import { CATEGORY_NAMES, NETWORK_NAMES, NEWS_NETWORKS, chosenNetworks, networkCategories } from "@/server/shorts/networks";
+import { NEWS_CATEGORIES } from "@/server/shorts/script";
 import { DEFAULT_VOICE, VOICES } from "@/server/shorts/voices";
 import { NewsShortsForm } from "./NewsShortsForm";
 import { makeNewsShortNow } from "./actions";
@@ -34,26 +36,37 @@ export default async function NewsShortsPage() {
   const canEdit = hasRole(s.role, "admin");
   const canRun = hasRole(s.role, "editor");
   const db = await getDb();
-  const yt = await channelConnector(db, s.organization.id, "youtube", settings.productId ?? null);
-  const channelTitle = yt?.accountLabel.replace(/^Channel\s+[“"]?|[”"]$/g, "") ?? "";
+  const connected = new Map<string, string>();
+  for (const n of NEWS_NETWORKS) {
+    const c = await channelConnector(db, s.organization.id, n, settings.productId ?? null).catch(() => null);
+    if (c) connected.set(n, c.accountLabel);
+  }
+  const cats = networkCategories(settings);
+  const live = chosenNetworks(cats).filter((n) => connected.has(n));
+  const yt = connected.get("youtube");
+  const channelTitle = yt?.replace(/^Channel\s+[“"]?|[”"]$/g, "") ?? "";
   const today = await newsToday(db, s.organization.id, settings.productId);
   const recent = settings.productId
     ? await db
-        .select({ id: posts.id, body: posts.body, status: posts.status, scheduledAt: posts.scheduledAt, publishedAt: posts.publishedAt, url: posts.externalUrl, metrics: posts.metrics, lastError: posts.lastError })
+        .select({ id: posts.id, channel: posts.channel, body: posts.body, status: posts.status, scheduledAt: posts.scheduledAt, publishedAt: posts.publishedAt, url: posts.externalUrl, metrics: posts.metrics, lastError: posts.lastError })
         .from(posts)
         .where(and(eq(posts.organizationId, s.organization.id), eq(posts.productId, settings.productId), like(posts.topic, `${NEWS_TOPIC_PREFIX}%`)))
         .orderBy(desc(posts.scheduledAt))
-        .limit(15)
+        .limit(24)
     : [];
   const perDay = clampPerDay(settings.perDay ?? NEWS_START);
 
   return (
     <>
-      <PageHeader title="News Shorts" subtitle="Narrated trending-news videos for your YouTube channel, made and scheduled by Aura every day." />
+      <PageHeader title="News Shorts" subtitle="Narrated trending-news videos that grow your pages on YouTube, TikTok, Facebook and more: made and scheduled by Aura every day. They promote the pages, never your products." />
       <div className="space-y-6">
-        {!yt && (
+        {!live.length && (
           <Card>
-            <p className="text-sm text-amber-800 dark:text-amber-300">Connect YouTube in Settings › Connections first: the videos are uploaded there.</p>
+            <p className="text-sm text-amber-800 dark:text-amber-300">
+              {connected.size
+                ? "None of the networks with categories ticked below is connected: tick categories for a connected network, or connect one in Settings › Connections."
+                : "Connect a video network (YouTube, TikTok, Facebook, Instagram, Telegram or Mastodon) in Settings › Connections first: the videos are posted there."}
+            </p>
           </Card>
         )}
         <Card>
@@ -68,13 +81,15 @@ export default async function NewsShortsPage() {
               hasPexels: !!settings.footage?.pexels,
               hasPixabay: !!settings.footage?.pixabay,
               hasCloudflare: !!settings.footage?.cfToken,
+              categories: NEWS_CATEGORIES.map((id) => ({ id, label: CATEGORY_NAMES[id] })),
+              networks: NEWS_NETWORKS.map((id) => ({ id, label: NETWORK_NAMES[id], account: connected.get(id) ?? null, chosen: cats[id] })),
             }}
           />
         </Card>
         <Card>
           <CardTitle
             action={
-              canRun && settings.enabled && yt ? (
+              canRun && settings.enabled && live.length ? (
                 <form action={makeNewsShortNow}>
                   <ConfirmButton className={btnSecondary} message="Make one news Short now? It is published as soon as it is ready (a few minutes).">
                     Make one now
@@ -95,7 +110,7 @@ export default async function NewsShortsPage() {
             <div>
               <dt className="text-stone-500">Today</dt>
               <dd className="text-2xl font-semibold">
-                {today.published} <span className="text-sm font-normal text-stone-500">published, {today.scheduled} scheduled</span>
+                {today.published} <span className="text-sm font-normal text-stone-500">posts published, {today.scheduled} scheduled</span>
               </dd>
             </div>
             <div>
@@ -109,7 +124,7 @@ export default async function NewsShortsPage() {
           </p>
         </Card>
         <Card>
-          <CardTitle>Latest videos</CardTitle>
+          <CardTitle>Latest posts</CardTitle>
           {recent.length === 0 ? (
             <Empty>No news Shorts yet.</Empty>
           ) : (
@@ -117,6 +132,7 @@ export default async function NewsShortsPage() {
               {recent.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 py-2">
                   <StatusBadge status={p.status} />
+                  <span className="text-xs text-stone-500">{NETWORK_NAMES[p.channel as keyof typeof NETWORK_NAMES] ?? p.channel}</span>
                   <span className="min-w-0 flex-1 truncate">
                     {p.url ? (
                       <a href={p.url} target="_blank" rel="noreferrer" className="text-teal-700 underline dark:text-teal-400">

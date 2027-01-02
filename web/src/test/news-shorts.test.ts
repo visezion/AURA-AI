@@ -16,7 +16,7 @@ vi.mock("@/server/creative/site-brand", async (orig) => ({ ...(await orig<typeof
 
 import { createTestDb, makeOrg, makeProduct } from "./db";
 import type { Db } from "@/db";
-import { assets, connectors, organizations, posts, products } from "@/db/schema";
+import { assets, connectors, decisions, organizations, posts, products } from "@/db/schema";
 import { encryptSecret } from "@/server/crypto";
 import { publishDue } from "@/server/agents/publishing";
 import { collectHeadlines, googleNewsOutlet, type Headline } from "@/server/shorts/feeds";
@@ -522,6 +522,34 @@ describe("hourly news Shorts job", () => {
     expect(run.skipped.join(" ")).toMatch(/Solar storm.*fact check/);
     const rows = await db.select({ topic: posts.topic }).from(posts).where(eq(posts.organizationId, org.id));
     expect(rows.map((r) => r.topic)).not.toContain("news: Solar storm");
+  });
+
+  it("picks only the categories the connected networks want and posts each video to every network that wants it", async () => {
+    const org = await newsOrg({ perDay: 10 });
+    await db.insert(connectors).values({ organizationId: org.id, kind: "tiktok", name: "TikTok", status: "operational", accountLabel: "@dailytrends", config: {} });
+    const [o] = await db.select().from(organizations).where(eq(organizations.id, org.id));
+    // Facebook wants world news but is not connected, so world stories are not picked.
+    await db.update(organizations).set({ newsShorts: { ...o!.newsShorts, networks: { youtube: ["science"], tiktok: ["science", "tech"], facebook: ["world"] } } }).where(eq(organizations.id, org.id));
+    aiRouter();
+    const run = await newsShorts(db, JOB_NOW, { organizationId: org.id, headlines: HEADLINES, trends: [] });
+    expect(run.created).toBe(2);
+    const pick = m.runAI.mock.calls.find((c) => (c[1] as { purpose: string }).purpose === "news shorts: pick stories")![1] as { system: string };
+    expect(pick.system).toContain("Pick only stories in these categories: tech, science.");
+    const rows = await db.select().from(posts).where(and(eq(posts.organizationId, org.id), like(posts.topic, "news: %")));
+    const on = (topic: string) => rows.filter((r) => r.topic === `news: ${topic}`).map((r) => r.channel).sort();
+    expect(on("Solar storm")).toEqual(["tiktok", "youtube"]);
+    expect(on("Battery breakthrough")).toEqual(["tiktok"]);
+    expect(on("Geneva talks")).toEqual([]);
+    // The same video on both networks, at the same time, with a caption made for each.
+    const storm = rows.filter((r) => r.topic === "news: Solar storm");
+    expect(new Set(storm.map((r) => r.body.match(/\[\[video:\d+\]\]/)![0])).size).toBe(1);
+    expect(new Set(storm.map((r) => r.scheduledAt!.getTime())).size).toBe(1);
+    expect(storm.find((r) => r.channel === "tiktok")!.body).not.toContain("#Shorts");
+    expect(storm.find((r) => r.channel === "youtube")!.body).toContain("#Shorts");
+    const [d] = await db.select().from(decisions).where(and(eq(decisions.organizationId, org.id), eq(decisions.action, "news_shorts.scheduled")));
+    expect(d!.rationale).toContain("→ YouTube Shorts, TikTok");
+    // A video on two networks fills one slot: the next run makes nothing new for the same slots.
+    expect((await newsShorts(db, JOB_NOW, { organizationId: org.id, headlines: HEADLINES, trends: [] })).created).toBe(0);
   });
 
   it("does nothing without a YouTube connection, when switched off, or below autonomy level 4", async () => {

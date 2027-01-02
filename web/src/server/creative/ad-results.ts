@@ -105,6 +105,9 @@ const LABEL: Record<string, string> = {
   curiosity: "a curious hook",
   howto: "how it works",
   identity: "who it is for",
+  myth: "a myth, busted",
+  beforeafter: "before and after",
+  mistake: "a common mistake",
 };
 export const angleLabel = (a: string) => LABEL[a] ?? a;
 

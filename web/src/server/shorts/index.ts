@@ -28,7 +28,8 @@ import { videoReviewer } from "./review";
 import { imageGenKeysOf } from "../creative/backdrop";
 import { decryptSecret } from "../crypto";
 import { checkScript, isSourceHeadline, pickStories, reviseScript, sourceBlock, writeScript, type NewsScript, type PickedStory } from "./script";
-import { NEWS_SOURCES_HEADING, NEWS_TOPIC_PREFIX } from "./topic";
+import { AI_NOTE, NEWS_CREDITS_HEADING, NEWS_SOURCES_HEADING, NEWS_TOPIC_PREFIX } from "./topic";
+import { NETWORK_NAMES, NEWS_NETWORKS, chosenNetworks, networkCategories, networksFor, newsCaption, wantedCategories, type NewsNetwork } from "./networks";
 import { DEFAULT_VOICE, narrate, ttsAvailable } from "./tts";
 
 /**
@@ -50,10 +51,7 @@ const SLOT_TOLERANCE_MS = 50 * 60_000;
 /** Stories covered in this window are not repeated. */
 const RECENT_DAYS = 3;
 const DAY = 86_400_000;
-/** Shown in every description: an honest note on how the video was made. */
-export const AI_NOTE = "Narrated by an AI voice. Summary written with AI from the reports above and checked against them. No footage from the outlets is used: stock footage is illustrative.";
-/** Heading for the picture credits in the description. */
-export const NEWS_CREDITS_HEADING = "Footage and photos:";
+export { AI_NOTE, NEWS_CREDITS_HEADING };
 
 export const newsSettingsOf = (org: Pick<Organization, "newsShorts">): NewsShortsSettings => (org.newsShorts ?? {}) as NewsShortsSettings;
 
@@ -150,12 +148,12 @@ export async function cleanupNewsVideos(db: Db, organizationId: number, productI
   return removed;
 }
 
-/** Views and removals of the news videos from the last week, for the ramp. */
+/** Views and removals of the news videos from the last week on every network, for the ramp. */
 export async function rampStats(db: Db, organizationId: number, productId: number, now: Date): Promise<RampStats> {
   const rows = await db
     .select({ status: posts.status, metrics: posts.metrics, publishedAt: posts.publishedAt, lastError: posts.lastError, scheduledAt: posts.scheduledAt })
     .from(posts)
-    .where(and(eq(posts.organizationId, organizationId), eq(posts.productId, productId), eq(posts.channel, "youtube"), like(posts.topic, `${NEWS_TOPIC_PREFIX}%`), gte(posts.scheduledAt, new Date(now.getTime() - 8 * DAY))));
+    .where(and(eq(posts.organizationId, organizationId), eq(posts.productId, productId), inArray(posts.channel, [...NEWS_NETWORKS]), like(posts.topic, `${NEWS_TOPIC_PREFIX}%`), gte(posts.scheduledAt, new Date(now.getTime() - 8 * DAY))));
   const views: number[] = [];
   let removed = 0;
   for (const r of rows) {
@@ -201,7 +199,7 @@ export function newsPostText(script: NewsScript, story: PickedStory, credits: st
   return [script.title, "", script.summary, "", NEWS_SOURCES_HEADING, ...sources, ...footage, "", AI_NOTE, "", tags.map((t) => `#${t}`).join(" ")].join("\n");
 }
 
-export type MadeShort = { ok: true; postId: number; title: string; costMicros: number; creative?: CreativePlan } | { ok: false; why: string; costMicros: number };
+export type MadeShort = { ok: true; postId: number; postIds?: number[]; channels?: NewsNetwork[]; notes?: string[]; title: string; costMicros: number; creative?: CreativePlan } | { ok: false; why: string; costMicros: number };
 
 /** Days a published video gathers views before its numbers count, and how far back results are read. */
 const SETTLE_DAYS = 2;
@@ -251,7 +249,7 @@ export async function creativeHistory(db: Db, organizationId: number, productId:
 /** Writes, checks, voices, renders and schedules one news Short for one story. */
 export async function makeNewsShort(
   db: Db,
-  ctx: { org: Organization; product: Product; story: PickedStory; when: Date; voice: string; channelName: string; avoidTitles: string[]; creative?: CreativePlan; signal?: AbortSignal },
+  ctx: { org: Organization; product: Product; story: PickedStory; when: Date; voice: string; channelName: string; avoidTitles: string[]; creative?: CreativePlan; signal?: AbortSignal; networks?: NewsNetwork[] },
 ): Promise<MadeShort> {
   const { org, product, story } = ctx;
   let cost = 0;
@@ -361,12 +359,34 @@ export async function makeNewsShort(
       silent: false,
     },
   });
-  const body = `${newsPostText(script, story, rendered.credits ?? [])}\n\n${postMediaMarker("video", asset.id)}`;
-  const [row] = await db
-    .insert(posts)
-    .values({ organizationId: org.id, productId: product.id, channel: "youtube", body, source: "ai", angle: "news", topic: `${NEWS_TOPIC_PREFIX}${story.topic}`.slice(0, 300), status: "scheduled", scheduledAt: ctx.when })
-    .returning({ id: posts.id });
-  return { ok: true, postId: row!.id, creative: plan, title: story.trend ? `${script.title} (Google Trends: “${story.trend.term}”, ${trafficLabel(story.trend.traffic) || "rising"} searches)` : script.title, costMicros: cost };
+  // One post per network that wants this story's category, each with a caption that fits it.
+  const credits = rendered.credits ?? [];
+  const parts = {
+    title: script.title,
+    summary: script.summary,
+    sources: story.items.filter((h) => !h.rankOnly).map((h) => ({ outlet: h.outlet, url: h.url })),
+    credits,
+    hashtags: script.hashtags,
+  };
+  const networks: NewsNetwork[] = ctx.networks?.length ? ctx.networks : ["youtube"];
+  const postIds: number[] = [];
+  const channels: NewsNetwork[] = [];
+  const notes: string[] = [];
+  for (const channel of networks) {
+    const text = channel === "youtube" ? newsPostText(script, story, credits) : newsCaption(channel, parts);
+    if (!text) {
+      notes.push(`${NETWORK_NAMES[channel]}: the sources and picture credits do not fit in one post there`);
+      continue;
+    }
+    const [row] = await db
+      .insert(posts)
+      .values({ organizationId: org.id, productId: product.id, channel, body: `${text}\n\n${postMediaMarker("video", asset.id)}`, source: "ai", angle: "news", topic: `${NEWS_TOPIC_PREFIX}${story.topic}`.slice(0, 300), status: "scheduled", scheduledAt: ctx.when })
+      .returning({ id: posts.id });
+    postIds.push(row!.id);
+    channels.push(channel);
+  }
+  if (!postIds.length) return { ok: false, why: notes.join("; ") || "no network to post it on", costMicros: cost };
+  return { ok: true, postId: postIds[0]!, postIds, channels, notes, creative: plan, title: story.trend ? `${script.title} (Google Trends: “${story.trend.term}”, ${trafficLabel(story.trend.traffic) || "rising"} searches)` : script.title, costMicros: cost };
 }
 
 export type NewsRun = { orgs: number; created: number; skipped: string[]; costMicros: number; ramp: string[] };
@@ -392,12 +412,26 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
     const auth = await authorize(db, org, "social_publishing", { now });
     if (auth.decision === "deny") continue;
     let settings = newsSettingsOf(org);
-    const connector = await channelConnector(db, org.id, "youtube", settings.productId ?? null);
-    if (!connector) {
-      run.skipped.push(`${org.name}: no working YouTube connection`);
+    // The networks the admin chose categories for, and which of them have a working connection.
+    const cats = networkCategories(settings);
+    const chosen = chosenNetworks(cats);
+    const conns = new Map<NewsNetwork, Awaited<ReturnType<typeof channelConnector>>>();
+    for (const n of chosen) {
+      const c = await channelConnector(db, org.id, n, settings.productId ?? null).catch(() => null);
+      if (c) conns.set(n, c);
+    }
+    const live = chosen.filter((n) => conns.has(n));
+    if (!live.length) {
+      run.skipped.push(
+        chosen.length
+          ? `${org.name}: no working ${chosen.map((n) => NETWORK_NAMES[n].replace(/ (Shorts|Reels)$/, "")).join(" or ")} connection for News Shorts`
+          : `${org.name}: no network has any News Shorts category chosen (Settings › News Shorts)`,
+      );
       continue;
     }
+    const categories = wantedCategories(cats, live);
     run.orgs++;
+    const connector = conns.get("youtube") ?? conns.get(live[0]!)!;
     const channelName = (settings.channelName || connector.accountLabel.replace(/^Channel\s+[“"]?|[”"]$/g, "") || org.name).trim().slice(0, 40);
     const product = await ensureNewsProduct(db, org, settings, channelName);
     if (settings.productId !== product.id) {
@@ -434,11 +468,13 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
 
     // Today's open slots in the next few hours.
     const dayStart = utcDay(now);
-    const existing = await db
+    const newsRows = await db
       .select({ at: posts.scheduledAt, title: posts.body, topic: posts.topic })
       .from(posts)
       .where(and(eq(posts.organizationId, org.id), eq(posts.productId, product.id), like(posts.topic, `${NEWS_TOPIC_PREFIX}%`), isNotNull(posts.scheduledAt), gte(posts.scheduledAt, new Date(now.getTime() - RECENT_DAYS * DAY))))
       .orderBy(desc(posts.scheduledAt));
+    // One video is posted to several networks at the same time: count it once.
+    const existing = newsRows.filter((e, i, a) => a.findIndex((x) => x.topic === e.topic && x.at?.getTime() === e.at?.getTime()) === i);
     const open = slotTimes(dayStart, perDay).filter((t) => t.getTime() >= now.getTime() + MIN_LEAD_MS && t.getTime() <= now.getTime() + LOOKAHEAD_MS && !existing.some((e) => e.at && Math.abs(e.at.getTime() - t.getTime()) < SLOT_TOLERANCE_MS));
     const todayCount = existing.filter((e) => e.at && e.at >= dayStart && e.at < new Date(dayStart.getTime() + DAY)).length;
     // "Make one now": one video, published as soon as it is ready (so it can be watched straight away).
@@ -453,7 +489,7 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
     const recentTopics = existing.map((e) => e.topic.slice(NEWS_TOPIC_PREFIX.length)).slice(0, 40);
     // What people are searching for right now; empty when Google Trends cannot be reached (then coverage decides).
     trends ??= await collectTrends({ signal: opts.signal }).catch(() => []);
-    const picked = await pickStories(db, { organizationId: org.id, productId: product.id, headlines, trends, recentTopics, want: slots.length, signal: opts.signal });
+    const picked = await pickStories(db, { organizationId: org.id, productId: product.id, headlines, trends, recentTopics, want: slots.length, categories, signal: opts.signal });
     run.costMicros += picked.costMicros;
     if (picked.note && picked.stories.length) run.skipped.push(`${org.name}: ${picked.note}`);
     if (!picked.stories.length) {
@@ -465,17 +501,20 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
     const queue = [...picked.stories];
     const history = await creativeHistory(db, org.id, product.id, now);
     const made: string[] = [];
+    const placed: string[] = [];
     const notes: string[] = [];
     for (const when of slots) {
       // Up to three stories per slot: one failing its fact check does not leave the slot empty.
       for (let attempt = 0; attempt < 3 && queue.length; attempt++) {
         const story = queue.shift()!;
-        const r = await makeNewsShort(db, { org, product, story, when, voice: settings.voice || DEFAULT_VOICE, channelName, avoidTitles: [...avoidTitles, ...made], creative: chooseCreative(story.category, history), signal: opts.signal }).catch(
+        const r = await makeNewsShort(db, { org, product, story, when, voice: settings.voice || DEFAULT_VOICE, channelName, avoidTitles: [...avoidTitles, ...made], creative: chooseCreative(story.category, history), networks: networksFor(story.category, cats, live), signal: opts.signal }).catch(
           (e: unknown): MadeShort => ({ ok: false, why: errMessage(e).slice(0, 200), costMicros: 0 }),
         );
         run.costMicros += r.costMicros;
         if (r.ok) {
           made.push(r.title);
+          placed.push(`“${r.title}” → ${(r.channels ?? ["youtube"]).map((c) => NETWORK_NAMES[c]).join(", ")}`);
+          notes.push(...(r.notes ?? []));
           if (r.creative) history.recent.unshift({ style: r.creative.style, opening: r.creative.opening, structure: r.creative.structure });
           run.created++;
           break;
@@ -491,8 +530,8 @@ export async function newsShorts(db: Db, now = new Date(), opts: { organizationI
       actor: "social_media",
       category: "social_publishing",
       action: "news_shorts.scheduled",
-      rationale: `News Shorts: made ${made.length} of ${slots.length} video(s) for the next slots (pace ${perDay} a day).${made.length ? ` ${made.map((t) => `“${t}”`).join(", ")}.` : ""}${notes.length ? ` Skipped: ${notes.slice(0, 3).join("; ")}.` : ""} Publishing still follows the social_publishing policy (${auth.decision}).`,
-      inputs: { created: made.length, slots: slots.map((s) => s.toISOString()), perDay, skipped: notes.slice(0, 6) },
+      rationale: `News Shorts: made ${made.length} of ${slots.length} video(s) for the next slots (pace ${perDay} a day).${placed.length ? ` ${placed.join("; ")}.` : ""}${notes.length ? ` Skipped: ${notes.slice(0, 3).join("; ")}.` : ""} Publishing still follows the social_publishing policy (${auth.decision}).`,
+      inputs: { created: made.length, slots: slots.map((s) => s.toISOString()), perDay, networks: live, categories, skipped: notes.slice(0, 6) },
       policyDecision: auth.decision,
       outcome: made.length ? "done" : "skipped",
     });

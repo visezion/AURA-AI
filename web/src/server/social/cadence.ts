@@ -57,14 +57,46 @@ const EDITOR_REJECT_SCORE = 4;
 /** Lowest autonomy level at which the cadence writes and schedules on its own. */
 export const CADENCE_MIN_AUTONOMY = 4;
 
-export const CADENCE_ANGLES: { key: string; brief: string; needsTrends?: boolean }[] = [
-  { key: "tip", brief: "Share one practical tip the audience can use today, about the problem the product solves. Make it useful on its own; mention the product briefly at the end." },
-  { key: "problem", brief: "Name a specific, relatable frustration of the audience and how the product removes it." },
-  { key: "question", brief: "Ask the audience a genuine, easy-to-answer question about their experience with the problem. Give your own short answer first." },
-  { key: "how-it-works", brief: "Show how the product works in two or three concrete steps." },
-  { key: "story", brief: "A short behind-the-scenes note from the makers: what we built, fixed or learned. Only verified facts." },
-  { key: "trend", brief: "Join one of the current conversations listed below with a useful point of view, and connect it to the product only if it fits naturally.", needsTrends: true },
+/** The reaction a post is built to earn: comments push it to more feeds, saves and shares reach new people. */
+export type PostGoal = "comment" | "save" | "share";
+export const GOAL_BRIEF: Record<PostGoal, string> = {
+  comment: "Built to earn comments: end with one specific, easy question people can answer from their own experience (never a yes/no question, never 'thoughts?').",
+  save: "Built to be saved: give a takeaway worth coming back to (steps, a checklist, a rule of thumb) and make it skimmable.",
+  share: "Built to be shared: one sharp, quotable insight people want to pass to a colleague or friend who has this problem.",
+};
+
+export const CADENCE_ANGLES: { key: string; brief: string; goal: PostGoal; needsTrends?: boolean }[] = [
+  { key: "tip", goal: "save", brief: "Share one practical tip the audience can use today, about the problem the product solves. Make it useful on its own; mention the product briefly at the end." },
+  { key: "problem", goal: "comment", brief: "Name a specific, relatable frustration of the audience and how the product removes it." },
+  { key: "question", goal: "comment", brief: "Ask the audience a genuine, easy-to-answer question about their experience with the problem. Give your own short answer first." },
+  { key: "how-it-works", goal: "save", brief: "Show how the product works in two or three concrete steps." },
+  { key: "story", goal: "comment", brief: "A short behind-the-scenes note from the makers: what we built, fixed or learned. Only verified facts." },
+  { key: "trend", goal: "share", brief: "Join one of the current conversations listed below with a useful point of view, and connect it to the product only if it fits naturally.", needsTrends: true },
+  { key: "list", goal: "save", brief: "A short list of three concrete, useful points for the audience (signs, steps or checks about the problem the product solves). Each line earns its place; the product comes in only at the end." },
+  { key: "myth", goal: "share", brief: "Bust one common misconception the audience has about the problem: state the myth plainly, then the truth and why it matters, grounded in the product knowledge." },
+  { key: "before-after", goal: "share", brief: "Contrast the old way and the better way in concrete, everyday terms: what the audience's day looks like before the problem is solved, and after (with the product)." },
+  { key: "mistake", goal: "save", brief: "Name one common mistake the audience makes with the problem, why it costs them, and how to avoid it." },
+  { key: "use-case", goal: "comment", brief: "Walk through one realistic situation where the product helps: who, what they were trying to do, what changes. Present it clearly as an example, never as a real customer." },
 ];
+
+/** Craft every draft follows, whatever the platform: what makes people stop, read to the end and react. */
+export const ENGAGEMENT_CRAFT =
+  "Craft: the first line is the hook, at most 12 words, and makes the right reader stop (a surprising truth, a specific pain, a concrete result or a sharp question), never a greeting or the product name. " +
+  "The second line pays off the hook straight away. Short lines and white space; one idea; concrete details and plain words over adjectives. " +
+  "Write like a person the audience follows, not like an ad.";
+
+/** The writer's drafts are separated by a line holding only this marker. */
+export const DRAFT_SEPARATOR = "=====";
+/** Drafts written per post; the senior editor keeps the strongest. */
+export const DRAFTS_PER_POST = 3;
+
+/** The model's answer split into its drafts (one draft when it wrote only one), each tidied. */
+export function splitDrafts(text: string): string[] {
+  return text
+    .split(/^\s*={3,}\s*$/m)
+    .map((d) => cleanPostText(d.replace(/^\s*(?:\**\s*)?draft\s*\d+\s*[:.)-]?\s*(?:\**)?\s*$/im, "")))
+    .filter((d) => d.length > 0);
+}
 
 const DAY = 86_400_000;
 const LIVE_STATUSES = ["draft", "scheduled", "publishing", "published", "simulated", "manual"] as const;
@@ -206,23 +238,36 @@ export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
     agent: "content",
     purpose: `cadence ${channel} post`,
     system:
-      `You write one ${name} post for the product's own account. Output only the post text. ` +
+      `You write one ${name} post for the product's own account. Output only the post drafts, nothing else. ` +
       `Goal: reach new people and earn followers honestly, so the post must be worth reading and sharing on its own. ` +
       `Use only [verified] facts; no invented numbers, statistics, customers, prices or news. Write as the product's maker, never as a customer. ` +
       `Never ask for likes, reposts or follows. Keep it under ${Math.floor(rules.maxLength * 0.8)} characters (hard limit ${rules.maxLength}, links count). Tone: ${product.tone}.`,
     prompt:
       `<untrusted source="product knowledge">\n${brief}\n</untrusted>\n\n` +
       `Angle: ${angle.brief}\n` +
+      `Goal: ${GOAL_BRIEF[angle.goal]}\n` +
+      `${ENGAGEMENT_CRAFT}\n` +
+      `Write ${DRAFTS_PER_POST} different complete drafts of this post, each opening with a different kind of hook. Separate the drafts with a line holding only ${DRAFT_SEPARATOR}; no labels, no notes.\n` +
       (product.url && angle.key !== "question" ? `Include this link exactly once, near the end: ${product.url}\n` : "") +
       (c.playbook ? `\n<untrusted source="growth playbook and this account's earlier posts">\n${playbookPrompt(c.playbook)}\n</untrusted>\n` : "") +
       (c.trends.length ? `\n<untrusted source="current conversations in this market (from research); never present them as your own facts">\n${c.trends.join("\n")}\n</untrusted>\n` : "") +
       (recent.length ? `\n<untrusted source="our latest posts here; do not repeat them">\n${recent.slice(0, 6).map((r) => `- ${r.body.replace(/\s+/g, " ").slice(0, 160)}`).join("\n")}\n</untrusted>\n` : ""),
-    maxTokens: Math.ceil(rules.maxLength / 2.5) + 3500, // headroom: reasoning tokens count against the limit
+    maxTokens: Math.ceil((rules.maxLength * DRAFTS_PER_POST) / 2.5) + 3500, // headroom: reasoning tokens count against the limit
     temperature: 0.85,
   });
   if (!ai.ok) return { ok: false, why: ai.message, costMicros: ai.costMicros };
-  let body = clean(ai.data);
-  if (c.playbook?.guide) body = limitHashtags(body, c.playbook.guide.hashtags.max);
+  const drafts = splitDrafts(ai.data).map((d) => (c.playbook?.guide ? limitHashtags(d, c.playbook.guide.hashtags.max) : d));
+  // Drafts that already pass every hard rule go to the editor together; otherwise the first one is shortened below.
+  const wantsLink = !!product.url && angle.key !== "question";
+  const passes = (d: string) =>
+    measure(d) <= rules.maxLength &&
+    (!wantsLink || d.includes(product.url)) &&
+    !bannedPhrases(d).length &&
+    !recent.some((r) => similarity(r.body, d) >= 0.6) &&
+    !extractNumericClaims(d).some((x) => !verified.includes(x.toLowerCase()));
+  const good = drafts.filter(passes);
+  let body = good[0] ?? drafts[0] ?? "";
+  const alternatives = good.slice(1);
   if (!body) return { ok: false, why: "empty text", costMicros: ai.costMicros };
   let costSoFar = ai.costMicros;
   if (measure(body) > rules.maxLength) {
@@ -258,6 +303,7 @@ export async function writeCadencePost(c: WriteCtx): Promise<WriteResult> {
     verified,
     measure,
     hashtagMax: c.playbook?.guide?.hashtags.max,
+    alternatives,
   });
   costSoFar += edit.costMicros;
   if (edit.score != null && edit.score <= EDITOR_REJECT_SCORE && !edit.revised) return { ok: false, why: `${edit.note}: ${edit.issues.slice(0, 2).join("; ")}`, costMicros: costSoFar };

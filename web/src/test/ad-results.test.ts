@@ -12,13 +12,14 @@ beforeAll(async () => {
 afterAll(() => close());
 
 const st = (angle: string, measured: number, score: number, postsN = measured): AngleStat => ({ angle, posts: postsN, measured, reactions: Math.round(score * measured), clicks: 0, score });
-const all = (score: (a: string) => number, measured = MIN_MEASURED) => ["pain", "outcome", "curiosity", "howto", "identity"].map((a) => st(a, measured, score(a)));
+const all = (score: (a: string) => number, measured = MIN_MEASURED) => ["pain", "outcome", "curiosity", "howto", "identity", "myth", "beforeafter", "mistake"].map((a) => st(a, measured, score(a)));
 
 describe("chooseAdAngle", () => {
   it("tries openings that have not been measured yet, in turn after the last one", () => {
-    const stats = [st("pain", 2, 5), st("outcome", 2, 1), st("curiosity", 0, 0), st("howto", 0, 0), st("identity", 0, 0)];
+    const stats = [st("pain", 2, 5), st("outcome", 2, 1), st("curiosity", 0, 0), st("howto", 0, 0), st("identity", 0, 0), st("myth", 0, 0), st("beforeafter", 0, 0), st("mistake", 0, 0)];
     expect(chooseAdAngle(stats, "curiosity", () => 0.9)).toMatchObject({ angle: "howto", mode: "try" });
-    expect(chooseAdAngle(stats, "identity", () => 0.9)).toMatchObject({ angle: "curiosity", mode: "try" });
+    expect(chooseAdAngle(stats, "identity", () => 0.9)).toMatchObject({ angle: "myth", mode: "try" });
+    expect(chooseAdAngle(stats, "mistake", () => 0.9)).toMatchObject({ angle: "curiosity", mode: "try" });
   });
 
   it("does not keep making an opening whose ads were posted but not measured yet", () => {
@@ -43,6 +44,7 @@ describe("chooseAdAngle", () => {
 
   it("rotates when nothing got any reaction", () => {
     expect(chooseAdAngle(all(() => 0), "howto", () => 0.9)).toMatchObject({ angle: "identity", mode: "rotate" });
+    expect(chooseAdAngle(all(() => 0), "mistake", () => 0.9)).toMatchObject({ angle: "pain", mode: "rotate" });
   });
 });
 
@@ -80,7 +82,7 @@ describe("adAngleStats", () => {
     expect(painStat).toMatchObject({ posts: 2, measured: 2, reactions: 5, clicks: 2 });
     expect(painStat.score).toBeCloseTo((5 + 2 * 2) / 2);
     expect(stats.find((s) => s.angle === "outcome")).toMatchObject({ posts: 1, measured: 0, score: 0 });
-    expect(stats).toHaveLength(5);
+    expect(stats).toHaveLength(8);
     expect(await lastAdAngle(db, org.id, product.id)).toBe("outcome");
   });
 });

@@ -9,6 +9,8 @@ import { encryptSecret } from "@/server/crypto";
 import { requireSession } from "@/server/auth";
 import { enqueue } from "@/server/jobs/queue";
 import { NEWS_START } from "@/server/shorts/ramp";
+import { NETWORK_NAMES, NEWS_NETWORKS } from "@/server/shorts/networks";
+import { NEWS_CATEGORIES } from "@/server/shorts/script";
 import { VOICES } from "@/server/shorts/voices";
 
 export type NewsShortsState = { ok: boolean; message: string } | null;
@@ -72,6 +74,13 @@ export async function saveNewsShorts(_prev: NewsShortsState, formData: FormData)
       footage.cfToken = encryptSecret(token);
     }
   }
+  // Which story categories each network gets (checkboxes "net:<network>:<category>").
+  let networks = current.networks;
+  if (formData.get("networksShown") === "1") {
+    networks = {};
+    for (const n of NEWS_NETWORKS) networks[n] = NEWS_CATEGORIES.filter((c) => formData.get(`net:${n}:${c}`) === "on");
+    if (enabled && !NEWS_NETWORKS.some((n) => networks![n]!.length)) return { ok: false, message: "Tick at least one category for one network, or switch News Shorts off." };
+  }
   // Paid AI video clips were removed: drop their old settings when saving.
   const kept: Record<string, unknown> = { ...current };
   delete kept.aiVideo;
@@ -79,6 +88,7 @@ export async function saveNewsShorts(_prev: NewsShortsState, formData: FormData)
   const next: NewsShortsSettings = {
     ...kept,
     footage,
+    ...(networks ? { networks } : {}),
     enabled,
     voice: voice || undefined,
     channelName: text(formData.get("channelName"), 40) || undefined,
@@ -87,7 +97,7 @@ export async function saveNewsShorts(_prev: NewsShortsState, formData: FormData)
   };
   const db = await getDb();
   await db.update(organizations).set({ newsShorts: next }).where(eq(organizations.id, s.organization.id));
-  await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "organization.news_shorts.changed", "", { enabled, voice: next.voice ?? null, channelName: next.channelName ?? null, pexels: !!footage.pexels, pixabay: !!footage.pixabay, aiImages: !!footage.cfToken });
+  await audit(db, s.organization.id, { type: "user", id: String(s.user.id) }, "organization.news_shorts.changed", "", { enabled, voice: next.voice ?? null, channelName: next.channelName ?? null, pexels: !!footage.pexels, pixabay: !!footage.pixabay, aiImages: !!footage.cfToken, networks: networks ?? null });
   revalidatePath("/settings/news-shorts");
   // Say which picture sources were just connected or removed, so a key is never entered twice.
   const names = { pexels: "Pexels", pixabay: "Pixabay", cfToken: "AI images (Cloudflare)" } as const;
@@ -95,7 +105,10 @@ export async function saveNewsShorts(_prev: NewsShortsState, formData: FormData)
   const added = (Object.keys(names) as (keyof typeof names)[]).filter((k) => footage[k] && footage[k] !== was[k]).map((k) => names[k]);
   const removed = (Object.keys(names) as (keyof typeof names)[]).filter((k) => !footage[k] && was[k]).map((k) => names[k]);
   const keys = [added.length ? `${added.join(", ")} connected.` : "", removed.length ? `${removed.join(", ")} removed.` : ""].filter(Boolean).join(" ");
-  const status = enabled ? "News Shorts are on. Aura makes the next videos within the hour, a few hours before each slot." : "News Shorts are off. Videos already scheduled stay scheduled.";
+  const where = networks ? NEWS_NETWORKS.filter((n) => networks![n]?.length).map((n) => NETWORK_NAMES[n]) : ["YouTube Shorts"];
+  const status = enabled
+    ? `News Shorts are on${where.length ? ` for ${where.join(", ")}` : ""}. Aura makes the next videos within the hour, a few hours before each slot.`
+    : "News Shorts are off. Videos already scheduled stay scheduled.";
   return { ok: true, message: keys ? `${keys} ${status}` : status };
 }
 

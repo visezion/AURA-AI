@@ -4,7 +4,61 @@ import { useActionState } from "react";
 import { btnPrimary, input, label } from "@/components/ui";
 import { saveNewsShorts, type NewsShortsState } from "./actions";
 
-export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean; hasCloudflare: boolean };
+export type NewsShortsFormValues = { enabled: boolean; channelName: string; channelPlaceholder: string; voice: string; voices: { id: string; label: string }[]; hasPexels: boolean; hasPixabay: boolean; hasCloudflare: boolean;
+  categories: { id: string; label: string }[];
+  /** Each video network: its connected account (null when not connected) and the categories it gets. */
+  networks: { id: string; label: string; account: string | null; chosen: string[] }[];
+};
+
+/**
+ * Where the videos go: for each network, the story categories it gets. One video is made per story and posted to
+ * every connected network that ticked its category. The videos grow the pages, never advertise a product.
+ */
+function NetworkCategories({ networks, categories }: { networks: NewsShortsFormValues["networks"]; categories: NewsShortsFormValues["categories"] }) {
+  return (
+    <div className="space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
+      <input type="hidden" name="networksShown" value="1" />
+      <div>
+        <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Where each video goes</p>
+        <p className="text-sm text-stone-500 dark:text-stone-400">
+          Tick the kinds of news each network gets. These videos build each page&apos;s audience: they never advertise your products (the product posts do that). Aura only picks stories in the categories ticked for a connected network, and posts each video to every network that wants its category, with a caption written for that network.
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead>
+            <tr className="text-left text-xs text-stone-500">
+              <th className="py-1 pr-3 font-medium">Network</th>
+              {categories.map((c) => (
+                <th key={c.id} className="px-1 py-1 text-center font-medium">
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
+            {networks.map((n) => (
+              <tr key={n.id}>
+                <td className="py-2 pr-3">
+                  <span className="block font-medium text-stone-900 dark:text-stone-100">{n.label}</span>
+                  <span className={`block text-xs ${n.account ? "text-emerald-700 dark:text-emerald-400" : "text-stone-500"}`}>{n.account ?? "Not connected"}</span>
+                </td>
+                {categories.map((c) => (
+                  <td key={c.id} className="px-1 py-2 text-center">
+                    <input type="checkbox" name={`net:${n.id}:${c.id}`} defaultChecked={n.chosen.includes(c.id)} aria-label={`${n.label}: ${c.label}`} className="h-4 w-4 rounded border-stone-300 text-teal-700" />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-stone-500">A network that is not connected is skipped until you connect it in Settings › Connections. Mastodon posts are short, so a video whose sources and picture credits do not fit is not posted there.</p>
+    </div>
+  );
+}
+
+
 
 /** A green "Connected" badge: the key is saved and Aura uses it by itself, so it never needs entering again. */
 function Connected({ text = "Connected" }: { text?: string }) {
@@ -84,7 +138,7 @@ export function NewsShortsForm({ initial, canEdit }: { initial: NewsShortsFormVa
         <label className="flex items-start gap-3">
           <input type="checkbox" name="enabled" defaultChecked={initial.enabled} className="mt-1 h-4 w-4 rounded border-stone-300 text-teal-700" />
           <span>
-            <span className="block text-sm font-medium text-stone-900 dark:text-stone-100">Make narrated trending-news Shorts for YouTube</span>
+            <span className="block text-sm font-medium text-stone-900 dark:text-stone-100">Make narrated trending-news videos for your pages</span>
             <span className="block text-sm text-stone-500 dark:text-stone-400">
               Starts at 5 a day and only grows (up to 20) while the videos get real views and none are removed. Each video covers a different story that several outlets report, in Aura&apos;s own words with the outlets named, checked against them, and read by a free voice that runs on your server.
             </span>
@@ -94,7 +148,7 @@ export function NewsShortsForm({ initial, canEdit }: { initial: NewsShortsFormVa
           <div>
             <label className={label} htmlFor="channelName">Name on the videos</label>
             <input id="channelName" name="channelName" className={input} maxLength={40} defaultValue={initial.channelName} placeholder={initial.channelPlaceholder} />
-            <p className="mt-1 text-xs text-stone-500">Empty: your YouTube channel&apos;s name.</p>
+            <p className="mt-1 text-xs text-stone-500">Empty: your YouTube channel&apos;s name (or the first connected page&apos;s).</p>
           </div>
           <div>
             <label className={label} htmlFor="voice">Voice</label>
@@ -108,6 +162,7 @@ export function NewsShortsForm({ initial, canEdit }: { initial: NewsShortsFormVa
             <p className="mt-1 text-xs text-stone-500">Kokoro, an open-source voice. Keeping one voice helps viewers recognise the channel.</p>
           </div>
         </div>
+        <NetworkCategories networks={initial.networks} categories={initial.categories} />
         <div className="space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
           <div>
             <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Pictures and footage</p>
