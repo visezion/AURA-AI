@@ -3,6 +3,7 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
+import { runAsSystem } from "@/db/tenant";
 import { jobs, type Organization } from "@/db/schema";
 import { dataDir, sha256Of } from "../creative/storage";
 import { enqueue } from "../jobs/queue";
@@ -95,7 +96,9 @@ export type SpeechResult = { ok: true; wav: Buffer } | { ok: false; status: numb
 
 /**
  * The web side: returns the clip, asking the worker to make it first when needed. The job carries no organisation, so
- * Emergency stop (which halts the organisation's marketing work) does not silence the CMO's answers.
+ * Emergency stop (which halts the organisation's marketing work) does not silence the CMO's answers; such a job is
+ * visible only in system context (row-level security), so it is queued and watched there. The caller has already
+ * checked the session; the job holds nothing but the text to read and the organisation's folder for the clip.
  */
 export async function requestSpeech(
   db: Db,
@@ -104,13 +107,13 @@ export async function requestSpeech(
 ): Promise<SpeechResult> {
   const hit = await cachedSpeech(input.organizationId, input.text, input.voice);
   if (hit) return { ok: true, wav: hit };
-  const id = await enqueue(db, "talk.speak", input, { priority: 20, maxAttempts: 1, timeoutSeconds: 180 });
+  const id = await runAsSystem(() => enqueue(db, "talk.speak", input, { priority: 20, maxAttempts: 1, timeoutSeconds: 180 }));
   if (id == null) return { ok: false, status: 500, message: "The voice could not be started." };
   const deadline = Date.now() + (opts.timeoutMs ?? 90_000);
   const pollMs = opts.pollMs ?? 250;
   while (Date.now() < deadline) {
     if (opts.signal?.aborted) return { ok: false, status: 499, message: "Stopped." };
-    const [j] = await db.select({ status: jobs.status, lastError: jobs.lastError }).from(jobs).where(eq(jobs.id, id));
+    const [j] = await runAsSystem(() => db.select({ status: jobs.status, lastError: jobs.lastError }).from(jobs).where(eq(jobs.id, id)));
     if (j?.status === "succeeded") {
       const wav = await cachedSpeech(input.organizationId, input.text, input.voice);
       return wav ? { ok: true, wav } : { ok: false, status: 500, message: "The voice clip went missing. Try again." };

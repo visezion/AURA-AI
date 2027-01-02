@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "./db";
 import type { Db } from "@/db";
+import { currentTenant, runAsTenant, type Tenant } from "@/db/tenant";
 import { jobs } from "@/db/schema";
 import { Worker } from "@/server/jobs/worker";
 import { handlers } from "@/server/jobs/handlers";
@@ -65,8 +66,19 @@ describe("Talk voice (Kokoro)", () => {
       log: () => {},
     });
     worker.start();
+    // The route runs as the organisation; the job has no organisation, which row-level security shows only to the
+    // system context, so every query on it must run there (production refused the insert otherwise).
+    const seen: (Tenant | null)[] = [];
+    const watched = new Proxy(db, {
+      get(t, p, r) {
+        if (p === "insert" || p === "select") seen.push(currentTenant());
+        return Reflect.get(t, p, r);
+      },
+    });
     try {
-      const r = await requestSpeech(db, input, { pollMs: 20, timeoutMs: 10_000 });
+      const r = await runAsTenant(3, () => requestSpeech(watched, input, { pollMs: 20, timeoutMs: 10_000 }));
+      expect(seen.length).toBeGreaterThan(1);
+      expect(new Set(seen)).toEqual(new Set(["system"]));
       expect(r.ok && r.wav.length).toBe(32);
       const [job] = await speakJobs();
       // Not tied to the organisation, so Emergency stop does not silence the answers.
