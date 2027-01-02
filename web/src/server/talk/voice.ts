@@ -107,13 +107,13 @@ export async function requestSpeech(
 ): Promise<SpeechResult> {
   const hit = await cachedSpeech(input.organizationId, input.text, input.voice);
   if (hit) return { ok: true, wav: hit };
-  const id = await runAsSystem(() => enqueue(db, "talk.speak", input, { priority: 20, maxAttempts: 1, timeoutSeconds: 180 }));
+  const id = await runAsSystem(async () => await enqueue(db, "talk.speak", input, { priority: 20, maxAttempts: 1, timeoutSeconds: 180 }));
   if (id == null) return { ok: false, status: 500, message: "The voice could not be started." };
   const deadline = Date.now() + (opts.timeoutMs ?? 90_000);
   const pollMs = opts.pollMs ?? 250;
   while (Date.now() < deadline) {
     if (opts.signal?.aborted) return { ok: false, status: 499, message: "Stopped." };
-    const [j] = await runAsSystem(() => db.select({ status: jobs.status, lastError: jobs.lastError }).from(jobs).where(eq(jobs.id, id)));
+    const [j] = await runAsSystem(async () => await db.select({ status: jobs.status, lastError: jobs.lastError }).from(jobs).where(eq(jobs.id, id)));
     if (j?.status === "succeeded") {
       const wav = await cachedSpeech(input.organizationId, input.text, input.voice);
       return wav ? { ok: true, wav } : { ok: false, status: 500, message: "The voice clip went missing. Try again." };
